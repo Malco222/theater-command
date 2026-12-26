@@ -43,7 +43,7 @@ int32 FCampaignMapData::FindRegionAt(double X, double Y) const
 	return INDEX_NONE;
 }
 
-FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32) const
+FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32, bool*) const
 {
 	const double Out = RoofsOf.at(RegionId) + 8.0;
 	const FVector2D At = Data.Regions[RegionId].Center + FVector2D(Slot == 0 ? 0.34 * Out : -0.34 * Out, -0.94 * Out);

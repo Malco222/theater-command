@@ -40,6 +40,9 @@ struct FCampaignRegion
 	FVector2D Center;
 	TArray<int32> Neighbors;
 	std::string Name, Owner;
+	bool bCapital = false; // (this and the next line: for the names' test, Tools/map_names)
+	FVector2D Centroid;
+	std::string Terrain, Home;
 };
 struct FCampaignNation
 {
@@ -95,6 +98,8 @@ struct ACampaignMapActor
 	{
 		FVector2D From, To;
 		bool bRegion = false, bOverRoofs = false;
+		double Height = 0.0;
+		std::string Text;
 	};
 	TArray<FMapWord> MapWords;
 	int32 WordsBuilt = 0, SquaresPlanted = 0;
@@ -123,9 +128,17 @@ struct ACampaignMapActor
 	FVector MapToWorld(double X, double Y, double Up) const { return FVector(-Y * UnitScale, X * UnitScale, Up * UnitScale); }
 	FVector2D WorldToMap(const FVector& At) const { return FVector2D(At.Y / UnitScale, -At.X / UnitScale); }
 	FVector SurfacePoint(double X, double Y, double Lift) const { return MapToWorld(X, Y, GroundAt(X, Y) + Lift); }
-	FVector ArmySpot(int32 RegionId, int32 Slot, int32 Count = 1) const;
+	FVector ArmySpot(int32 RegionId, int32 Slot, int32 Count = 1, bool* bOutSmall = nullptr) const;
 	void BuildTowns() { ++TownsBuilt; TownsBuiltForWorks = BigWorksTownStamp(); }
+#ifdef MAP_NAMES // (Tools/map_names: the game's own, cut out of its file)
+	static inline bool bNamesUnder = true;
+	static bool NamesUnderWanted() { return bNamesUnder; }
+	static inline bool bFlagsHome = true;
+	static bool FlagsHomeWanted() { return bFlagsHome; }
+	void BuildWords();
+#else
 	void BuildWords() { ++WordsBuilt; }
+#endif
 	void SetNight(float, bool) {}
 	void BuildTrees(const TSet<FIntPoint>* Only) { SquaresPlanted += Only->Num(); }
 	void SeamLaidAgain(const UProceduralMeshComponent*) {}

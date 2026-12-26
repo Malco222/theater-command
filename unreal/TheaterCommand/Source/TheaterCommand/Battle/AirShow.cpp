@@ -6182,7 +6182,10 @@ namespace AirShow
 		if (Victim >= 0 && !(bSpareAce && Victim == AceKey))
 		{
 			const Craft* V = Find(Victim);
-			if (V && V->Group == E.Unit && Live(*V)) return Victim;
+			// (SetCrashes: but one that another going down is about to strike is that one's, while any other is left)
+			const std::vector<int> Left = bCrashes && StruckNext(Victim) ? LiveOf(E.Unit) : std::vector<int>();
+			const bool bHers = std::any_of(Left.begin(), Left.end(), [this](int K) { return !StruckNext(K); });
+			if (V && V->Group == E.Unit && Live(*V) && !bHers) return Victim;
 		}
 		std::vector<int> Keys = LiveOf(E.Unit);
 		if (bSpareAce) Keys.erase(std::remove(Keys.begin(), Keys.end(), AceKey), Keys.end());
@@ -6386,6 +6389,7 @@ namespace AirShow
 		C.FallDeck = DeckFor(C.P);
 		C.bFallOpen = C.FallDeck <= 0.0;
 		if (bBail) PlanBail(C, E);
+		if (bBail && bHit) JumpAfter(C);
 		Check.Falls++;
 		Check.FallsBy[C.FallName]++;
 		Check.FlakFalls += E.bByFlak ? 1 : 0;
@@ -6442,7 +6446,8 @@ namespace AirShow
 			int Made = 0;
 			auto Part = [&](int Of, const Vec& At, const Vec& Push, double Size, double Flutter)
 			{
-				Piece(C, 2 + Made, At, V * 0.85 + Push, Size, Flutter, Made < Smoking ? (Made == 0 ? "fire" : "smoke") : nullptr, 120.0);
+				// (SetCrashes: cut in two by another, her engines pull what is ahead on, and what is behind falls back from it)
+				Piece(C, 2 + Made, At, V * (!bHit ? 0.85 : Made == 0 ? 0.97 : 0.86) + (bHit ? C.Shove : Vec()) + Push, Size, Flutter, Made < Smoking ? (Made == 0 ? "fire" : "smoke") : nullptr, 120.0);
 				Small.back().Part = Of;
 				Small.back().PartAt = 0.2;
 				Made++;
@@ -6864,7 +6869,7 @@ namespace AirShow
 		Check.FlyAsideSteps++;
 	}
 
-	void Show::BlowApart(Craft& C, bool bFireball)
+	void Show::BlowApart(Craft& C, bool bFireball, int Most)
 	{
 		// Blown apart: a short torn flash and the pieces thrown out (4 to 8 by its look, one more for a heavy), the
 		// biggest trailing fire and smoke, two or three burning fuel streaks among them.
@@ -6886,7 +6891,7 @@ namespace AirShow
 		if (C.TrailKey) { Emit(FxKind::TrailStop, C.P, std::string(), C.TrailKey); C.TrailKey = 0; }
 		const int Pieces = std::min(8, 4 + C.Look + (C.bHeavy ? 1 : 0));
 		const int Burning = C.Look >= 2 ? 3 : 2;
-		for (int K = 0; K < Pieces && K < 6; ++K)
+		for (int K = 0; K < Pieces && K < Most; ++K)
 		{
 			const Vec At = C.P + Vec(Roll.U(-1.0, 1.0), Roll.U(-1.0, 1.0), Roll.U(-0.5, 0.5)) * (C.Form.Span * 0.25);
 			const Vec Thrown = V * 0.8 + Vec(Roll.U(-1.0, 1.0), Roll.U(-1.0, 1.0), Roll.U(-0.4, 1.0)) * 18.0;
@@ -10914,6 +10919,13 @@ namespace AirShow
 		}
 	}
 
+	double Show::PullsIn(double High, double Falls, double Left)
+	{
+		if (High - 30.0 >= Falls * Left + 12.0 * Left) return Left;
+		Check.BailsLow++;
+		return std::max(AirBail::OpenS + 0.1, std::min(Left, (High - 30.0) / (Falls + 12.0)));
+	}
+
 	void Show::LetOut(Craft& C, const Vec& Moved, double Dt, bool bAll)
 	{
 		const bool bRolling = C.Falling == FallHow::Wing || C.Falling == FallHow::Spin || C.Falling == FallHow::Tail || C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup;
@@ -10947,15 +10959,11 @@ namespace AirShow
 			const Vec At = Local(C, D.At);
 			// (his canopy is full after Left more air seconds, from 30 m up at the least; near the ground he pulls at once,
 			// and from too low he is not shown)
-			double Left = std::max(AirBail::OpenS + 0.1, C.BailFull[N] - C.FallT);
-			const double High = At.Z - GroundAt(At.X, At.Y), Falls = std::max(12.0, -Moved.Z);
+			const double High = At.Z - GroundAt(At.X, At.Y), Asked = std::max(AirBail::OpenS + 0.1, C.BailFull[N] - C.FallT);
 			if (High < 100.0) { Check.BailsNone++; continue; }
-			if (High - 30.0 < Falls * Left + 12.0 * Left)
-			{
-				Left = std::max(AirBail::OpenS + 0.1, std::min(Left, (High - 30.0) / (Falls + 12.0)));
-				Check.BailsLow++;
-			}
-			else if (C.FallT > C.BailFull[N] - AirBail::OpenS) Check.ChutesOffTime++;
+			const int Low = Check.BailsLow;
+			const double Left = PullsIn(High, std::max(12.0, -Moved.Z), Asked);
+			if (Low == Check.BailsLow && C.FallT > C.BailFull[N] - AirBail::OpenS) Check.ChutesOffTime++;
 			Thing T;
 			T.Kind = ThingKind::Chute;
 			T.At = At;
@@ -10992,6 +11000,12 @@ namespace AirShow
 			M.bPlate = D.bPlate;
 			M.PlateAt = At + InHer(Vec(0.0, 0.0, D.By == AirBail::Way::Side ? 0.35 : 0.0));
 			M.PlateVel = Moved + InHer(D.By == AirBail::Way::Side ? Vec(-3.0, -1.5 * Side, 7.0) : Vec(-1.0, D.Push.Y * 0.8, D.Push.Z * 0.8));
+			// (SetCrashes: she is in two and gone as an aircraft, and he not yet to be seen to leave: LetClear)
+			if (bCrashes && C.HitHow == "cut" && C.BailAt[N] > C.FallT)
+			{
+				Aboards.push_back({ T, AirT, AirT + C.BailAt[N] - C.FallT });
+				continue;
+			}
 			Small.push_back(T);
 			Check.BailsOut++;
 		}
@@ -11041,6 +11055,7 @@ namespace AirShow
 
 	void Show::SmallThings(double Dt)
 	{
+		if (!Aboards.empty()) LetClear(Dt);
 		for (Thing& T : Small)
 		{
 			T.Age += Dt;

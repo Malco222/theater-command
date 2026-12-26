@@ -50,7 +50,10 @@ struct LandTrackFns
 	{
 		float What = floor(Code * 31.875f), Sand = What > 23.5f ? 1.0f : 0.0f;
 		float Print = Sand > 0.5f ? What - 24.0f : floor(What * 0.25f), On = Sand > 0.5f ? 2.0f : What - 4.0f * Print;
-		float Grass = On < 0.5f ? 1.0f : 0.0f, Corn = abs(On - 1.0f) < 0.5f ? 1.0f : 0.0f, Snow = On > 2.5f ? 1.0f : 0.0f;
+		// (snow lies thick where the ground's own paint is white; where it is thin or gone her tracks go through it into the
+		// grass and the earth, the one running into the other. Told strip by strip, a mark went brown, white, brown)
+		float Lying = On > 2.5f ? 1.0f : 0.0f, Snow = Lying * Ease(0.49f, 0.69f, (Ground.x + Ground.y + Ground.z) * 0.3333f);
+		float Grass = On < 0.5f ? 1.0f : 0.5f * Lying, Corn = abs(On - 1.0f) < 0.5f ? 1.0f : 0.0f;
 		float Wheel = abs(Print - 3.0f) < 0.5f ? 1.0f : 0.0f, Mat = abs(Print - 4.0f) < 0.5f ? 1.0f : 0.0f, Churned = Print > 4.5f ? 1.0f : 0.0f, Printed = 1.0f - max(Mat, Churned);
 
 		// The pictures. Torn earth lies by the field's own metres, turned, so that no two tracks are torn alike; the pressed
@@ -65,16 +68,18 @@ struct LandTrackFns
 		float Column = min(Print, 3.0f);
 		float4 M = LT_READ(Prints, Two((Column + 0.5f + 0.43860f * clamp(Uv.x, -1.1f, 1.1f)) * 0.25f, Uv.y * 0.0625f), Two(Gx.x * 0.10965f, Gx.y * 0.0625f), Two(Gy.x * 0.10965f, Gy.y * 0.0625f));
 
-		// How far from the track's middle: 1 at its edge. Ragged, by the clods; a churned print is a blunt oval.
+		// How far from the track's middle: 1 at its edge. Ragged, by the clods; a churned print is a blunt oval that has run out
+		// before its strip's four edges (they stood on the snow as straight cuts: 25 December).
 		float A = abs(Uv.x);
-		float2 Oval = Two(A * 0.62f, abs(Uv.y));
-		float From = lerp(A, 0.6f + 0.62f * sqrt(sqrt(Oval.x * Oval.x * Oval.x * Oval.x + Oval.y * Oval.y * Oval.y * Oval.y)), Churned);
+		float2 Oval = Two(A * 0.4348f, abs(Uv.y));
+		float Round = sqrt(sqrt(Oval.x * Oval.x * Oval.x * Oval.x + Oval.y * Oval.y * Oval.y * Oval.y));
+		float From = lerp(A, 0.2f + 1.6f * Round, Churned);
 		float Floor = 1.0f - Ease(0.93f, 1.04f, From + 0.20f * Fine + 0.10f * Broad);
 		// (what she threw up beside it: a rough lip close by, single clods farther off)
 		float Off = From + 0.55f * Broad - 0.75f * Fine;
 		float Lip = (1.0f - Floor) * (1.0f - Ease(1.12f, 1.62f, Off));
 		float Crumbs = (1.0f - Floor) * Ease(0.17f, 0.25f, Fine - 0.20f * (From - 1.0f) + 0.25f * Broad) * (1.0f - Ease(1.8f, 2.3f, From));
-		float Beside = max(Lip, Crumbs) * (1.0f - 0.75f * Mat);
+		float Beside = max(Lip, Crumbs) * (1.0f - 0.75f * Mat) * (1.0f - Churned * Ease(0.80f, 0.97f, Round));
 
 		// The paints. Soil: this field's own, dark and damp where it is freshly turned, its clods' tops drying. Sand, gravel
 		// and stone hold no damp: torn, they are the same pale ground a little deeper in tone, their print half run in.

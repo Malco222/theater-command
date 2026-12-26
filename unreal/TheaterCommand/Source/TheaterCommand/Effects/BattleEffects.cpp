@@ -512,6 +512,30 @@ void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const 
 	});
 }
 
+void FBattleEffects::BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.BowSpray(Time(), ToFx(WorldAt), ToFxWay(Out), ToFx(Goes), TopMetres);
+	});
+}
+
+void FBattleEffects::SideSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.SideSpray(Time(), ToFx(WorldAt), ToFxWay(Out), ToFx(Goes), TopMetres);
+	});
+}
+
+void FBattleEffects::WaterAboard(const FVector& WorldAt, const FVector& Goes, float AfterSeconds, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.WaterAboard(Time(), ToFx(WorldAt), ToFx(Goes), AfterSeconds, TopMetres);
+	});
+}
+
 void FBattleEffects::Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground, float CalibreMm)
 {
 	Do([=, this]()
@@ -961,6 +985,30 @@ bool FBattleEffects::OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const
 	return true;
 }
 
+void FBattleEffects::SetSeaTakesFoam(bool bOn)
+{
+	Do([=, this]()
+	{
+		Core.SetSeaTakesFoam(bOn);
+	});
+}
+
+bool FBattleEffects::TakeSeaFoam(TArray<FFoamLeft>& Into)
+{
+	Into.Reset();
+	if (!IsReady() || bDrawing)
+	{
+		return false;
+	}
+	std::vector<TheaterFx::Battle::SeaFoamLeft> Left;
+	Core.TakeSeaFoam(Left);
+	for (const TheaterFx::Battle::SeaFoamLeft& Is : Left)
+	{
+		Into.Add(FFoamLeft{ FVector(Is.At.X, Is.At.Y, Is.At.Z) * UnitsPerMetre, Is.Born, Is.Reach, Is.Down, Is.Lasts, Is.bBoil });
+	}
+	return Into.Num() > 0;
+}
+
 void FBattleEffects::SmokeScreen(const FVector& WorldAt, float AcrossMetres, float Seconds, const FString& Kind, int32 Id)
 {
 	Do([=, this]()
@@ -1224,17 +1272,28 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	{
 		UE_LOG(LogTheater, Warning, TEXT("Battle effects: no sheet of a ship's debris in this material, so it is flat pieces as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
 	}
+	// (what a hit in the sea flings out on every side, the row seafling: the sea battle's and the air battle's columns alike)
+	FString Flings;
+	const bool bFlingAsked = bColumns && FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaFling="), Flings, false) && Flings == TEXT("1");
+	const bool bFling = bFlingAsked && Instance->K2_GetTextureParameterValue(TEXT("Fling")) != nullptr;
+	if (bFlingAsked && !bFling)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: no sheet of flung water in this material, so columns stand as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
+	}
 	Mesh->SetMaterial(0, Instance);
 	Ink = Instance;
 	bFilmInk = true;
+	bFilmedWater = bColumns;
+	bFilmedFling = bFling;
 	Do([=, this]()
 	{
 		Core.SetFilm(true, true);
 		Core.SetFilmWater(bColumns);
+		Core.SetFilmFling(bFling);
 		Core.SetFilmWreck(bWreck);
 	});
-	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s%s%s)"), *Film->GetName(),
-		bColumns ? TEXT(", and the columns of water from theirs") : TEXT(""), bWreck ? TEXT(", and a ship's debris from its own") : TEXT(""));
+	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s%s%s%s)"), *Film->GetName(),
+		bColumns ? TEXT(", and the columns of water from theirs") : TEXT(""), bFling ? TEXT(", with water flung out on every side") : TEXT(""), bWreck ? TEXT(", and a ship's debris from its own") : TEXT(""));
 	return true;
 }
 

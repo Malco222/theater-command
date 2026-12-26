@@ -26,6 +26,8 @@
 #include "Campaign/CampaignTextures.h"
 #include "Effects/BattleEffects.h"
 #include "Engine/Texture2D.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "TheaterCommand.h"
 
 #include <string>
@@ -100,8 +102,10 @@ void AAirBattle::CityFires(double Now)
 			std::vector<AirCityFire::Blaze::Seat> Seats;
 			if (TownLies() && !S.bCityHouses)
 			{
-				S.CityHouses.Begin(AirSky::Wind.X, AirSky::Wind.Y, TownMade->SunX, TownMade->SunY, CitySeed(S));
+				const bool bOldBlocks = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBlocks"));
+				S.CityHouses.Begin(AirSky::Wind.X, AirSky::Wind.Y, TownMade->SunX, TownMade->SunY, CitySeed(S), bOldBlocks ? AirCityFire::HouseTune::Before() : AirCityFire::HouseTune());
 				S.bCityHouses = true;
+				UE_LOG(LogTheater, Display, TEXT("Air battle: burning houses glow %s."), bOldBlocks ? TEXT("in stripes between their beams, as before (-TheaterAirOldBlocks)") : TEXT("in heaps, with more flames over them (-TheaterAirOldBlocks: as before)"));
 			}
 			if (TownLies() && S.CityHouses.Holds(TownMade->Picture(), Fire.X, Fire.Y, Fire.Across))
 			{

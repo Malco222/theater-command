@@ -209,8 +209,8 @@ namespace LandTree
 		 * bends by more than about twenty-five degrees at either, on a curve through them all: a limb bends there, it does not break. */
 		void Curve(const std::vector<Vec>& P, const std::vector<double>& R, std::vector<Vec>& Bent, std::vector<double>& Thin)
 		{
-			Bent = { P[0] };
-			Thin = { R[0] };
+			Bent.assign(1, P[0]); // (as a list in braces g++ 13 calls it out of bounds under the sanitizers' flags: a false alarm)
+			Thin.assign(1, R[0]);
 			for (size_t K = 1; K < P.size(); ++K)
 			{
 				const Vec Before = K > 1 ? P[K - 2] : P[0] * 2.0 - P[1], After = K + 1 < P.size() ? P[K + 1] : P[K] * 2.0 - P[K - 1];

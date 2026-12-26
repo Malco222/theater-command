@@ -1848,6 +1848,7 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			DeepOpen(MixText);
 		}
+		ArmsOpen(MixText); // (row "armsound")
 		AlarmOpen(MixText); // (row "shipalarm")
 		if (!Mix.IsValid())
 		{
@@ -2612,6 +2613,19 @@ void AAirBattle::Raise()
 					Stage->SetCrews(true, true, false, !ShotFolder.IsEmpty());
 					UE_LOG(LogTheater, Display, TEXT("Air battle: a living crew on every finer ship's deck (the Battle rules card's row flyDeckCrew, or -TheaterAirDeckCrew)."));
 				}
+			}
+			// (AIR-SCENE.md item 208: a finer ship's deck in the noon sun is wood again, no longer burnt out to cream)
+			if (!S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirPaleDecks")) && Stage->PaintDecksForTheAir())
+			{
+				UE_LOG(LogTheater, Display, TEXT("Air battle: ships' decks are weathered wood in the sun (-TheaterAirPaleDecks: pale, as before)."));
+			}
+			// (AIR-SCENE.md item 209: by day each surface ship flies her nation's flag, as in the sea battles, down the wind her
+			// smoke goes with, 6 m/s of it at the masthead [EST])
+			if (!S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoShipFlags")))
+			{
+				const FVector Lee = WorldVector(AirSky::Wind.X, AirSky::Wind.Y, 0.0).GetSafeNormal();
+				Stage->SetFlags(true, FVector2D(Lee.X, Lee.Y) * 6.0);
+				UE_LOG(LogTheater, Display, TEXT("Air battle: a flag on every ship (-TheaterAirNoShipFlags: none, as before)."));
 			}
 			// The ships as the battle lays them (the first view that carries them).
 			if (S.bReplay)
@@ -3755,6 +3769,9 @@ void AAirBattle::LaySky()
 	S.SkyPlace.bFilm = AirParts::FilmClouds();
 	// (AIR-SCENE.md item 197: a deck with hills and valleys, lit by the day's sun; "-TheaterAirFlatDeck", the flat lid as before)
 	S.SkyPlace.bHills = S.SkyPlace.bFilm && !S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirFlatDeck"));
+	// (AIR-SCENE.md item 207: scattered clouds with relief seen from over them; "-TheaterAirWhiteClouds", every top one white
+	// as before)
+	S.SkyPlace.bRelief = S.SkyPlace.bFilm && !S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirWhiteClouds"));
 	// ("-TheaterWeather=0.2" lays the day's cloud over that share of the sky, "-TheaterWeather=deck,0.95" a deck of it:
 	// each kind of day for a picture, the battle's own height and seed kept)
 	FString Weather;
@@ -3781,6 +3798,10 @@ void AAirBattle::LaySky()
 	if (S.Sky.bHills)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the deck has hills and valleys, the sun on their near sides; its top %.2f as bright as a flat one's."), static_cast<double>(S.Sky.HillsMean.G));
+	}
+	if (S.Sky.bRelief)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the clouds have relief seen from over them, their crowns lit and their hollows grey."));
 	}
 	if (S.Sky.Puffs.empty())
 	{
@@ -10089,6 +10110,14 @@ void AAirBattle::Draw(double Real)
 	}();
 	const double Lens = Eye && Eye->GetCameraComponent() ? FMath::Clamp(static_cast<double>(Eye->GetCameraComponent()->FieldOfView), 5.0, 120.0) : 55.0;
 	const double Enlarged = FMath::Tan(FMath::DegreesToRadians(55.0 * 0.5)) / FMath::Tan(FMath::DegreesToRadians(Lens * 0.5));
+	// (a film shot's long lens: the new B-17 and the painted bombers in full from as far as they look near, letters and all)
+	static const bool bNearByLens = []
+	{
+		const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoNearLens"));
+		UE_LOG(LogTheater, Display, TEXT("Air battle: a bomber drawn close to by how near she looks through a long lens, up to %.1f times as far: %s."), AirNearest::LensMost, bOff ? TEXT("off (-TheaterAirNoNearLens)") : TEXT("on"));
+		return !bOff;
+	}();
+	NearLens = bNearByLens ? Enlarged : 1.0;
 	// (the row "flyBombLook": a falling bomb's fine shape within this of the eye through the battle's 55 degree lens, a
 	// narrower lens carrying it as much farther as it enlarges; its lighter shape past it. Development only:
 	// -TheaterAirBombNearM=<metres>)
@@ -10208,7 +10237,8 @@ void AAirBattle::Draw(double Real)
 				Lit->bShadow = bShadow;
 			}
 		}
-		// The near shape within 300 m of the eye (and for the ridden aircraft), the far one past 450 m.
+		// The near shape within 300 m of the eye (and for the ridden aircraft), the far one past 450 m; through a long lens a
+		// bomber whose meshes are shared by as far as she looks (NearAway).
 		// (the timing eye's "box" rider, -TheaterAirTimeEye, ridden as the close view rides: TimeEyeKey is -1 otherwise)
 		// (release 2, row flyBombEye: the bomber the bomb run's eye goes with, ridden as the close view's)
 		const bool bRidden = (S.bClose && S.Subject.Plane == P.Key) || (bBombEyeOn && S.BombEye.Now().Plane == P.Key)
@@ -10219,7 +10249,7 @@ void AAirBattle::Draw(double Real)
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
 		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest, and a new
 		// one while so many are nearer; the ridden one never: B17FineNearRoom, the rule "b17Fine")
-		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || (AirNearest::Wanted(Lit->bNear || FarStruck(*Lit, P.Key), Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)));
+		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || (AirNearest::Wanted(Lit->bNear || FarStruck(*Lit, P.Key), Lit->bBay && P.Bay > 0.0, NearAway(*Lit, Away)) && B17FineNearRoom(*Lit, P.Key)));
 		// (the row "flyTornOff": one that has lost a wing or her tail stays on her own torn shape, or it would grow back far off)
 		const bool bNearShape = bNearAsked || (Lit && Lit->bTwoShapes && HullTorn(*Lit, P));
 		if (Lit && Lit->bFine && !bNearShape)
@@ -10804,12 +10834,13 @@ void AAirBattle::PlayEffects()
 			if (!bOwnTakes && (!Due || RealT >= *Due))
 			{
 				const TSharedPtr<FJsonObject> Calibre = AirParts::MixObject(Mix, TEXT("air.gunsByCalibre"));
+				const int32 Turn = S.Arms.Next(E.Key); // (which take of a list; with the row "armsound" the next one each time)
 				FString Take;
 				float Cut = 0.0f;
 				if (E.What == "cannon20" || E.What == "aa25" || E.What == "aa40")
 				{
 					const TSharedPtr<FJsonObject> Cannon = AirParts::MixObject(Calibre, TEXT("cannon"));
-					Take = AirParts::MixTake(Cannon, TEXT("take"));
+					Take = AirParts::MixTake(Cannon, TEXT("take"), Turn);
 					const TArray<TSharedPtr<FJsonValue>>* Part = nullptr;
 					if (Cannon.IsValid() && Cannon->TryGetArrayField(TEXT("part"), Part) && Part->Num() == 2)
 					{
@@ -10819,7 +10850,7 @@ void AAirBattle::PlayEffects()
 				else if (E.What == "hmg")
 				{
 					const TSharedPtr<FJsonObject> Heavy = AirParts::MixObject(Calibre, TEXT("heavy"));
-					Take = AirParts::MixTake(Heavy, E.Text == "fixed" ? TEXT("wing") : E.Text == "turret" ? TEXT("turret") : TEXT("handHeld"));
+					Take = AirParts::MixTake(Heavy, E.Text == "fixed" ? TEXT("wing") : E.Text == "turret" ? TEXT("turret") : TEXT("handHeld"), Turn);
 					// (partByTake: each heavy take's own stretch of firing, mix v3)
 					const TSharedPtr<FJsonObject> Parts = AirParts::MixObject(Heavy, TEXT("partByTake"));
 					const TArray<TSharedPtr<FJsonValue>>* Part = nullptr;
@@ -10830,7 +10861,7 @@ void AAirBattle::PlayEffects()
 				}
 				else
 				{
-					Take = AirParts::MixTake(AirParts::MixObject(Calibre, E.Text == "hand" ? TEXT("handHeldRifle") : TEXT("rifle")), TEXT("takes"), E.Key);
+					Take = AirParts::MixTake(AirParts::MixObject(Calibre, E.Text == "hand" ? TEXT("handHeldRifle") : TEXT("rifle")), TEXT("takes"), Turn);
 				}
 				// The next take is due as this one's part ends (a hair early, so the bursts run on without a hole), or
 				// at its end where the mix plays it whole; never sooner than the mix's gap after itself.
@@ -10987,7 +11018,9 @@ void AAirBattle::PlayEffects()
 			if (Hits.IsValid() && (HitHeardAt < 0.0 || RealT - HitHeardAt >= AirParts::MixNumber(Mix, TEXT("air.roundsHit.every"), 0.08))
 			    && FVector::Dist(At, Listener) < AirParts::MixNumber(Mix, TEXT("air.roundsHit.within"), 60.0) * U)
 			{
-				const FString Take = AirParts::MixTake(Hits, TEXT("takes"), FMath::RandRange(0, 11));
+				// (row "armsound": one of its ten takes, and none for a round into the ground or the sea, which strikes no metal)
+				const int32 Roll = FMath::RandRange(0, S.Arms.bOn ? 2519 : 11);
+				const FString Take = S.Arms.bOn && (E.Text == "ground" || E.Text == "water") ? FString() : AirParts::MixTake(Hits, TEXT("takes"), Roll);
 				if (!Take.IsEmpty())
 				{
 					HitHeardAt = RealT;
@@ -11183,6 +11216,11 @@ void AAirBattle::PlayEffects()
 			break;
 		}
 		case AirShow::FxKind::Fall:
+			// (row "armsound", air.collide: two aircraft run into each other, one crash for the pair, where they touch)
+			if (S.Arms.Crashes(E.Text, RealT) && SoundDeep(&S.Arms.Collide, At, TEXT("aircraft")))
+			{
+				S.Arms.CollidedAt = RealT;
+			}
 			// The debris row (the art director, 04:40Z; the effects kit's AirFall): blown apart, every piece at once
 			// round the kit's short torn fireball; burning or spinning, pieces shed over the fall. Only while the
 			// pieces already falling leave the kit room (S.Debris): past that the blast below keeps the older flame.

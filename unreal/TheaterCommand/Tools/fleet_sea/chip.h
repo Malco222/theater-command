@@ -21,6 +21,7 @@ namespace Chip
 	inline float saturate(float x) { return std::min(std::max(x, 0.0f), 1.0f); }
 	inline float clamp(float x, float a, float b) { return std::min(std::max(x, a), b); }
 	inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
+	inline float3 lerp(float3 a, float3 b, float t) { return a + (b - a) * t; }
 	inline float3 normalize(float3 v) { const float l = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); return v * (1.0f / std::max(l, 1e-12f)); }
 	inline float max(float a, float b) { return a > b ? a : b; }
 	inline float min(float a, float b) { return a < b ? a : b; }
@@ -138,4 +139,5 @@ namespace Chip
 #define FS_BRANCH
 #include "Battle/FleetSeaInk.inl"
 #include "Battle/SeaFoamInk.inl"
+#include "Battle/HullWashInk.inl"
 }

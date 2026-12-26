@@ -4895,14 +4895,24 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		}
 		const double Sea = FMath::DegreesToRadians(Site.SeaBearing);
 		const FVector Seaward(FMath::Cos(Sea), FMath::Sin(Sea), 0.0), Shoreline(-FMath::Sin(Sea), FMath::Cos(Sea), 0.0); // (on the table: north is +X, east +Y)
-		const FVector Edge = Site.Ground(Site.Quay.X, Site.Quay.Y, 0.03);
+		FVector Edge = Site.Ground(Site.Quay.X, Site.Quay.Y, 0.03);
+		if (Site.bQuayLow)
+		{
+			Edge.Z = FMath::Clamp(Edge.Z, 0.15 * PerMap, 0.32 * PerMap);
+		}
 		const double ShoreYaw = Site.SeaBearing + 90.0;
 		TrimAs = ETrim::Paving;
 		Box(Edge - Seaward * (0.25 * U) + FVector(0.0, 0.0, 0.05 * U), FVector(3.4, 0.8, 0.1) * U, Cobbles, ShoreYaw);
 		TrimAs = ETrim::Works;
 		for (const double Along : { -0.9, 0.5 })
 		{
-			House(Edge - Seaward * (0.95 * U) + Shoreline * (Along * U), 1.1 * U, 0.5 * U, 0.34 * U, 0.16 * U, RedBrick, Sooty, ShoreYaw);
+			FVector Shed = Edge - Seaward * (0.95 * U) + Shoreline * (Along * U);
+			if (Site.bQuayLow)
+			{
+				const FVector Behind = (Shed - Edge) / PerMap; // (on the table: north and east of the quay, in the map's units)
+				Shed.Z = FMath::Clamp(Site.Ground(Site.Quay.X + Behind.Y, Site.Quay.Y - Behind.X, -0.04).Z, FMath::Max(Edge.Z, Site.QuayBack * PerMap), 1.4 * PerMap);
+			}
+			House(Shed, 1.1 * U, 0.5 * U, 0.34 * U, 0.16 * U, RedBrick, Sooty, ShoreYaw);
 		}
 		TrimAs = ETrim::Stone; // (the cranes, the lighthouse and the ships)
 		ON_SCOPE_EXIT { TrimAs = ETrim::Own; };
@@ -4936,8 +4946,12 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		// Two merchant ships lying alongside: a black hull, a white house amidships, a funnel and two masts.
 		for (const double Along : { -1.05, 1.15 })
 		{
+			if ((Site.Berths & (Along < 0.0 ? 1 : 2)) == 0)
+			{
+				continue; // (release 2, tc.Map.TrueQuays: she would lie on the beach)
+			}
 			const FVector Berth = Edge + Seaward * (0.72 * U) + Shoreline * (Along * U);
-			const FVector Afloat(Berth.X, Berth.Y, Edge.Z - 0.02 * U);
+			const FVector Afloat(Berth.X, Berth.Y, Site.bQuayLow ? 0.03 * PerMap : Edge.Z - 0.02 * U);
 			const double Long = 1.9 * U;
 			Slab(Afloat, Long, ShoreYaw, HullPlan(0.2), 0.0, 0.085, HullBlack);
 			Slab(Afloat, Long, ShoreYaw, HullPlan(0.16), 0.085, 0.092, DeckPlanks);

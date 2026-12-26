@@ -57,21 +57,9 @@ namespace SeaOil
 	void TrailOf(const FleetWake::Ship& Her, const std::vector<SeaShow::OilLeak>& Leaks, const Wind& Blow, double Now, std::vector<Row>& Rows, std::vector<Oval>& Pools);
 	Oval OvalOf(const SeaShow::SlickOut& Slick);
 
-	struct Point
-	{
-		double X = 0.0, Y = 0.0;
-		float Thick = 0.0f, Thin = 0.0f, Old = 0.0f; // 0 to 1: thick black oil, the thin sheen round it, how long it has lain
-	};
-	struct Sheet
-	{
-		std::vector<Point> Points;
-		std::vector<int32_t> Index; // three to a triangle; seen from above every one turns the same way
-		void Clear()
-		{
-			Points.clear();
-			Index.clear();
-		}
-	};
+	/** The net the oil is laid as: the same for the stage's sea, which draws it, and the real one, which paints it into its own water. */
+	using Point = FleetWake::OilPoint;
+	using Sheet = FleetWake::OilNet;
 	/** Every ship's trail at one moment, reckoned once: for the sheet, and for what floats on the oil (a wake's foam is thin and
 	 * brown in it). */
 	class Trails

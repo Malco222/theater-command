@@ -3135,6 +3135,7 @@ bool ALandBattle::Open()
 			return Z;
 		}, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
 		LandCrater::Ruts::KindOn(*FieldPtr));
+	S.Ruts.Drawn = [FieldPtr](double X, double Y) { return FieldPtr->DrawnZ(X, Y); };
 	S.Ruts.Snow = FieldPtr->SnowLying();
 	S.Ruts.bPrints = MakeTracksInk(); // (before any is laid: mud memory's below, and the fight's)
 	// (tc.Speed.TornShade: the marks, 2 to 4 cm over the ground, cast none; in snow, whose rims are heaped, they do)
@@ -4225,6 +4226,11 @@ void ALandBattle::LayThings()
 				Further.Add({ bBlocks ? &Shape.Crown : &Last, FMath::Max(1200.0, Plain * 1.2), false });
 			}
 		}
+		// (to the horizon with the far crowns stand the trees, and of the big things those that show there: not a jungle's
+		// 45,000 clumps of elephant grass and bananas nor an island's boulders, under 6 m high, two lines of the picture at
+		// 1,200 m, which have no crown of their own and stood on with all their leaves. A few dozen stacks may)
+		const bool bLostFar = bBig && Shape.Height < 6.0f && Shape.Crown.Empty() && Shape.CrownCards.Empty() && Them.size() > 500;
+		const bool bToHorizon = bFarCrowns && (bTree || bBig) && !bLostFar;
 		for (int32 Shade = 0; Shade < Shades; ++Shade)
 		{
 			// (a thing's shades are its brightness thirds alone, 1, 4 and 7; a clutter kind not in the sample, the middle)
@@ -4288,8 +4294,8 @@ void ALandBattle::LayThings()
 			// (GS9: a hedge shrub or a haycock not drawn past ShrubsTo, a tree past TreesTo: some two lines of the picture)
 			else if ((bShrub && ShrubsTo > 0.0f) || ((bTree || bBig) && TreesTo > 0.0f))
 			{
-				Copies->SetCullDistances(0, FMath::RoundToInt32((bTree || bBig ? (bFarCrowns ? FarTreesTo : TreesTo) : ShrubsTo) * U));
-				if (bFarCrowns && (bTree || bBig))
+				Copies->SetCullDistances(0, FMath::RoundToInt32((bToHorizon ? FarTreesTo : bTree || bBig ? TreesTo : ShrubsTo) * U));
+				if (bToHorizon)
 				{
 					FarCrownCopies.Add(Copies);
 				}
@@ -13021,7 +13027,7 @@ void ALandBattle::MakeRuts()
 		{
 			continue; // (a tank at rest is still asked: turning on the spot she tears the ground)
 		}
-		if (S.Ruts.Drive(V.Index, V.TreadLeft.X, V.TreadLeft.Y, V.TreadRight.X, V.TreadRight.Y, Width, LandCrater::Ruts::PrintOf(V.Look().Name, V.Look().Kind)))
+		if (S.Ruts.Drive(V.Index, V.TreadLeft.X, V.TreadLeft.Y, V.TreadRight.X, V.TreadRight.Y, Width, LandCrater::Ruts::PrintOf(V.Look().Name, V.Look().Kind), V.TreadBehind))
 		{
 			// (the grass and corn squares under her laid again, without what she flattened, LandCarpet)
 			if (Carpet.IsValid())
@@ -14222,10 +14228,14 @@ void ALandBattle::SoundOverhead(double EarX, double EarY, double EarZ)
 		if (Guns.IsValid())
 		{
 			Guns->TryGetNumberField(TEXT("fadeOut"), Fade);
-			const TArray<TSharedPtr<FJsonValue>>* Takes = nullptr;
-			if (!Guns->TryGetStringField(TEXT("wing"), Take) && !Guns->TryGetStringField(TEXT("take"), Take) && Guns->TryGetArrayField(TEXT("takes"), Takes) && Takes->Num() > 0)
+			// (a name, or a list of them picked in turn: the row "armsound" has lists where today's mix has one take)
+			for (const TCHAR* Field : { TEXT("wing"), TEXT("take"), TEXT("takes") })
 			{
-				Take = (*Takes)[A.GunTakes % Takes->Num()]->AsString();
+				const TArray<TSharedPtr<FJsonValue>>* Takes = nullptr;
+				if (Take.IsEmpty() && !Guns->TryGetStringField(Field, Take) && Guns->TryGetArrayField(Field, Takes) && Takes->Num() > 0)
+				{
+					Take = (*Takes)[A.GunTakes % Takes->Num()]->AsString();
+				}
 			}
 			const TArray<TSharedPtr<FJsonValue>>* Part = nullptr;
 			const TSharedPtr<FJsonObject>* ByTake = nullptr;

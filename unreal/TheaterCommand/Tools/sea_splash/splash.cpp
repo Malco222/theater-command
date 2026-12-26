@@ -1,7 +1,7 @@
 // A big shell's column of water, simulated and filmed, for the sea battle's splashes (sheet.py makes the sheet of it;
 // make_sheet.sh runs all). Not part of the game: it makes T_SeaSplash.png once.
 //
-//     splash <out file> <a picture's width> <pictures> <seed> [only this picture]
+//     splash <out file> <a picture's width> <pictures> <seed> [column|fling] [only this picture]
 //
 // The water leaves the sea as some seventy jets close together, each throwing for about a second, the first of it the
 // fastest, so the column is full from the sea to its head at every moment. A jet breaks up as it goes: lumps of it fly on
@@ -12,23 +12,37 @@
 // reckoned through the water between, and the slices are laid one over the other. Each picture is <width> wide and twice as
 // high, times four floats: how much light gets to the water seen there from the right, from above and from the left, and how
 // much it hides. The column is 60 metres high in a picture 72 high; a smaller one is the same film, sooner over.
+//
+// The fling is the same hit's other water: what it flings out on every side round the column, in fans of fingers that arch
+// over, tear into drops and beat the sea white where they come down. Its pictures are half as high as wide, 96 metres by 48.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 namespace
 {
 	constexpr float Pi = 3.14159265f;
 	constexpr float High = 60.0f;                  // (the column's height, metres)
-	constexpr float Tall = 72.0f, Broad = 36.0f;   // (what a picture shows, metres)
-	constexpr float UnderSea = 1.5f;               // (and how much of that is under the sea's level)
-	constexpr float Lasts = 11.0f;                 // (seconds from the hit to the last picture)
+	constexpr float UnderSea = 1.5f;               // (how much of a picture is under the sea's level, metres)
 	constexpr float Gravity = 9.81f, DragK = 0.0075f;
 	constexpr float Step = 0.02f;
-	constexpr int Steps = static_cast<int>(Lasts / Step) + 2;
+
+	/** What is filmed: how much of the world a picture shows, for how long, and how much closer together its first pictures are. */
+	struct Kind
+	{
+		bool bFling;
+		float Broad, Tall;  // (metres)
+		int Slices;         // (front to back, over as many metres as it is broad)
+		float Lasts;        // (seconds from the hit to the last picture)
+		float Even;         // (the share of the time that goes by evenly: the rest by the square, so slow at first)
+		int Steps() const { return static_cast<int>(Lasts / Step) + 2; }
+		float When(float At) const { return Lasts * (Even * At + (1.0f - Even) * At * At) + 0.06f; }
+	};
+	constexpr Kind Column{ false, 36.0f, 72.0f, 40, 11.0f, 0.5f }, Fling{ true, 96.0f, 48.0f, 80, 7.5f, 0.3f };
 
 	struct V3
 	{
@@ -143,7 +157,7 @@ namespace
 		std::vector<V3> Way;  // (Step apart; it ends where it is back on the sea)
 	};
 
-	void Fly(Lump& L, V3 P, V3 V)
+	void Fly(Lump& L, V3 P, V3 V, int Steps)
 	{
 		L.Way.push_back(P);
 		for (int I = 1; I < Steps; ++I)
@@ -161,11 +175,11 @@ namespace
 	/** How fast water leaves the sea that is to go Up metres high. */
 	float ThrownFor(float Up) { return std::sqrt(Gravity / DragK * (std::exp(2.0f * DragK * Up) - 1.0f)); }
 
-	std::vector<Lump> Throw(uint32_t Seed)
+	std::vector<Lump> Throw(uint32_t Seed, const Kind& Of)
 	{
 		std::vector<Lump> All;
 		Dice D(Seed * 131u + 5u);
-		const auto Jet = [&](float Starts, float Flows, float Off, float Tilt, float Round, float Up, float Thick, int Lumps, float Misty)
+		const auto Jet = [&](float Starts, float Flows, float Off, float Tilt, float Round, float Up, float Thick, int Lumps, float Misty, float Faster = 1.0f)
 		{
 			const V3 Foot{ Off * std::cos(Round), Off * std::sin(Round), -1.0f };
 			const float Own = D.U(0.75f, 1.35f);
@@ -178,7 +192,7 @@ namespace
 				const float Reach = Up * (1.0f - 0.72f * std::pow(At, 0.8f)) * D.U(0.93f, 1.04f);
 				const float Speed = ThrownFor(std::max(Reach + 1.0f, 1.5f));
 				const float Lean = Tilt + 0.012f * D.N(), Way = Round + 0.05f * D.N();
-				Fly(L, Foot + V3{ 0.4f * D.N(), 0.4f * D.N(), 0.0f } * Thick, V3{ std::sin(Lean) * std::cos(Way), std::sin(Lean) * std::sin(Way), std::cos(Lean) } * Speed);
+				Fly(L, Foot + V3{ 0.4f * D.N(), 0.4f * D.N(), 0.0f } * Thick, V3{ std::sin(Lean) * std::cos(Way), std::sin(Lean) * std::sin(Way), std::cos(Lean) } * (Speed * Faster), Of.Steps());
 				L.Breaks = (0.9f + 1.7f * D.U()) * std::sqrt(std::max(Up, 6.0f) / High);
 				L.Wide = Thick * D.U(0.5f, 1.2f);
 				L.Spreads = Thick * D.U(0.35f, 0.85f);
@@ -188,6 +202,78 @@ namespace
 				All.push_back(std::move(L));
 			}
 		};
+		if (Of.bFling)
+		{
+			// (a jet that is to go Up metres high and come down Out metres away: how far it leans, and how much faster it goes for it)
+			const auto Throws = [&](float Starts, float Flows, float Off, float Round, float Up, float Out, float Thick, int Lumps, float Misty)
+			{
+				const float Climbs = ThrownFor(Up), Along = 1.35f * Out / (2.0f * std::sqrt(2.0f * Up / Gravity)), Tilt = std::atan2(Along, Climbs);
+				Jet(Starts, Flows, Off, Tilt, Round, Up, Thick, Lumps, Misty, 1.0f / std::cos(Tilt));
+				// (one that comes at the eye, or goes from it, is seen end on: its lumps would hang there as a string of white balls. So
+				// the more it does, the wider its drops are strewn and the less they hide)
+				const float Aslant = 1.0f - std::fabs(std::cos(Round)), EndOn = Aslant * Aslant;
+				for (size_t K = All.size() - static_cast<size_t>(Lumps); K < All.size(); ++K)
+				{
+					All[K].Wide += (All[K].Wide + 0.5f) * 1.5f * EndOn;
+					All[K].Spreads += (All[K].Spreads + 0.5f) * 1.5f * EndOn;
+					All[K].Water *= 1.0f - 0.5f * EndOn;
+				}
+			};
+			// (the fans: a few jets each, side by side, the middle ones the furthest, so that each is a torn sheet with fingers;
+			// one in six far greater than the rest, and all of them greater toward one side, so that no two are alike)
+			const float Strong = 2 * Pi * D.U();
+			for (int I = 0; I < 36; ++I)
+			{
+				const bool bGreat = I % 6 == 0;
+				const float Way = 2 * Pi * (static_cast<float>(I) * 0.381966f + 0.05f * D.N()), Toward = 1.0f + 0.30f * std::cos(Way - Strong);
+				const float Up = High * Toward * (bGreat ? D.U(0.42f, 0.60f) : D.U(0.10f, 0.40f)), Out = Toward * (bGreat ? D.U(12.0f, 27.0f) : D.U(9.0f, 30.0f)), Starts = 0.14f * D.U(), Off = D.U(1.5f, 4.5f);
+				const int Fingers = (bGreat ? 7 : 4) + static_cast<int>(5.0f * D.U());
+				const float Wide = bGreat ? D.U(0.20f, 0.34f) : D.U(0.10f, 0.26f);
+				for (int F = 0; F < Fingers; ++F)
+				{
+					const float Aside = 2.0f * (static_cast<float>(F) + D.U(0.2f, 0.8f)) / static_cast<float>(Fingers) - 1.0f, Less = (1.0f - 0.35f * Aside * Aside) * D.U(0.70f, 1.06f);
+					Throws(Starts + 0.05f * D.U(), D.U(0.45f, 1.1f), Off, Way + Wide * Aside, Up * Less, Out * Less * D.U(0.9f, 1.1f), D.U(0.24f, 0.60f), 44, 0.6f);
+				}
+			}
+			// (single strings of water that go further than all the rest, and break into drops)
+			for (int I = 0; I < 80; ++I)
+			{
+				const float Way = 2 * Pi * D.U(), Toward = 1.0f + 0.25f * std::cos(Way - Strong);
+				Throws(0.10f * D.U(), D.U(0.25f, 0.6f), D.U(1.0f, 4.0f), Way, High * Toward * D.U(0.12f, 0.60f), Toward * D.U(12.0f, 33.0f), D.U(0.07f, 0.17f), 40, 0.3f);
+			}
+			// (the low crown at its foot)
+			for (int I = 0; I < 150; ++I)
+			{
+				Throws(0.10f * D.U(), D.U(0.2f, 0.5f), D.U(3.0f, 6.0f), 2 * Pi * D.U(), High * D.U(0.03f, 0.14f), D.U(3.0f, 14.0f), D.U(0.18f, 0.5f), 12, 0.8f);
+			}
+			// (and where all of that comes down again: the sea beaten into a low haze)
+			struct Down
+			{
+				float When;
+				V3 At;
+			};
+			std::vector<Down> Fallen;
+			for (const Lump& L : All)
+			{
+				const float Lands = L.Leaves + static_cast<float>(L.Way.size() - 1) * Step;
+				if (Lands < Of.Lasts - 0.5f && D.U() < 0.03f)
+				{
+					Fallen.push_back({ Lands, L.Way.back() });
+				}
+			}
+			for (const Down& One : Fallen)
+			{
+				Jet(One.When, D.U(0.12f, 0.35f), One.At.Long() > 0.0f ? std::hypot(One.At.X, One.At.Y) : 0.0f, D.U(0.2f, 0.9f), std::atan2(One.At.Y, One.At.X), High * D.U(0.005f, 0.04f), D.U(0.25f, 0.6f), 7, 0.95f);
+				// (a haze over the water, not a row of teeth or pebbles along it)
+				for (size_t K = All.size() - 7; K < All.size(); ++K)
+				{
+					All[K].Wide += 1.1f;
+					All[K].Spreads += 0.8f;
+					All[K].Water *= 0.4f;
+				}
+			}
+			return All;
+		}
 		const float Tallest = 2 * Pi * D.U();
 		// (the column: most of its jets go nearly straight up and nearly all the way, a few lean out and stop sooner)
 		for (int I = 0; I < 58; ++I)
@@ -223,17 +309,19 @@ namespace
 
 	struct Shot
 	{
-		int Nx, Nz, Ny = 40;             // (a picture's cells: twice as fine as it is kept; slices front to back)
-		float Cell, Deep;                // (metres)
+		int Nx, Nz, Ny;                  // (a picture's cells: twice as fine as it is kept; slices front to back)
+		float Broad, Cell, Deep;         // (metres)
 		std::vector<float> Box;          // (how much water: slice by slice, row by row)
-		explicit Shot(int Width) : Nx(Width * 2), Nz(Width * 4), Cell(Broad / static_cast<float>(Width * 2)), Deep(Broad / 40.0f), Box(static_cast<size_t>(Width * 2) * static_cast<size_t>(Width * 4) * 40u) {}
+		Shot(const Kind& Of, int Width, int Height) : Nx(Width * 2), Nz(Height * 2), Ny(Of.Slices), Broad(Of.Broad), Cell(Of.Broad / static_cast<float>(Width * 2)), Deep(Of.Broad / static_cast<float>(Of.Slices)), Box(static_cast<size_t>(Nx) * static_cast<size_t>(Nz) * static_cast<size_t>(Ny)) {}
 	};
 
 	constexpr int Drops = 1200; // (of a lump)
 
 	/** Lays every drop as it is at T, drawn out by the time a picture is open. */
-	void Lay(Shot& S, const std::vector<Lump>& All, const Whirls& Air, float T)
+	void Lay(Shot& S, const Kind& Of, const std::vector<Lump>& All, const Whirls& Air, float T)
 	{
+		const float Waves = Of.bFling ? 0.05f : 0.20f; // (how far the air sways the heavy water: long thin strings of it would wriggle like worms)
+		const float Strewn = Of.bFling ? 0.09f : 0.075f; // (seconds a lump's drops lie before and behind it: a fling's strings stay strings as they stretch)
 		std::fill(S.Box.begin(), S.Box.end(), 0.0f);
 		constexpr float Open = 0.022f;
 		const float Each = 0.85f / (S.Cell * S.Cell) / static_cast<float>(Drops); // (what one drop hides of a cell)
@@ -257,7 +345,7 @@ namespace
 			for (int I = 0; I < Drops; ++I)
 			{
 				// (every drop throws the same dice whatever becomes of it, so it is the same drop in every picture)
-				const float Gx = D.N(), Gy = D.N(), Gz = D.N(), Mist = D.U(), Torn = L.Breaks * (0.35f + 1.3f * D.U()), Late = 0.075f * D.N(), Sinks = D.U(1.2f, 5.0f), Shut = D.U(), Lives = D.U(2.2f, 6.5f);
+				const float Gx = D.N(), Gy = D.N(), Gz = D.N(), Mist = D.U(), Torn = L.Breaks * (0.35f + 1.3f * D.U()), Late = Strewn * D.N(), Sinks = D.U(1.2f, 5.0f), Shut = D.U(), Lives = D.U(2.2f, 6.5f);
 				const V3 G{ Gx, Gy, Gz };
 				const float Now = Flown - Open * Shut + Late;
 				V3 P;
@@ -285,11 +373,11 @@ namespace
 						continue;
 					}
 					P = At(Now) + G * (L.Wide * (0.35f + 0.35f * std::min(1.0f, 2.0f * Now)) + 0.30f * L.Spreads * Now);
-					P = P + Air(P * 1.3f, 7.0f) * (0.20f * std::min(Now, 3.0f));
+					P = P + Air(P * 1.3f, 7.0f) * (Waves * std::min(Now, 3.0f));
 					Hides *= Now > Torn ? 0.8f : 1.0f;
 				}
-				const int X = static_cast<int>((P.X + 0.5f * Broad) / S.Cell), Z = static_cast<int>((P.Z + UnderSea) / S.Cell), Y = static_cast<int>((P.Y + 0.5f * Broad) / S.Deep);
-				if (P.X < -0.5f * Broad || X >= S.Nx || P.Z < -UnderSea || Z >= S.Nz || Hides < 0.01f)
+				const int X = static_cast<int>((P.X + 0.5f * S.Broad) / S.Cell), Z = static_cast<int>((P.Z + UnderSea) / S.Cell), Y = static_cast<int>((P.Y + 0.5f * S.Broad) / S.Deep);
+				if (P.X < -0.5f * S.Broad || X >= S.Nx || P.Z < -UnderSea || Z >= S.Nz || Hides < 0.01f)
 				{
 					continue;
 				}
@@ -300,9 +388,11 @@ namespace
 		}
 	}
 
-	/** The picture of the box, seen from the slices' front (Y falling), into Out: Width by twice that, four floats a point. */
-	void Take(const Shot& S, int Width, std::vector<float>& Out)
+	/** The picture of the box, seen from the slices' front (Y falling), into Out: half as many points each way as it has cells, four
+	 * floats a point. */
+	void Take(const Shot& S, std::vector<float>& Out)
 	{
+		const int Width = S.Nx / 2, Height = S.Nz / 2;
 		// (the light goes by coarse cells, as deep as a slice is: finer it would only follow single drops)
 		const int Q = std::max(1, static_cast<int>(std::lround(S.Deep / S.Cell)));
 		const int Lx = (S.Nx + Q - 1) / Q, Lz = (S.Nz + Q - 1) / Q, Ly = S.Ny;
@@ -355,9 +445,9 @@ namespace
 			return L;
 		};
 		const std::vector<float> Right = Lit(0.80f, 0.45f, 0.40f), Left = Lit(-0.80f, 0.45f, 0.40f), Above = Lit(0.0f, 0.25f, 0.97f);
-		Out.assign(static_cast<size_t>(Width) * static_cast<size_t>(2 * Width) * 4u, 0.0f);
+		Out.assign(static_cast<size_t>(Width) * static_cast<size_t>(Height) * 4u, 0.0f);
 		#pragma omp parallel for schedule(dynamic, 8)
-		for (int Row = 0; Row < 2 * Width; ++Row)
+		for (int Row = 0; Row < Height; ++Row)
 		{
 			for (int Col = 0; Col < Width; ++Col)
 			{
@@ -399,14 +489,24 @@ namespace
 
 int main(int Count, char** Said)
 {
+	const auto Usage = []()
+	{
+		std::fprintf(stderr, "splash <out file> <a picture's width> <pictures> <seed> [column|fling] [only this picture]\n");
+		return 2;
+	};
 	if (Count < 5)
 	{
-		std::fprintf(stderr, "splash <out file> <a picture's width> <pictures> <seed> [only this picture]\n");
-		return 2;
+		return Usage();
 	}
-	const int Width = std::atoi(Said[2]), Pictures = std::atoi(Said[3]), Only = Count > 5 ? std::atoi(Said[5]) : -1;
+	const std::string What = Count > 5 ? Said[5] : "column";
+	if (What != "column" && What != "fling")
+	{
+		return Usage();
+	}
+	const Kind& Of = What == "fling" ? Fling : Column;
+	const int Width = std::atoi(Said[2]), Pictures = std::atoi(Said[3]), Only = Count > 6 ? std::atoi(Said[6]) : -1;
 	const uint32_t Seed = static_cast<uint32_t>(std::atoi(Said[4]));
-	const std::vector<Lump> All = Throw(Seed);
+	const std::vector<Lump> All = Throw(Seed, Of);
 	const Whirls Air(Seed);
 	std::FILE* File = std::fopen(Said[1], "wb");
 	if (!File)
@@ -414,7 +514,7 @@ int main(int Count, char** Said)
 		std::fprintf(stderr, "%s cannot be written\n", Said[1]);
 		return 1;
 	}
-	Shot S(Width);
+	Shot S(Of, Width, static_cast<int>(std::lround(static_cast<float>(Width) * Of.Tall / Of.Broad)));
 	std::vector<float> Picture;
 	for (int I = 0; I < Pictures; ++I)
 	{
@@ -422,11 +522,10 @@ int main(int Count, char** Said)
 		{
 			continue;
 		}
-		// (closer together while it goes up, further apart as it hangs and falls: TheaterFxCore's SplashPicture has the same)
-		const float At = static_cast<float>(I) / static_cast<float>(Pictures - 1);
-		const float T = Lasts * (0.5f * At + 0.5f * At * At) + 0.06f;
-		Lay(S, All, Air, T);
-		Take(S, Width, Picture);
+		// (closer together while it goes up, further apart as it hangs and falls: TheaterFxCore's WaterPicture and FlingPicture
+		// have the same)
+		Lay(S, Of, All, Air, Of.When(static_cast<float>(I) / static_cast<float>(Pictures - 1)));
+		Take(S, Picture);
 		std::fwrite(Picture.data(), sizeof(float), Picture.size(), File);
 	}
 	std::fclose(File);

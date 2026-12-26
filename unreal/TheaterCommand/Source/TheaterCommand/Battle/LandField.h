@@ -349,8 +349,9 @@ namespace LandField
 		Mesh Far;
 		/** The houses, church, barns and stone walls standing on this tile, drawn at any distance unless it has a BuiltFar. */
 		Mesh Built;
-		/** Where a region's field walls stand close (Italy's have half a million triangles between them): the same with each
-		 * wall drawn plainly, for the eye that is BuiltFrom metres and more away. Empty on every other tile. */
+		/** Where a region's field walls stand close (Italy's have half a million triangles between them), and where a trench has
+		 * its sandbags: the same with each wall and each bag drawn plainly, for the eye that is BuiltFrom metres and more away.
+		 * Empty on every other tile. */
 		Mesh BuiltFar;
 		static constexpr double BuiltFrom = 300.0;
 		/** The metres between the near level's ground points (for choosing a level). */
@@ -483,6 +484,8 @@ namespace LandField
 		Clut10,
 		Clut11,
 		Clut12,
+		Clut13,
+		Clut14,
 		Count
 	};
 	/** The kit's slots, Kit0 to Kit63 one after another (a region names its slot K as Kit0 + K, from its first twenty; the
@@ -731,6 +734,10 @@ namespace LandField
 		 * over it, a shell hole's thrown soil, to fade into it (a hole's edge was a hard olive outline on a pale field
 		 * of stubble: the second cut's stills, 21 November). Any thread. */
 		Rgb8 ColourAt(double X, double Y) const;
+		/** What a city has laid over the ground there (LandScape::Region::PavedAt): nothing, a street's setts and flags, or the
+		 * trodden grit, ash and broken brick of a yard behind its houses. Any thread. */
+		enum class Town : uint8_t { None, Setts, Grit };
+		Town TownAt(double X, double Y) const;
 		/** Whether ripe or green corn stands here (wheat, barley, oats in a field's crop, not its stubble or a meadow's
 		 * grass): where a tank's tracks lay it flat between them. Any thread. */
 		bool CornAt(double X, double Y) const;

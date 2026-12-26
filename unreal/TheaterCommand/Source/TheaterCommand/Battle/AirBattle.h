@@ -1539,6 +1539,9 @@ private:
 	// ---- The row "shipalarm" (Battle/ShipAlarm.h; Battle/AirBattleAlarm.cpp): off, both return at once. ----
 	/** The ships' alarms read, once as the battle opens. */
 	void AlarmOpen(const FString& MixText);
+	/** (Row "armsound", Battle/ArmsSound.h; AirBattleDeep.cpp.) The aircraft's guns' deeper takes and the crash of two
+	 * aircraft, read and fetched as the battle opens; the row off, nothing. */
+	void ArmsOpen(const FString& MixText);
 	/** Each frame: the alarms and shouts due now begun on their ships, and one cut short whose ship is lost. */
 	void ShipAlarms();
 	/** A moment heard within BigWithin metres dips the rest, as BigMoment's own do. */
@@ -1746,6 +1749,10 @@ private:
 	 * being near costs her draws alone; and the keys of those of them drawn close to this frame, in order, the nearest of
 	 * each lot (AirNearest::Take, before the frame's aircraft are drawn). */
 	bool NearShared(const FPlaneMade& Made) const;
+	/** How far off she is for that: as far as she looks through the eye's lens where her meshes are shared, else as she is
+	 * (AirNearest::Seen); and how much this frame's lens enlarges, 1 with -TheaterAirNoNearLens. */
+	double NearAway(const FPlaneMade& Made, double Away) const;
+	double NearLens = 1.0;
 	void NearRoomFor(const std::vector<AirShow::PlaneOut>& Drawn, const FVector& EyeAt);
 	std::vector<int> NearKeys;
 	bool bNearRoomSaid = false;

@@ -12,10 +12,16 @@
 //
 // The gate (exit 1 when broken), over all the recordings given:
 //  - every bomber the battle says was struck is seen to be: the two airframes touch as she is lost;
+//  - what she loses is what was struck (Brian, the same day, of the first film of it: "when the bomber hits the other bomber
+//    it should have ripped off the wing not the tail", "use the physics to make it realistic", "that german fighter should
+//    have ripped through the middle of the bomber in half"): out on a wing, that wing goes, and on that side; a fighter into
+//    her fuselage ahead of her tail cuts her in two; and two bombers do not go down inside one another;
 //  - no way down is bent harder than an aircraft out of control may slew: MeetPullMost for a bomber, MeetPullFtr for a
 //    fighter, 1.6 times that at the very worst;
 //  - a bomber getting out of the way flies as a heavy bomber can: she never rolls faster than RollMost, never banks past
 //    BankMost, never jumps; and she comes back to her place;
+//  - nobody is seen to jump as his aircraft strikes another or is struck, nor out of the fire of it: the crew of either are out
+//    before, or stay till she has fallen clear;
 //  - with the row off nobody is struck in the picture and nobody dodges.
 // How close the others come to one another and to what is falling is air_box_apart_test's to say (AIR_APART_CRASH=1).
 
@@ -41,6 +47,11 @@ namespace
 	using Vec = AirShow::Vec;
 	constexpr double RollMost = 60.0; // degrees a second, a bomber in her box
 	constexpr double BankMost = 60.0; // degrees
+	constexpr double ClearIn = 2.0;   // air seconds after a blow, by when two bombers are out of one another
+	constexpr double ClearBy = 6.0;   // metres, middle to middle
+	constexpr double OutOnWing = 5.0; // metres off her middle: well out of a bomber's fuselage
+	constexpr double LeapLeast = 0.8, StayLeast = 1.3; // air seconds before a blow and after it that nobody jumps in
+	constexpr double InHerBody = 1.6; // metres off her middle: in it
 
 	int Failed = 0;
 	void Judge(bool bOk, const std::string& What)
@@ -59,6 +70,10 @@ namespace
 	{
 		int Struck = 0, Foe = 0, Met = 0, ByFighters = 0, Unmet = 0, Laid = 0, Dodges = 0, Late = 0, Off = 0;
 		double Apart = 0.0, Pull = 0.0, Waited = 0.0, Most = 0.0, Bank = 0.0, Roll = 0.0, Jump = 0.0, Out = 0.0;
+		int OnWing = 0, WingOff = 0, IntoBody = 0, CutUp = 0;
+		int Men = 0, Hurried = 0; // (of the two that met: seen to jump; and too near the blow)
+		double Soonest = 1e9;
+		double Inside = 1e9; // two bombers' middles, the nearest from ClearIn after the blow on
 	};
 
 	bool Fly(const std::string& Path, bool bOn, bool bTell, Told& All)
@@ -85,6 +100,7 @@ namespace
 		Show.SetFlakHits(true);
 		Show.SetNoStall(true);
 		Show.SetBoxApart(true);
+		Show.SetBail(true);
 		Show.SetCrashes(bOn);
 		if (const char* E = std::getenv("AIR_COLLIDE_PULL")) Show.MeetPullMost = std::atof(E);
 		const std::shared_ptr<const AirGround::BoardLand> Land = Rec.Board.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : std::shared_ptr<const AirGround::BoardLand>();
@@ -96,7 +112,10 @@ namespace
 		const double Scale = std::max(0.1, Rec.Board.Scale), Frame = 1.0 / (std::getenv("AIR_COLLIDE_FPS") ? std::max(5.0, std::atof(std::getenv("AIR_COLLIDE_FPS"))) : 30.0); // (air seconds a frame)
 		std::map<int, AirShow::PlaneOut> Was;
 		size_t MetWas = 0;
+		std::vector<std::pair<size_t, double>> Fresh; // bombers' blows, and the air seconds since
 		int DodgesWas = 0;
+		std::map<std::pair<int, int>, double> Out; // (each man, by his aircraft and which of them he is: when he left her)
+		std::vector<double> MetAt;
 		const double End = Rec.Views.back().Head.T;
 		for (double T = Rec.Views.front().Head.T; T < End; T += Frame / Scale)
 		{
@@ -124,13 +143,32 @@ namespace
 			const auto& K = Show.Checked();
 			if (bTell && K.MetBy.size() > MetWas)
 			{
-				for (size_t M = MetWas; M < K.MetBy.size(); ++M)
+				for (size_t M = MetWas; M < K.Blows.size(); ++M)
 				{
-					const auto F = Now.find(K.MetBy[M].first), V = Now.find(K.MetBy[M].second);
-					std::printf("  %.1f: %s %d (%s) strikes %d; she loses %s\n", T, F != Now.end() && F->second.bFighter ? "fighter" : "bomber", K.MetBy[M].first,
-					            F != Now.end() ? F->second.Model.c_str() : "gone", K.MetBy[M].second,
-					            V == Now.end() || !V->second.bShown ? "everything: cut in two" : V->second.Gone & AirShow::PartStarboard ? "her starboard wing" : V->second.Gone & AirShow::PartPort ? "her port wing" : V->second.Gone & AirShow::PartTail ? "her tail" : "nothing, and burns");
+					const auto& B = K.Blows[M];
+					const auto F = Now.find(B.By);
+					std::printf("  %.1f: %s %d (%s)%s strikes %d %.0f ahead, %.0f right of her middle at %.0f m/s, %.1f MJ; torn %.2f %.2f %.2f %.2f %.2f; after %.2f s she loses %s\n", T, B.bFighter ? "fighter" : "bomber", B.By,
+					            F != Now.end() ? F->second.Model.c_str() : "gone", B.bPiece ? ", a piece of it," : "", B.Her, B.X, B.Y, B.Speed, B.Has, B.Torn[0], B.Torn[1], B.Torn[2], B.Torn[3], B.Torn[4], B.After,
+					            B.Lost == "cut" ? "everything: cut in two" : B.Lost == "wing" ? (B.Side > 0.0 ? "her starboard wing" : "her port wing") : B.Lost == "tail" ? "her tail" : "nothing, and burns");
 				}
+			}
+			for (const AirShow::Thing& S : Show.Things()) if (S.Kind == AirShow::ThingKind::Chute && S.Man.bOn && !S.Man.bHeld) Out.emplace(std::make_pair(S.Man.From, S.Man.Nth), Show.AirNow() - S.Age + S.Man.Left);
+			MetAt.resize(K.Blows.size(), Show.AirNow());
+			for (size_t M = MetWas; M < K.Blows.size(); ++M)
+			{
+				const auto& B = K.Blows[M];
+				if (B.bPiece) continue;
+				if (std::fabs(B.Y) > OutOnWing) { ++All.OnWing; All.WingOff += B.Lost == "wing" && B.Side * B.Y > 0.0 ? 1 : 0; }
+				else if (B.bFighter && std::fabs(B.Y) < InHerBody && B.X > -5.0) { ++All.IntoBody; All.CutUp += B.Lost == "cut" ? 1 : 0; }
+				if (!B.bFighter) Fresh.emplace_back(M, 0.0);
+			}
+			for (auto& Each : Fresh)
+			{
+				Each.second += Frame;
+				const auto A = Now.find(K.Blows[Each.first].By), B = Now.find(K.Blows[Each.first].Her);
+				if (Each.second < ClearIn || Each.second > ClearIn + 3.0 || A == Now.end() || B == Now.end() || !A->second.bShown || !B->second.bShown) continue;
+				const Vec D = A->second.At - B->second.At;
+				All.Inside = std::min(All.Inside, std::sqrt(D.Dot(D)));
 			}
 			if (bTell && K.Dodges > DodgesWas) std::printf("  %.1f: %d break away\n", T, K.Dodges - DodgesWas);
 			MetWas = K.MetBy.size();
@@ -138,6 +176,16 @@ namespace
 			Was = Now;
 		}
 		const auto& K = Show.Checked();
+		for (const auto& Man : Out) for (size_t M = 0; M < K.Blows.size(); ++M)
+		{
+			const auto& B = K.Blows[M];
+			if (B.bPiece || (Man.first.first != B.By && Man.first.first != B.Her)) continue;
+			const double After = Man.second - MetAt[M];
+			++All.Men;
+			All.Hurried += After > -LeapLeast && After < StayLeast ? 1 : 0;
+			if (After >= 0.0) All.Soonest = std::min(All.Soonest, After);
+			if (bTell) std::printf("  man %d of %d (%s) leaves %.2f s after the blow\n", Man.first.second, Man.first.first, Man.first.first == B.By ? (B.bFighter ? "a fighter, strikes" : "a bomber, strikes") : B.Lost == "cut" ? "cut in two" : "struck", After);
+		}
 		All.Met += K.MeetingsMet;
 		All.ByFighters += K.MeetingsByFighters;
 		All.Unmet += K.StruckUnmet;
@@ -197,6 +245,10 @@ int main(int Argc, char** Argv)
 	// both are shown as ordinary losses)
 	Judge(On.Unmet <= (On.Foe > 0 ? 1 : 0) && On.Met + On.Unmet == On.Struck, Say("each is seen to be struck: %.0f of %.0f, %.0f with nothing to be seen", On.Met, On.Struck, On.Unmet));
 	Judge(On.Apart <= 1.0, Say("the two touch as she is lost (%.2f m apart at the most)", On.Apart));
+	if (On.OnWing) Judge(On.WingOff == On.OnWing, Say("one that comes down on her wing takes that wing off: %.0f of %.0f", On.WingOff, On.OnWing));
+	if (On.IntoBody) Judge(On.CutUp == On.IntoBody, Say("a fighter into the middle of her cuts her in two: %.0f of %.0f", On.CutUp, On.IntoBody));
+	if (On.Inside < 1e8) Judge(On.Inside >= ClearBy, Say("and two bombers come clear of one another: their middles %.1f m apart at the least, %.1f s on", On.Inside, ClearIn));
+	if (On.Men) Judge(On.Hurried == 0, Say("nobody jumps into it, nor out of its fire: %.0f men, %.0f too near the blow", On.Men, On.Hurried));
 	Judge(On.Pull <= 1.6 * 30.0, Say("no way down is bent harder than %.1f m/s2", On.Pull));
 	if (bAll) Judge(On.Dodges > 2 * On.Met, Say("the others get out of the way: %.0f broke away, %.0f of them too late", On.Dodges, On.Late));
 	Judge(On.Roll <= RollMost && On.Bank <= BankMost, Say("as heavy bombers fly: never rolling faster than %.0f degrees a second, never banked past %.0f", On.Roll, On.Bank));

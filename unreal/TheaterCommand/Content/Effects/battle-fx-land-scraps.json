@@ -1,5 +1,13 @@
 {
   "what": "What flies off a hit in the land battles, seen close (release 2, behind the land battle's row hotscraps). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). Seen through the film camera in the cloud (Tools/land_film, Prokhorovka and Normandy, 25 December 2026): the embers of a tank's cook-off, 5 to 10 cm wide and drawn as long as they fly in a thirtieth of a second, were flat orange lozenges a hand wide (scraps.hot); the clods of a shell burst, lifted by land_grade for an older, darker burst, were smooth pale yellow leaves drawn out along their flight before today's near black filmed one (land_grade.grounds, burst.debris.clods: darker, more ragged, shorter, with a dark side); the wood out of a hedge was the same leaves, paler still (scraps.sliver); the lumps thrown at the lens were black bats; and a knocked-out vehicle's first smoke was separate soft balls beside its fire's filmed column (scraps.smoke, steam.smoke.film). The keys under scraps are read by Battle::ReadScraps, and explained at Battle::ScrapLook. The air and the sea keep their own.",
+  "fire": {
+    "lamp": {
+      "_how": "The light that a burning vehicle throws on what stands round it. A lamp is a point and the engine lights by the square of the way, so half a metre over a hatch it burnt the open lids and the deck beside it to white scraps, and by day it laid a cold white pool on the grass (the Mac's pictures of 25 December). A flame is a metre and more across: its light starts land_up_least_m up. By full day it is land_day of what it was, a glow in the shade beside the sun's light, and keeps land_own of the fire's own orange. At night only the height is new. Read by Battle::SteadyLamps.",
+      "land_up_least_m": 2.0,
+      "land_day": 0.25,
+      "land_own": 0.75
+    }
+  },
   "scraps": {
     "hot": {
       "on": 1,

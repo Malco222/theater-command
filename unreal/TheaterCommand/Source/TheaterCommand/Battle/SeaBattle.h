@@ -4,6 +4,7 @@
 #include "Effects/BattleEffects.h"
 #include "Battle/ConvoyLooks.h" // D1 hook (convoy looks)
 #include "Battle/FleetSea.h" // (the real water, row "realsea")
+#include "Battle/HullSeaScene.h" // (the sea against the ships, row "hullsea")
 #include "Battle/SeaFoam.h" // (the ships' foam on the stage's sea, row "seafoam")
 #include "Battle/SeaOil.h" // (oil on the stage's sea, row "seaoil")
 #include "Battle/SeaUnder.h" // U1 hook (under water)
@@ -331,6 +332,7 @@ private:
 	// plume a funnel, 1 one plume) and when they were chosen.
 	TSet<int32> Laid;
 	TMap<int32, double> DrawnLong; // (her model's length as the stage fitted it, metres: her stern for the wake)
+	TMap<int32, double> DrawnRake; // (how far behind the tip of her deck her model's stem meets the water, metres: where her bow wave begins)
 	TMap<int32, FVector> Falling;
 	TSet<int32> FireTrails, FunnelTrails;
 	TMap<int32, uint8> FunnelsChosen;
@@ -479,6 +481,9 @@ private:
 	/** And the columns of water that shells, bombs and torpedoes throw up (-TheaterSeaSplashFilm=1, only with the fires: the
 	 * kit's SetFilm). Off: the naval rows' columns, piece by piece. */
 	bool bFilmedColumns = false;
+	/** And what those columns fling out on every side (-TheaterSeaFling=1, only with them: the kit's SetFilm reads the same word),
+	 * which comes down on a ship close by (FHeavyWeather::Deluge). Off: a miss is one straight column. */
+	bool bFlungWater = false;
 	/** And what a hit on a ship shows (-TheaterSeaStruck=1, only with the fires: battle-fx-sea-struck.json over the kit's recipe):
 	 * a ball of fire as big as the shell that turns into its own black smoke, left astern of her; and a ship lost to fire burns
 	 * from where she was struck to both ends of her, and takes that fire with her (AAirStage::SetWholeFires). Off: a tank
@@ -556,10 +561,25 @@ private:
 	};
 	TMap<int32, FSeaFire> SeaFires; // (by the kit's own number for it: OilIds and its zone's, StageOil and its ship's)
 	static constexpr int32 StageOil = 238000; // (as AAirStage::ShipOut numbers its ships' columns)
+	/** -TheaterSeaHull=1 (row "hullsea"; the owner, 25 December 2026: "Make the waves dynamic hitting the hull", "So it just
+	 * isn't gliding"; Battle/HULL-SEA.md): the ships ride the waves that are drawn (or, on the stage's level sea, waves made for
+	 * them) in place of the show's table, and those climb their sides, break and run off. By default none: as before. */
+	bool bHullSea = false;
+	TUniquePtr<FHullSeaScene> ShipsSea;
+	/** OpenOn, once the sea is chosen (OpenRealSea); and its end, before the real water's. */
+	void OpenHullSea(uint64 Seed, const FVector& SunWay);
+	void CloseHullSea();
 	/** OpenOn, once the stage is raised: the real water begun with the battle's wind, sky and sun, and the flat one put away. */
 	void OpenRealSea(uint64 Seed, const FVector& SunWay);
 	/** Each frame, once the eye is aimed: the real water's waves, wakes and fires, and the eye held clear of its crests. */
 	void TickRealSea();
+	/** The foam that the columns of water left in it and that is still there (the effects kit's SetSeaTakesFoam): the oldest first,
+	 * at most MostSeaScars, and none so small that it would not be seen. TakeSeaScars: what fell since the last frame. */
+	std::vector<FleetWake::Scar> SeaScars;
+	int32 SeaScarsTold = 0; // (how many there have been: each one's own number)
+	static constexpr size_t MostSeaScars = 256;
+	static constexpr double LeastSeaScar = 1.5; // (metres of reach)
+	void TakeSeaScars(bool bPaints);
 	/** What the ships do to the water now, for the real water's pictures of it. */
 	void LayRealSea();
 	/** Of that, the ships' ways through it and the torpedoes' tracks (LayRealSea, LayFoam). */
