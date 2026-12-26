@@ -978,6 +978,24 @@ static void PressOnRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, 26 December 2026, AIR-SCENE.md item 220: Brian, "make it more realistic, and dramatic battles") The Battle rules
+// card's "Fighters fire on every pass" (FLandLive's rule "flyPassFire"; -TheaterAirPassFire on, -TheaterAirNoPassFire off),
+// read once as a battle opens into AirShow::Show::SetPassFire. Looks only: who is hit, who is lost and when stay the battle's.
+// Said in the log only when on: off, the log is as it was, line for line.
+static bool PassFireOn()
+{
+	return FLandLive::RuleNow(TEXT("flyPassFire"));
+}
+
+static void PassFireRead(AirShow::Show& Show)
+{
+	Show.SetPassFire(PassFireOn());
+	if (Show.PassFire())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Fighters fire on every pass\" (flyPassFire) on: a pass is flown to its end and fired, and no bomber keeps a mark that hushes the guns about her."));
+	}
+}
+
 // (release 2, 23 December 2026, AIR-SCENE.md item 122: Brian, "i want it to feel like a movie and realistic with engines
 // being show out an bombers being slowed") The Battle rules card's "An engine dies where you can see it" (FLandLive's rule
 // "flyEngineOut"; -TheaterAirEngineOut on, -TheaterAirNoEngineOut off), read once as a battle opens into
@@ -1481,6 +1499,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	CrashesRead(S.Show); // (one going down that strikes another, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
+	PassFireRead(S.Show); // (fighters fire on every pass, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
 	S.Desk.SetLanded(S.Show.ShipStruck()); // (and the words on the screen wait for it too)
@@ -1612,6 +1631,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	CrashesRead(S.Show); // (one going down that strikes another, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
+	PassFireRead(S.Show); // (fighters fire on every pass, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
 	S.Desk.SetLanded(S.Show.ShipStruck()); // (and the words on the screen wait for it too)
