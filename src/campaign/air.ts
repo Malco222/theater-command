@@ -38,6 +38,7 @@ import { groundRules } from './ground';
 import { RAILWAYS, bombFactories, bombRail, onNet, railBombChance, railCut, railsAt, ruinChance } from './rails';
 import { bombingFor, raidsMul, seat } from './difficulty';
 import { fuelAir } from './resources';
+import { lookAt } from './look';
 import { SIEGE, besieged, besiegerOf, breachCeiling, breachOf, fieldCtrl, hitTown, planTownHit, siegeRules, townBonus, townHeld, townHitText, townShare, townWorksPhrase, type TownHit } from './siege';
 import { airfieldOpenTo, prizeOut, prizeHolder } from './prizes';
 import { townName } from './towns';
@@ -958,6 +959,7 @@ export const skyOnLand = (g: Game): { land: number; attack: number; defence: num
 // when something is ordered, flown or fought, so between a staff's own orders the count of each side over each place
 // is made once (`skyReadingKept`), and given up by the staff at each order. Outside such a reading nothing is kept.
 // What is kept: airOverBattle's count by sides and place, and closeOf's groups on call by sides, place and whose sky.
+// (The same two are kept through a look at the war, look.ts: the player's list weighs one attack with several forces.)
 export interface SkyKept { g: Game | null; over: Map<string, number>; close: Map<string, CloseSide> }
 let skyNow: SkyKept | null = null;
 export const skyKept = (): SkyKept => ({ g: null, over: new Map(), close: new Map() });
@@ -977,9 +979,10 @@ const closeCopy = (c: CloseSide): CloseSide => ({ W: c.W, share: c.share, strike
  * the Soviet row) and at one everywhere else: raw numbers mislead.
  */
 export function airOverBattle(g: Game, side: Set<string>, foes: Set<string>, region: number): number {
-  const K = skyNow !== null && skyNow.g === g ? skyNow : null;
-  if (!K) return airOverNow(g, side, foes, region);
+  const K = skyNow !== null && skyNow.g === g ? skyNow : null, L = K ? null : lookAt(g);
+  if (!K && !L) return airOverNow(g, side, foes, region);
   const k = `${[...side].join(',')}|${[...foes].join(',')}|${region}`;
+  if (!K) return L!.once(`air:over:${k}`, () => airOverNow(g, side, foes, region));
   let v = K.over.get(k);
   if (v === undefined) K.over.set(k, (v = airOverNow(g, side, foes, region)));
   return v;
@@ -1181,10 +1184,11 @@ export const closeEdge = (W: number): number => CLOSE.most * Math.min(1, Math.ma
  * fighters x reach x airfields x readiness x technology x fuel. `underFoe`: the other side holds the sky over it.
  */
 export function closeOf(g: Game, nats: Set<string>, enemies: Set<string>, region: number, underFoe = false): CloseSide {
-  const K = skyNow !== null && skyNow.g === g ? skyNow : null;
-  if (!K) return closeNow(g, nats, enemies, region, underFoe);
+  const K = skyNow !== null && skyNow.g === g ? skyNow : null, L = K ? null : lookAt(g);
+  if (!K && !L) return closeNow(g, nats, enemies, region, underFoe);
   // (The asker writes its share and strikes into what it is handed, so a copy is kept and a copy handed out.)
   const k = `${[...nats].join(',')}|${[...enemies].join(',')}|${region}|${underFoe ? 1 : 0}`;
+  if (!K) return closeCopy(L!.once(`air:close:${k}`, () => closeNow(g, nats, enemies, region, underFoe)));
   let v = K.close.get(k);
   if (v === undefined) K.close.set(k, (v = closeCopy(closeNow(g, nats, enemies, region, underFoe))));
   return closeCopy(v);

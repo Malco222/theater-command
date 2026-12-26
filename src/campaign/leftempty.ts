@@ -30,6 +30,7 @@ import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
 import { fits, islandOf } from './islands';
 import { armyOf } from './joint';
+import { lookAt } from './look';
 import { NAVY, airOver, atSea, canPass, fleetPower, inPassage, seaSide, surfaceShips } from './navy';
 import { fieldYield, lanesTo } from './resources';
 import { blocked } from './rivers';
@@ -119,6 +120,11 @@ const home = (g: Game, nat: string, r: Region): boolean => r.ctrl === r.owner &&
  * is what it has looked at.
  */
 function roads(g: Game, nat: string, side: Uint8Array, won: number, lost: ReadonlySet<number>): Uint8Array {
+  // (Speed: the list of good attacks asks of one attack with several forces, and its road back is the same for all of them.)
+  const L = lookAt(g), now = (): Uint8Array => roadsNow(g, nat, side, won, lost);
+  return L ? L.once(`left:roads:${nat}:${won}:${[...lost].sort((a, b) => a - b).join(',')}`, now) : now();
+}
+function roadsNow(g: Game, nat: string, side: Uint8Array, won: number, lost: ReadonlySet<number>): Uint8Array {
   const bySea = !!g.nations[nat]?.seaSupply;
   const out = new Uint8Array(g.regions.length);
   const walk: number[] = [];
@@ -132,6 +138,12 @@ function roads(g: Game, nat: string, side: Uint8Array, won: number, lost: Readon
     }
   }
   return out;
+}
+
+/** Whose the field is, province by province: 1 where his side holds it, 0 elsewhere. Handed out shared: nobody writes into it. */
+function fieldOf(g: Game, nat: string): Uint8Array {
+  const now = (): Uint8Array => Uint8Array.from(g.regions, (r) => (allied(g, nat, fieldCtrl(g, r)) ? 1 : 0)), L = lookAt(g);
+  return L ? L.once(`left:field:${nat}`, now) : now();
 }
 
 /**
@@ -196,8 +208,7 @@ export function leftEmpty(g: Game, nat: string, going: Corps[], target: Region, 
   // The road back, asked only now that there is something to warn of: for the troops in the ground won, where they
   // have a road today, and for every other army of his own that has one today.
   let cutTogether = false;
-  const side = new Uint8Array(g.regions.length);
-  for (const r of g.regions) if (allied(g, nat, fieldCtrl(g, r))) side[r.id] = 1;
+  const side = fieldOf(g, nat);
   const today = roads(g, nat, side, -1, new Set());
   const hadRoad = [...gone].some((c) => today[c.reg] === 1);
   // (His own corps that stay where they are, province by province: the armies a lost province could leave behind the enemy.)
@@ -221,8 +232,7 @@ export function leftEmpty(g: Game, nat: string, going: Corps[], target: Region, 
  */
 export function roadsClosedBy(g: Game, nat: string, ids: Iterable<number>): Map<number, { region: number; corps: number }> {
   const out = new Map<number, { region: number; corps: number }>();
-  const side = new Uint8Array(g.regions.length);
-  for (const r of g.regions) if (allied(g, nat, fieldCtrl(g, r))) side[r.id] = 1;
+  const side = fieldOf(g, nat);
   const today = roads(g, nat, side, -1, new Set());
   const armies = new Map<number, number>();
   for (const c of g.corps) if (!c.dead && c.nat === nat && c.kind !== 'fort' && today[c.reg] === 1) armies.set(c.reg, (armies.get(c.reg) ?? 0) + 1);
