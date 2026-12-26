@@ -5160,7 +5160,12 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 	Room.Seed = Seed;
 	Room.Sky = SeaSkyNow();
 	Room.Sun = SunWay;
-	Room.SunShare = bFieldDay ? Day.KeyShare : 1.0;
+	Room.SunShare = bFieldDay ? Day.KeyShare : bFilmDay ? FilmDay.Sun : 1.0;
+	if (bFilmDay)
+	{
+		Room.SkyOver = FVector(FilmDay.Over[0], FilmDay.Over[1], FilmDay.Over[2]);
+		Room.SkyFalls = FilmDay.Falls;
+	}
 	if (bHullSea)
 	{
 		Room.LeastSwell = HullSea::LeastSwell;
@@ -5691,6 +5696,7 @@ void ASeaBattle::LightRealSea()
 	FSeaBattleState& S = *State;
 	const double Now = S.BattleT;
 	TArray<FFleetSeaSheet::FFire> Fires;
+	TArray<FFleetSeaSheet::FHull> Hulls;
 	// (flames never stand still: two slow beats of each fire's own)
 	auto Flicker = [this](int32 Key) { return 0.86 + 0.09 * FMath::Sin(RealT * 7.3 + Key * 1.7) + 0.05 * FMath::Sin(RealT * 17.1 + Key * 2.9); };
 	// The ships: their burning oil where the stage lit it as each went down (it stays there when she is gone), and the
@@ -5708,6 +5714,13 @@ void ASeaBattle::LightRealSea()
 		if (FSeaFire* Hers = Ship.Doing == SeaShow::Fate::Sinking && Stage->BurnsWhole(Ship.Key) ? SeaFires.Find(StageOil + Ship.Key) : nullptr)
 		{
 			Hers->At = FVector2D(Ship.At.X, Ship.At.Y); // (ablaze along her whole length: its light on the water goes with her)
+		}
+		if (Ship.bShown && Ship.Down < 0.9)
+		{
+			// (the water mirrors her as far as she stands out of it: a boat on the surface is low, one under it is not there)
+			const FVector2D Ahead = SeaParts::Ahead(Ship.Heading);
+			const double Stands = (Ship.Dive.empty() ? FleetSea::StandsOf(Long) : 5.0 - Ship.Dived) * (1.0 - Ship.Down / 0.9);
+			Hulls.Add(FFleetSeaSheet::FHull{ Ship.At.X, Ship.At.Y, Ahead.X, Ahead.Y, Long, Ship.Beam, Stands });
 		}
 		const int32 Alight = FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0);
 		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6)
@@ -5745,6 +5758,7 @@ void ASeaBattle::LightRealSea()
 		}
 	}
 	RealSea->SetFires(Fires);
+	RealSea->SetHulls(Hulls);
 }
 
 void ASeaBattle::TickRealSea()

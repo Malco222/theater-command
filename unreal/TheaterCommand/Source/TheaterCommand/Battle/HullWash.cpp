@@ -207,7 +207,9 @@ namespace HullWash
 				// (the higher it is thrown the thinner it is up there: a veil with holes in it, not a white wall)
 				const float Thins = 1.0f - 0.42f * Ease(0.8f, 4.5f, Tall);
 				const float Whites[Rows] = { std::max(0.6f * Line, 0.50f * Frets) * (1.0f - Level), std::max({ std::min(Line, 1.0f), 0.80f * Thrown, 0.62f * Frets }), std::max({ 0.75f * Line, 0.76f * Thrown, 0.55f * Frets }), std::max(0.62f * Thins * Thrown, 0.28f * Frets), 0.42f * Thins * Thrown, 0.0f, 0.0f, 0.0f };
-				const float Runs[Rows] = { 0.0f, 0.5f * Drips, 0.75f * Drips, 0.85f * Drips, 0.85f * Drips, 0.75f * Drips, 0.35f * Drips, 0.0f };
+				// (what runs off lies on her plates: where the sheet stands off them, thrown, a run of it would show a bend)
+				const float Lies = 1.0f - 0.9f * Thrown * Ease(0.4f, 1.6f, Tall);
+				const float Runs[Rows] = { 0.0f, 0.5f * Drips, 0.75f * Drips * Lies, 0.85f * Drips * Lies, 0.85f * Drips * Lies, 0.75f * Drips * Lies, 0.35f * Drips, 0.0f };
 				const float Films[Rows] = { 0.35f * (1.0f - Level), 0.30f * (1.0f - Level), 0.12f + 0.45f * Thrown, 0.55f * Thrown, 0.30f * Thrown, 0.0f, 0.0f, 0.0f };
 				for (int R = 0; R < Rows; ++R)
 				{
