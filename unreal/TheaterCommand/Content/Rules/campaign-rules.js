@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bb52381dd 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0a06a8780 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -78329,6 +78329,8 @@
   var stillAlly = (g2, nat) => g2.human !== null && !!g2.nations[nat]?.alive && allied(g2, g2.human, nat);
   var letterStands = (g2, l) => stillAlly(g2, l.nat) && (!l.call || foesWith(g2, l.nat).length > 0);
   var lettersNow = (g2) => (g2.council?.letters ?? []).filter((l) => letterStands(g2, l));
+  var troopsMoot = (g2, v) => !v.end && (v.kind === "hold" || v.kind === "lend") && g2.human !== null && !foesWith(g2, v.by === g2.human ? v.to : v.by).length;
+  var promiseStands = (g2, v) => !v.end && stillAlly(g2, v.by === g2.human ? v.to : v.by) && (!!v.met || !troopsMoot(g2, v));
   function alliesOf(g2) {
     const me = g2.human;
     if (!meetingOn(g2) || me === null || !g2.nations[me]?.alive) return [];
@@ -79242,6 +79244,15 @@
       const came = !gone && v.kind === "war" && !!g2.nations[v.enemy]?.alive && atWar(g2, v.by, v.enemy);
       if (!came && (gone || v.enemy && (!g2.nations[v.enemy]?.alive || !atWar(g2, v.kind === "war" ? me : v.by, v.enemy)))) {
         close2(g2, v, "off");
+        continue;
+      }
+      if (troopsMoot(g2, v)) {
+        if (v.met) close2(g2, v, "kept");
+        else {
+          close2(g2, v, "off");
+          if (mine6) headline(g2, "info", `You and ${The2(g2, ally)} have no enemy in common any more. ${who} does not hold your promise of troops at ${at(g2, v.at)} against you, and it falls away.`, ally, v.at, { head: `Your promise to ${The2(g2, ally)} falls away` });
+          else headline(g2, "info", `You and ${The2(g2, ally)} have no enemy in common any more. Its promise of troops at ${at(g2, v.at)} falls away.`, ally, v.at);
+        }
         continue;
       }
       if (v.kind === "war") {
@@ -119003,7 +119014,7 @@
     const tone = P2.excuse ? "dim" : P2.light ? "bad" : P2.full ? "good" : P2.still ? "dim" : "fair";
     const idle = B3?.idle ?? 0, steady4 = B3?.steady ?? 0;
     const waits4 = [...new Set(lettersNow(g2).filter((l) => l.call && !askGone(g2, l)).map((l) => bare(g2, l.nat)))];
-    const givenTo = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && !v.end && stillAlly(g2, v.to)).map((v) => v.to))], given3 = givenTo.map((x) => bare(g2, x));
+    const givenTo = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && promiseStands(g2, v)).map((v) => v.to))], given3 = givenTo.map((x) => bare(g2, x));
     const again = givenTo.length > 0 && givenTo.every((x) => letDown(g2, x));
     const shrug = B3?.shrugged !== void 0 && (B3.called === void 0 || B3.shrugged > B3.called);
     const mate = P2.all.length === 2 ? nm(g2, P2.all[1].nat) : "your allies", one2 = !a && P2.all.length === 2 ? nm(g2, P2.all[1].nat, true) : null;
@@ -119518,7 +119529,7 @@
     v.leave = btn2("CLOSE", "table:leave", "Puts the message away.");
     v.letters = letters(g2).slice(0, 1).map((l) => ({ ...l, buttons: [btn2("ANSWER", "table:book", "Opens the letter.")] }));
     {
-      const n = (g2.council?.pledges ?? []).filter((x2) => !x2.end && stillAlly(g2, x2.by === g2.human ? x2.to : x2.by)).length;
+      const n = (g2.council?.pledges ?? []).filter((x2) => promiseStands(g2, x2)).length;
       if (n) v.side.push(btn2(`PROMISES (${n})`, "table:book", "What was promised, and how it stands."));
     }
     if (!nat) {
@@ -119659,7 +119670,7 @@
     const all = g2.council?.pledges ?? [], me = g2.human, open4 = all.filter((v) => !v.end), done = all.filter((v) => v.end === "kept" || v.end === "broken" || v.end === "off" && g2.turn - (v.ended ?? 0) <= 2).sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0) || b.id - a.id);
     return [...open4, ...done].slice(0, most).map((v) => {
       const mine6 = v.by === me, who = mine6 ? v.to : v.by, its = open4.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
-      const gone = !v.end && !stillAlly(g2, who);
+      const gone = !v.end && !promiseStands(g2, v);
       const troops = v.kind === "hold" || v.kind === "lend", there2 = troops ? standing5(g2, v) : 0, fell2 = troops && !v.end && !allied(g2, me, fieldCtrl(g2, g2.regions[v.at]));
       const owed = v.kind === "favor" && mine6 && !!v.end;
       const badge = owed && v.end === "kept" ? "CALLED IN" : v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" || gone ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.kind === "lend" ? v.first : v.last).toUpperCase()}`;
