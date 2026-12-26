@@ -14,6 +14,7 @@
 // It orders nothing. No rule of the war reads this file and no computer country asks it.
 import { skyKept, skyReadingKept } from './air';
 import { ashoreSays, type Told } from './ashore';
+import { seasUnbarred } from './forgotten';
 import { YIELD_ODDS, allied, assess, atWar, fights, hostileUnits } from './game';
 import { unbidden } from './goodattacks';
 import { sightOf } from './intel';
@@ -58,6 +59,8 @@ export interface Shores {
   shores: GoodShore[];
   /** Shores in reach he cannot see at all. */
   dark: number[];
+  /** Those no supply ship of his could follow to, for a strait on the way is shut to it. */
+  dry: number[];
   /** Those he could take and his staff would not expect to hold: the enemy can bring too much against them. And those with a chance under FAIR, or a sea the enemy can close behind them. */
   strong: GoodShore[]; poor: GoodShore[];
   /** Corps his ships can still carry this month, and in a whole one. */
@@ -162,7 +165,7 @@ function shoresRead(g: Game, wanted: ReadonlySet<number>, told: Told[]): Shores 
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length || g.nations[me].sealift <= 0) return null;
   const ships = liftLeft(g, me), lift = g.nations[me].sealift;
   const sworn = boundBy(g), quays = g.regions.filter((r) => r.port && r.seas.length && allied(g, me, r.ctrl)).map((r) => ({ region: r.id, corps: ready(g, me, r, sworn) })).filter((q) => q.corps.length).sort((a, b) => b.corps.length - a.corps.length || a.region - b.region);
-  const out: Shores = { shores: [], dark: [], strong: [], poor: [], ships, lift, quays };
+  const out: Shores = { shores: [], dark: [], dry: [], strong: [], poor: [], ships, lift, quays };
   if (!quays.length || ships <= 0) return out;
   const on = new Map(quays.map((q) => [q.region, q.corps] as const)), sight = sightOf(g, me);
   // The harbours his forces stand in, of those on the same seas the one with the strongest, with the ways out from it.
@@ -174,9 +177,16 @@ function shoresRead(g: Game, wanted: ReadonlySet<number>, told: Told[]): Shores 
   }
   const starts = [...by.values()].map((q) => ({ ...q, force: force(q.corps), ways: seaSearch(g, me, q.from, { max: NAVY.landing.range }) }));
   const seen: { to: Region; worth: number; from: typeof starts }[] = [];
+  // (The newcomer's playtest of 26 December 2026, Italy in August 1941: with Suez shut and East Africa living off the land,
+  // the list offered its last corps at Mogadishu a landing on Sumatra.)
+  // (By the rules of supply, game.ts computeSupply: his own ships feed him anywhere, and in a side theatre a friend's do too.)
+  const own = seasUnbarred(g, me), mates = Object.values(g.nations).filter((n) => n.id !== me && n.alive && (n.seaSupply || n.sealift > 0) && allied(g, me, n.id)).map((n) => n.id);
+  let shared: Uint8Array[] | null = null;
+  const feeds = (to: Region): boolean => to.seas.some((z) => own[z]) || to.nb.some((j) => !!g.supply[me]?.[j] && allied(g, me, g.regions[j].ctrl)) || (to.theatre >= 0 && (shared ??= mates.map((n) => seasUnbarred(g, n))).some((k) => to.seas.some((z) => k[z])));
   for (const to of foeShores(g, me)) {
     const from = starts.filter((q) => seaPathTo(q.ways, to));
     if (!from.length) continue;
+    if (!feeds(to)) { out.dry.push(to.id); continue; }
     if (!sight[to.id]) out.dark.push(to.id); else seen.push({ to, worth: pull(g, to, wanted), from });
   }
   const rows: { x: GoodShore; m: number }[] = [];

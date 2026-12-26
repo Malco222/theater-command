@@ -226,6 +226,15 @@ export function shipWords(g: Game, nat: string, r: Region): string {
   });
 }
 
+/** The seas his supply ships could come to if no enemy held one: from those they reach today, over every sea between, and through no strait that is shut to them. */
+export function seasUnbarred(g: Game, nat: string): Uint8Array {
+  return seaReading(g, () => {
+    const out = Uint8Array.from(openSeas(g, nat)), q = [...out.keys()].filter((z) => out[z]);
+    for (let i = 0; i < q.length; i++) for (const j of g.seas[q[i]].adj) if (!out[j] && canPass(g, q[i], j, nat)) { out[j] = 1; q.push(j); }
+    return out;
+  });
+}
+
 /** A wrecked harbour's months, and an engineer corps' (prizes.ts mendPrizes: beside the month that passes, it takes PRIZES.mend more off each month). */
 function wreckWords(g: Game, h: Region): string {
   const out = prizeOut(g, h, 'harbour'), sooner = Math.max(1, Math.ceil(out / (1 + Math.max(0, PRIZES.mend))));

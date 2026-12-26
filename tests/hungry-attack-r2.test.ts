@@ -8,7 +8,9 @@ vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
 import { describe, expect, it } from 'vitest';
 import { addCorps, computeSupply, declareWar, storesEnd } from '../src/campaign/game';
+import { seasUnbarred } from '../src/campaign/forgotten';
 import { SURE, attacksNow } from '../src/campaign/goodattacks';
+import { shoresNow } from '../src/campaign/goodshores';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import { unfedAdvice } from '../src/campaign/unfedwords';
@@ -68,5 +70,22 @@ describe('corps that stand too far from the last railway or port', () => {
     const said = unfedAdvice(g, 'ITA', [m.id], true);
     expect(said).toMatch(/strait/);
     expect(said).not.toMatch(/keep a fleet/);
+  }, 60000);
+});
+
+describe('a shore no supply ship of his could follow to', () => {
+  // (The same Italians, August 1941: their last corps at Mogadishu were offered landings on Sumatra, with Suez shut behind them.)
+  it('is left off the list of shores he could land on, and the page says why', () => {
+    TC().start({ human: 'ITA', view: 'grand', seed: 4, world: true, level: 'colonel', depth: 'theatre' });
+    const g = war(), at = (n: string) => g.byName[n], quay = at('Mogadishu'), feeds = (n: string): boolean => { const k = seasUnbarred(g, 'ITA'); return at(n).seas.some((z) => !!k[z]); };
+    expect([feeds('Tripoli'), feeds('Mogadishu')]).toEqual([true, true]);
+    declareWar(g, 'ITA', 'UK');
+    expect([feeds('Tripoli'), feeds('Mogadishu')]).toEqual([true, false]);
+    addCorps(g, 'ITA', 'Test landing corps', 'inf', 3, 'Mogadishu', {});
+    for (const c of quay.units) c.ap = c.apMax;
+    const list = shoresNow(g)!;
+    expect(list.dry.length).toBeGreaterThan(0);
+    for (const x of [...list.shores, ...list.strong, ...list.poor]) expect(g.regions[x.to].seas.some((z) => !!seasUnbarred(g, 'ITA')[z])).toBe(true);
+    for (const id of list.dry) expect(list.shores.map((x) => x.to)).not.toContain(id);
   }, 60000);
 });

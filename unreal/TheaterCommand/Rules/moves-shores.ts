@@ -63,6 +63,7 @@ function unlisted(s: Game, p: Shores): string[] {
   const n = p.strong.length, d = p.dark.length;
   return [
     ...(n ? [`Not listed: ${names(s, p.strong.map((x) => x.to))}. You could get ashore there, but the enemy could bring more against ${n === 1 ? 'it' : 'them'} within three months than you could hold off.`] : []),
+    ...(p.dry.length ? [`Not listed${n ? ' either' : ''}: ${names(s, p.dry)}. A strait on the way there is shut to your supply ships.`] : []),
     ...(d ? [`You cannot see what stands at ${d === 1 ? 'one more shore' : `${d} more shores`} in reach: ${names(s, p.dark)}. Aircraft based near them or agents would show you.`] : []),
   ];
 }
