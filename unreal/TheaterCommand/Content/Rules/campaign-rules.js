@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d581c8e18 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d39bafd36 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -73911,6 +73911,12 @@
     const n = Math.round(cut3 * 100);
     return shipRule(g2, "dc") ? `should lose ${n > 0 ? `about ${n}%` : "almost none"}` : `could lose up to ${n}%`;
   }
+  function seaStrikeWords(g2, fc) {
+    const war = Math.round(fc.cut * 100) > 0 ? `Warships caught at sea there ${shipsLose(g2, fc.cut)} of their number` : "";
+    const trade = fc.trade ? `erchant ships sunk in those waters should cost ${theName(g2.nations[fc.trade.nat])} ${tenthPct(fc.trade.share)} of a month's production.` : "";
+    if (war) return trade ? `${war}, and m${trade}` : `${war}. Few merchant ships sail there for the enemy.`;
+    return trade ? `M${trade}` : "Little sails there for the enemy: hardly a ship should be sunk.";
+  }
   function placeOf2(g2, kind, target, viewer = null, bare6 = false) {
     if (kind === "strike") return g2.seas[target] ? seaWhat(g2.seas[target].name) : "the sea";
     if (kind === "fleet") {
@@ -74421,6 +74427,7 @@
   }
   function effectsOf(g2, kind, target, fc, nat, sky) {
     const out = [];
+    const odds2 = `Fighter odds ${fc.odds >= 9 ? "overwhelming" : `${fc.odds.toFixed(1)} to 1`} going in${sky?.hid && fc.odds < 9 ? " at the worst" : ""}`;
     const place4 = placeOf2(g2, kind, target);
     if ((kind === "bomb" || kind === "night") && armedAt(g2, nat) === target) {
       out.push(strikeWords(g2, nat, target));
@@ -74435,15 +74442,15 @@
       if (fc.ruin) out.push(`About ${aAn(pct6(fc.ruin))} ${pct6(fc.ruin)} chance of wrecking a factory outright.`);
       if (fc.city) out.push(cityLine(g2, target, fc.city));
     } else if (kind === "superiority") {
-      out.push(`Fighter odds ${fc.odds >= 9 ? "overwhelming" : `${fc.odds.toFixed(1)} to 1`} going in. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
+      out.push(`${odds2}. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
       if (fc.cut > 0) out.push(`The air groups based ${where3()} should lose about ${pct6(fc.cut)} of their readiness, and aircraft on the ground.`);
-      if (fc.field) out.push(...fieldLines(fc.field));
+      if (fc.field) out.push(...fieldLines(fc.field, sky?.unseen));
     } else if (kind === "airfield") {
-      if (fc.field) out.push(...fieldLines(fc.field));
+      if (fc.field) out.push(...fieldLines(fc.field, sky?.unseen));
       if (!fc.field || !fc.field.shut && !fc.field.levels && !fc.field.ground) out.push(`Too few bombers would get through to do ${place4} lasting harm: craters are filled in within the day.`);
-      out.push(sky && sky.up < 1 ? "No fighters will come up to meet it." : sky && sky.escort < 1 ? "No fighters go with the bombers: the fighters based there go up to meet them first." : `Fighter odds ${fc.odds >= 9 ? "overwhelming" : `${fc.odds.toFixed(1)} to 1`} going in: the fighters based there go up to meet you first.`);
+      out.push(sky && sky.up < 1 ? sky.hid ? "No fighters are known there, but some may still come up." : "No fighters will come up to meet it." : sky && sky.escort < 1 ? "No fighters go with the bombers: the fighters based there go up to meet them first." : `${odds2}: the fighters based there go up to meet you first.`);
     } else if (kind === "strike") {
-      out.push(shippingWords(g2, fc.cut));
+      out.push(g2.flags.staffpick === 1 && g2.flags.open === 1 ? seaStrikeWords(g2, fc) : shippingWords(g2, fc.cut));
     } else if (kind === "fleet" || kind === "harbour") {
       const sunk = fc.ships, hits = fc.hits ?? 0;
       const word3 = (c, n) => n === 1 ? NAVY.classes[c].one : NAVY.classes[c].many;
@@ -74465,10 +74472,11 @@
     }
     return out;
   }
-  function fieldLines(x) {
+  function fieldLines(x, unseen = false) {
     const out = [];
     if (x.shut) out.push(`Should shut the field until its owner repairs it${x.grounded ? `: about ${num5(x.grounded)} aircraft grounded` : ""}.`);
     if (x.ground >= 1) out.push(`About ${num5(x.ground)} aircraft destroyed on the ground.`);
+    if (unseen) out.push("Nobody has seen what is based there: aircraft on the ground would be lost too.");
     if (x.levels) out.push(`Should burn ${plural4(x.levels, "level")}: it would serve ${num5(x.room)} of its ${num5(x.built)} aircraft until rebuilt.`);
     return out;
   }
@@ -74488,6 +74496,7 @@
       if (fc.cut > 0) f.readiness = fc.cut;
     } else if (kind === "strike") {
       f.ships = fc.cut;
+      if (fc.trade) f.trade = { ...fc.trade };
     } else if (kind === "fleet" || kind === "harbour") {
       f.hits = fc.hits ?? 0;
       if (fc.ships) f.sunk = { ...fc.ships };
@@ -74629,7 +74638,8 @@
     const fogOn_ = !truth && raidFogOn(g2) && !!g2.regions[target] && kind !== "strike" && kind !== "fleet";
     const sight2 = fogOn_ ? sightOf(g2, nat) : void 0;
     const hid = fogOn_ && fogged(g2, nat, m, target, sight2);
-    const known = hid ? knownDefence(g2, nat, target, "high", sight2) : void 0;
+    const unseen = hid && (kind === "airfield" || kind === "superiority") && sight2[target] === SIGHT.none && !fieldKnown(g2, nat, target, sight2);
+    const known = hid ? { ...knownDefence(g2, nat, target, "high", sight2), ...unseen ? { parked: 0 } : {} } : void 0;
     const a = assessAir(g2, going2, m, target, known);
     if (a.why) {
       plan2.why = a.why;
@@ -74638,7 +74648,7 @@
     const fc = forecastAir(g2, a, m, target);
     if (fogOn_) {
       const k = skyKnown(g2, nat, target, sight2);
-      const al = hid ? assessAir(g2, going2, m, target, knownDefence(g2, nat, target, "low", sight2)) : a;
+      const al = hid ? assessAir(g2, going2, m, target, { ...knownDefence(g2, nat, target, "low", sight2), ...unseen ? { parked: roomBuilt(g2, target) } : {} }) : a;
       const lo = hid && !al.why ? forecastAir(g2, al, m, target) : fc;
       const share2 = (x) => a.B > 0 ? x.bomberLoss : plan2.fighters > 0 ? x.ftrLoss / plan2.fighters : 0;
       const pair2 = (x, y) => [Math.min(x, y), Math.max(x, y)];
@@ -74673,7 +74683,7 @@
     plan2.fighterLossN = Math.round(fc.ftrLoss);
     plan2.foeLossN = Math.round(fc.foeLoss);
     plan2.worth = fc.worth;
-    plan2.effects = effectsOf(g2, kind, target, fc, nat, { escort: a.E, up: a.D });
+    plan2.effects = effectsOf(g2, kind, target, fc, nat, { escort: a.E, up: a.D, ...hid ? { hid, unseen } : {} });
     if (kind === "superiority" && smallOn(g2) && a.E < AIR.sky.least && Math.round(plan2.fighters) > 0) {
       const over = Math.floor(a.E), sent2 = Math.round(plan2.fighters);
       plan2.tooFew = `Too few fighters to hold this sky: it takes at least ${AIR.sky.least} fighters still over the target at the end, and you are sending ${sent2 > over ? `${sent2}, of which only ${over} can be over it` : over}.`;
@@ -90418,11 +90428,12 @@
       cancels = through3 >= FIELD.shut * room2 || levels2 > 0;
       const on2 = groupsOn(g2, region, b.foe);
       const parked = on2.map((f) => ({ f, ftr: f.ftr * (1 - Math.min(1, Math.max(0, b.up?.get(f.id) ?? 0))), bmr: f.bmr }));
-      const all = parked.reduce((s, p) => s + p.ftr + p.bmr, 0);
+      const all = b.parked ?? parked.reduce((s, p) => s + p.ftr + p.bmr, 0);
       const weight10 = parked.reduce((s, p) => s + p.ftr + p.bmr * FIELD.bomber, 0);
       const blows = (through3 + FIELD.strafe * Math.max(0, b.strafe ?? 0)) * FIELD.ground * (b.radar ?? 1) * (b.surprise ? FIELD.surprise : 1);
       const lost = Math.min(FIELD.mostGround * all, blows);
-      if (weight10 > 0 && lost > 0) {
+      if (b.parked !== void 0) ground = Math.floor(lost);
+      else if (weight10 > 0 && lost > 0) {
         for (const p of parked) {
           const ftr = Math.min(Math.floor(p.ftr), Math.round(lost * p.ftr / weight10));
           const bmr = Math.min(p.bmr, Math.round(lost * p.bmr * FIELD.bomber / weight10));
@@ -90434,7 +90445,7 @@
       }
     }
     const shut = wasShut || closed;
-    const left2 = groupsOn(g2, region, blow3?.foe ?? (() => true)).reduce((s, f) => s + f.ftr + f.bmr, 0) - ground;
+    const left2 = (blow3?.parked ?? groupsOn(g2, region, blow3?.foe ?? (() => true)).reduce((s, f) => s + f.ftr + f.bmr, 0)) - ground;
     const grounded2 = closed ? Math.max(0, left2) : 0;
     const after2 = room2 - levels2 * FIELD.room;
     const worth11 = ground + FIELD.worth.shut * grounded2 + FIELD.worth.level * levels2;
@@ -95071,7 +95082,7 @@
     const up4 = /* @__PURE__ */ new Map();
     for (const x of a.def) if (x.f.base === target && x.f.ship === void 0) up4.set(x.f.id, Math.min(1, x.w));
     const holder = g2.regions[target]?.ctrl ?? "";
-    return { through: through3, strafe, radar: a.radar ? a.radar.ground : 1, surprise: warOpens(g2, nat, holder), foe: (n) => atWar(g2, nat, n), up: up4 };
+    return { through: through3, strafe, radar: a.radar ? a.radar.ground : 1, surprise: warOpens(g2, nat, holder), foe: (n) => atWar(g2, nat, n), up: up4, ...a.known?.parked !== void 0 ? { parked: a.known.parked } : {} };
   }
   function skyHold(a, Epow, Dpow) {
     const te = a.typeEdge;
@@ -96599,13 +96610,14 @@
     let atomReach = null;
     let rail2, ruin;
     let ships, hits;
+    let trade;
     let lumps, expected = 0;
     let town;
     let city;
     let field6 = null;
     let fire2, strafers;
     if (m === "superiority") {
-      const based2 = g2.airFleets.filter((f) => f.base === target && f.ship === void 0 && atWar(g2, f.nat, nat)).length;
+      const based2 = a.known?.parked !== void 0 ? Math.sign(a.known.parked) : g2.airFleets.filter((f) => f.base === target && f.ship === void 0 && atWar(g2, f.nat, nat)).length;
       cut3 = based2 ? Math.min(AIR.damage.airfields.max, through3 / AIR.damage.airfields.scale) : 0;
       value = cut3 * 300 * based2;
       if (g2.flags.fields === 1 && fieldRules(g2) && through3 > 0) {
@@ -96639,7 +96651,9 @@
     } else if (m === "strike") {
       cut3 = Math.min(AIR.damage.shipping.maxSink, AIR.damage.shipping.sink * (through3 / (through3 + AIR.damage.shipping.scale)));
       const afloat2 = g2.fleets.reduce((s, f) => s + (f.zone === target && atSea(f) && atWar(g2, nat, f.nat) ? surfaceShips(f) : 0), 0);
-      const worst2 = Math.max(0, ...Object.values(tradeHurt(g2, nat, target, through3)));
+      const hurt2 = Object.entries(tradeHurt(g2, nat, target, through3)).sort((x, y) => y[1] - x[1])[0];
+      const worst2 = hurt2 ? hurt2[1] : 0;
+      if (worst2 > 0) trade = { nat: hurt2[0], share: worst2 };
       const fought2 = shipRule(g2, "dc") ? g2.fleets.reduce((s, f) => s + (f.zone === target && atSea(f) && atWar(g2, nat, f.nat) ? SURFACE.reduce((n, c) => n + f.ships[c] * toughOf(g2, f, c), 0) : 0), 0) : afloat2;
       if (fought2 !== afloat2) {
         value = cut3 * fought2 * 30 + worst2 * 3e3;
@@ -96711,6 +96725,7 @@
     if (atomReach !== null) success = atomReach;
     const fc = { odds: odds2, bomberLoss: a.bomberLoss, cut: cut3, nation: nation2, rail: rail2, ruin, ftrLoss, bmrLoss, foeLoss, foeGuns, success, worth: value + 300 * (pr + pf), ships, hits, town };
     if (city !== void 0) fc.city = city;
+    if (trade) fc.trade = trade;
     if (fire2 !== void 0) {
       fc.fire = fire2;
       fc.strafers = strafers;
@@ -124619,6 +124634,7 @@
       least: "The staff puts its name to a raid only from this chance up, at the low end where the target is out of sight and the card gives a band. Held against the truth behind the fog in those wars: of 195 such raids none had less than a 40 % chance, and they were 88 to 99 % on average, as their cards said.",
       more: "Fighters from other airfields go along only where they make the raid worth this much more, as every one of them leaves its patrol.",
       idle: "A raid on troops or on their fieldworks readies them for an attack in the same month. Where no army of his side stands beside them it counts for this much of itself. So does a bombing raid on a place without industry whose chance of cutting the railway is under 'rail'.",
+      trade: "A strike at shipping has the staff's word where it should sink one in a hundred of the warships caught, or cost the enemy this share of a month's production in merchant ships. In 67 saved wars half of all such strikes (121 of 238) do neither, and 13 of the staff's 37 were among them.",
       look: "So many targets of a list, those with most to win, are also weighed with every fighter in reach going along. 'glance' is the page PLAN A RAID, which weighs every kind at once: the 'near' nearest targets of each, and 'look' of them with fighters. In those 60 wars 12 found every raid that 30 did but one of 194, and the page's three best were worth 98 % of the three best there are, for a tenth of a second at most."
     },
     least: 0.6,
@@ -124627,6 +124643,7 @@
     glance: { near: 25, look: 5 },
     idle: 0.25,
     rail: 0.25,
+    trade: 1e-3,
     kinds: 3,
     says: {
       on: "Your staff suggests a raid: the page PLAN A RAID and every list of targets start with the raid worth flying, and with the groups it needs.",
@@ -124653,6 +124670,7 @@
     if (p.kind === "ground") return Math.round((f.organisation ?? 0) * 100) > 0;
     if (p.kind === "line") return (f.works ?? 0) >= 0.05;
     if (p.kind === "airfield") return !!f.field && (f.field.shut || f.field.levels > 0 || f.field.ground > 0);
+    if (p.kind === "strike") return Math.round((f.ships ?? 0) * 100) > 0 || (f.trade?.share ?? 0) >= STAFFPICK.trade;
     if (p.kind === "fleet" || p.kind === "harbour") return !!f.sunk && Object.values(f.sunk).some((n) => n >= 0.15);
     return true;
   }
@@ -124808,24 +124826,25 @@
       sections: [{ heading: "STANDING ORDERS", text: "What it does between raids.", rows: jobs }, { heading: "RAIDS", text: "One raid a month. A raid is flown the moment you order it, and the group is away until next month.", rows: raids }]
     };
   }
-  function raidsPage(g2) {
+  function raidsPage(g2, region) {
     const menu = raidMenu(g2);
     if (!menu.length) return null;
     const up4 = humanUp(g2);
+    const back = airfieldAt(g2, region)?.field ? BACK2 : { label: "BACK TO YOUR FORCES", act: "open:forces", ok: true, tip: "" };
     return {
       id: "raids",
       title: "PLAN A RAID",
       headline: "Pick the kind of raid, then its target",
       note: "You pick the target and see the chance of success and the losses to expect. Then you choose which groups fly it, from one airfield or several: bombers that meet up lose fewer of their number, and fighters in range go with them.",
-      top: [BACK2, reportsDoor(g2)],
+      top: [back, reportsDoor(g2)],
       sections: [...staffPickOn(g2) && menu.some((k) => k.targets > 0 && k.key !== "recon") ? [staffSection(g2, staffPicks(g2), up4)] : [], { heading: "KINDS OF RAID", text: "", rows: menu.map((k) => ({ nat: "", title: k.label, lines: [k.blurb, k.why ?? `${k.targets} target${k.targets === 1 ? "" : "s"} in reach this month.`], buttons: [{ label: "PICK A TARGET", act: `open:raid:${k.key}`, ok: up4 && !k.why, tip: k.why ?? "" }] })) }]
     };
   }
-  var lossLine = (p) => p.fog && !p.fog.live ? fogLossLine(p, p.fog) : `${p.measure ? `${p.measure}: ${pct13(p.success)}` : `Chance of success ${pct13(p.success)}: ${p.verdict.toLowerCase()}`}. Likely losses: ${[p.bombers ? `${num10(p.bomberLossN)} of ${num10(p.bombers)} bombers (${pct13(p.bomberLoss)})` : "", p.fighters ? `${num10(p.fighterLossN)} of ${num10(p.fighters)} fighters` : ""].filter(Boolean).join(", ") || "none"}${p.foeLossN ? `, for about ${num10(p.foeLossN)} enemy fighters` : ""}.`;
+  var lossLine = (p) => p.fog && !p.fog.live ? fogLossLine(p, p.fog) : `${p.measure ? `${p.measure}: ${pct13(p.success)}` : `Chance of success ${pct13(p.success)}: ${p.verdict.toLowerCase()}`}. Likely losses: ${[p.bombers ? `${num10(p.bomberLossN)} of ${num10(p.bombers)} bombers (${pct13(p.bomberLoss)})` : "", p.fighters ? `${num10(p.fighterLossN)} of ${num10(p.fighters)} fighters` : ""].filter(Boolean).join(", ") || "none"}${p.foeLossN ? `, for about ${num10(p.foeLossN)} enemy fighter${num10(p.foeLossN) === "1" ? "" : "s"}` : ""}.`;
   var fogLossLine = (p, f) => `${p.measure ?? "Chance of success"} ${band(f.success[0], f.success[1])}, not scouted. Likely losses: ${[p.bombers ? `${band(f.bomberLossN[0], f.bomberLossN[1], false)} of ${num10(p.bombers)} bombers (${band(f.loss[0], f.loss[1])})` : "", p.fighters ? `${band(f.fighterLossN[0], f.fighterLossN[1], false)} of ${num10(p.fighters)} fighters` : ""].filter(Boolean).join(", ") || "none"}.`;
   var STAFF_SAYS = "YOUR STAFF SUGGESTS";
   var whoGoes = (p) => {
-    const names8 = p.seats.filter((s) => s.picked).map((s) => s.name), more = names8.length - 3;
+    const names8 = p.seats.filter((s) => s.picked).map((s) => subjectOf(s.name).whom), more = names8.length - 3;
     const said = more > 1 ? [...names8.slice(0, 3), `${more} more groups`] : names8;
     return said.length < 2 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}`;
   };
@@ -124962,7 +124981,7 @@
       const lines2 = [`${t.far[0].toUpperCase()}${t.far.slice(1)}. ${t.what ? `${t.what[0].toUpperCase()}${t.what.slice(1)}.` : ""} ${t.groups} of your groups could fly it.`];
       if (p.why) lines2.push(p.why);
       else if (kind === "recon") lines2.push(`${p.verdict}. ${p.effects[0]}`);
-      else lines2.push(`With ${p.seats.filter((s) => s.picked).map((s) => s.name).join(", ")}: ${lossLine(p)}`, ...p.effects.slice(0, 1));
+      else lines2.push(`With ${staffPickOn(g2) ? whoGoes(p) : p.seats.filter((s) => s.picked).map((s) => s.name).join(", ")}: ${lossLine(p)}`, ...p.effects.slice(0, 1));
       const act2 = kind === "recon" ? `scout:${p.picked[0]}:${t.id}` : `open:plan:${kind}:${t.id}:${p.picked.join(".")}`;
       return { nat: t.holder, title: t.name, lines: lines2, buttons: [{ label: kind === "recon" ? "SEND THE FLIGHT" : "PLAN THIS RAID", act: act2, ok: up4 && !p.why, tip: p.why ?? (kind === "recon" ? "" : "Choose which groups fly it, and see what meeting up is worth, before you give the order.") }] };
     };
@@ -125345,7 +125364,7 @@
     if (!airWar(g2) || !g2.human) return null;
     const part2 = id.split(":");
     if (id === "airfield") return airfieldPage(g2, region);
-    if (id === "raids") return raidsPage(g2);
+    if (id === "raids") return raidsPage(g2, region);
     if (part2[0] === "group") return groupPage(g2, Number(part2[1]));
     if (part2[0] === "raid" && isKind(part2[1])) return targetsPage(g2, part2[1], part2[2] === void 0 ? -1 : Number(part2[2]));
     if (part2[0] === "plan" && isKind(part2[1])) return planPage(g2, part2[1], Number(part2[2]), ids(part2[3]));
@@ -180544,6 +180563,8 @@ ${standing12}`,
       top: [
         ...seaCalls.crossings && s.flags.open === 1 ? [{ label: "SEA CROSSINGS", act: "open:crossings", ok: true, tip: "Each enemy shore your army cannot march to: the safest way over, what bars it, and what would make it safer. Name one as your plan." }] : [],
         ...s.flags.open === 1 ? [{ label: "MOVE THE ARMY", act: "open:moves", ok: true, tip: "The corps that wait in the rear, where each would go, and one press that sends them all up to the front. It also says where new corps go." }] : [],
+        // (Release 2, staffpick.ts, find 70 of 26 December 2026: the way to a raid led past every army and fleet of the page to its last heading.)
+        ...staffPickOn(s) && fields.length && s.nations[me].atWar.length ? [{ label: "PLAN A RAID", act: "open:raids", ok: up4, tip: "The raids your staff would fly this month, then every kind of raid and its targets." }] : [],
         ...holdTop(s, offer, up4)
       ],
       sections: [
@@ -182733,18 +182754,25 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
             const m = all.match(re);
             if (m && out.length < 3) out.push({ n: n(m), words: typeof words3 === "string" ? words3 : words3(m) });
           };
-          take3(/stop about (\d+(?:\.\d+)?)% of [^.]*output/, (m) => `−${m[1]}%`, "output, for a month");
+          take3(/stop about (\d+(?:\.\d+)?)% of [^.]*output/, (m) => Number(m[1]) > 0 ? `−${m[1]}%` : "under 1%", "output, for a month");
           take3(/(\d+)% chance of cutting the railway/, (m) => `${m[1]}%`, "chance the railway is cut");
           take3(/(\d+)% chance of wrecking a factory/, (m) => `${m[1]}%`, "chance a factory is wrecked");
           take3(/lose about (\d+)% of their (?:organisation|organization)/, (m) => `−${m[1]}%`, "of the troops' organization");
           take3(/lose less than 1% of their (?:organisation|organization)/, () => "under 1%", "of the troops' organization");
           take3(/break down about (\d+)% of the works/, (m) => `−${m[1]}%`, "of the town's works");
           take3(/(\d+)% of the town guard/, (m) => `−${m[1]}%`, "of the town guard");
-          take3(/Fighter odds (\d+(?:\.\d+)?) to 1/, (m) => `${m[1]} to 1`, "fighter odds going in");
+          take3(/about ([\d,]+) aircraft grounded/, (m) => m[1], "aircraft grounded until the field is mended");
+          take3(/Should shut the field until its owner repairs it\./, () => "Shut", "until its owner repairs the field");
+          take3(/About ([\d,]+) aircraft destroyed on the ground/, (m) => m[1], "aircraft destroyed on the ground");
+          take3(/Fighter odds (\d+(?:\.\d+)?) to 1 going in( at the worst)?/, (m) => `${m[1]} to 1`, (m) => m[2] ? "fighter odds going in, at the worst" : "fighter odds going in");
           take3(/with (\d+(?:\.\d+)?) times what the defender/, (m) => `${m[1]} to 1`, `against the defenders' fighters wins the sky, with ${AIR.sky.least} of yours still over the target at the end`);
           take3(/lose up to (\d+)% of their number/, (m) => `${m[1]}%`, "of warships caught, at most");
-          take3(/About (\d+(?:\.\d+)?) bombs and torpedoes should hit/, (m) => m[1], "bombs and torpedoes should hit");
-          take3(/chance of (\d+)% for (an? [a-z ]+?)[.,]/, (m) => `${m[1]}%`, (m) => `chance ${m[2]} goes down`);
+          take3(/should cost ([^.%]+?) (less than 0\.1|\d+\.\d)% of a month's production/, (m) => `${m[2].replace("less than", "under")}%`, (m) => `of a month's production, lost by ${m[1]}`);
+          const sure3 = (/That should sink ([^.]+?)(?:, with a chance|\.)/.exec(all)?.[1] ?? "").split(/, | and /).map((x) => /^(\d+) (.+)$/.exec(x)).filter((x) => !!x);
+          const chance3 = /chance of (\d+)% for (an?|another) ([a-z ]+?)(?:[.,]| and )/.exec(all);
+          for (const x of sure3.slice(0, chance3 ? 2 : 3)) out.push({ n: x[1], words: `${x[2]} should go down` });
+          if (chance3) out.push({ n: `${chance3[1]}%`, words: `chance ${chance3[2]} ${chance3[3]} goes down` });
+          take3(/About (\d+(?:\.\d+)?) bombs and torpedoes should hit/, (m) => Number(m[1]) > 0 ? m[1] : "Hardly any", "bombs and torpedoes should hit");
           take3(/takes? about (\d+(?:\.\d+)?) months? off/, (m) => `−${m[1]}`, "months of fieldworks");
           return out;
         })(p.effects.join(" ")),
@@ -182857,6 +182885,18 @@ ${[...groups].map(([why, names8]) => `${why}: ${some6(names8)}.`).join("\n")}`, 
         fighterLoss: Math.round(p.fighterLossN),
         foeLoss: Math.round(p.foeLossN),
         meets: p.meets.map((m) => ({ nat: m.nat, name: m.name, base: m.baseName, ftr: Math.round(m.ftr), able: Math.round(m.able) })),
+        // (Find 71 of 26 December 2026: over a field nobody had scouted the card said "No fighters in reach", beside odds of
+        // 0.4 to 1 and losses of one in seven.) Out of sight it says what is known of the enemy's fighters, as the card by day
+        // and by night does, and that the losses are the most to allow for.
+        ...p.fog && !p.fog.live && !p.why ? {
+          ...((seen2, when4) => ({
+            foes: seen2 < 0 ? "Unknown" : seen2 >= 1 ? `About ${Math.round(seen2).toLocaleString("en-US")}` : "No",
+            foesWords: seen2 < 0 ? "enemy fighters: not scouted" : `enemy fighters ${when4}`,
+            foesTip: `${p.fog.fighters}. ${seen2 < 0 ? "Scout the place from the air to see what may come up." : "More may have come since."}`
+          }))(p.fog.fightersSeen, seenAgo(p.fog.ago)),
+          bombersUpTo: p.fog.bomberLossN[0] < p.fog.bomberLossN[1],
+          fightersUpTo: p.fog.fighterLossN[0] < p.fog.fighterLossN[1]
+        } : {},
         massed: p.massed,
         offPatrol: p.offPatrol,
         // (Fog on raids: the ticket opens with what the side knows of the target and the forecast's band.)
