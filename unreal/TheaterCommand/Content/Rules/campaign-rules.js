@@ -184007,12 +184007,10 @@ ${standing12}`,
       const list11 = cut3 < 0 ? whole4 : whole4.slice(0, cut3);
       if (list11.length > 1 && list11.length > (budgets[budgets.length - 1]?.list.length ?? 0)) budgets.push({ share: share2, list: list11 });
     }
-    const many3 = /s$/.test(wait?.o.label ?? "");
     if (budgets.length) return { leave: leave3, budgets, save: "" };
     if (!wait || whole4.length) return null;
-    const said = `Save ${wait.months === 1 ? "one more month" : `${inWords5(wait.months)} more months`} for the ${lowFirst(wait.o.label)} at ${wait.o.town}: ${wait.o.need ? lowFirst(wait.o.need) : `${many3 ? "they pay" : "it pays"} back in ${backSpan(wait.o.back)}.`}`;
-    const keeps2 = `${shown4(leave3).toLocaleString("en-US")} in hand, ${keptFor2(s, me)}`;
-    return { leave: leave3, budgets, save: wait.o.cost <= me.pp ? `${said} The plan keeps ${keeps2}; BUILD on ${many3 ? "their" : "its"} own row orders ${many3 ? "them" : "it"} today out of that.` : `${said} That leaves ${keeps2}.` };
+    const why = wait.o.need ? lowFirst(wait.o.need).replace(/\.$/, "") : `price back in ${backSpan(wait.o.back)}`;
+    return { leave: leave3, budgets, save: `Save ${wait.months === 1 ? "one more month" : `${inWords5(wait.months)} more months`} for the ${lowFirst(wait.o.label)} at ${wait.o.town}: ${why}, and ${shown4(leave3).toLocaleString("en-US")} still in hand.` };
   }
   var keptFor2 = (s, me) => `about two months of upkeep and orders${besideWords(s, me).replace(/^ beside/, " and")}`;
   var planCost = (list11) => list11.reduce((sum5, o) => sum5 + shown4(o.cost), 0);
