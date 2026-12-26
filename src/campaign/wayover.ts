@@ -244,7 +244,12 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
     }
     if (best) out.push(best.w);
   }
-  return out.sort((a, b) => Number(b.planned) - Number(a.planned));
+  // (One harbour gathers one force. Where the ways to two enemies start from the same quay they are the same corps on the
+  // same ships, and the second is the first again under another name: America of September 1943 was shown THE WAY TO
+  // ITALY under THE WAY TO GERMANY, by Friesland and nine marches on to Rome. The way he has named stays, then the
+  // greater enemy's.)
+  const ways = out.sort((a, b) => Number(b.planned) - Number(a.planned));
+  return ways.filter((w, i) => w.planned || !ways.slice(0, i).some((v) => v.quay === w.quay));
 }
 
 /** One crossing as his landing card would have it, for a force that is not on the quay yet. */
