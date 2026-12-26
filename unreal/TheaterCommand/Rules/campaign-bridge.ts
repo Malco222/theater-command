@@ -242,7 +242,7 @@ import { storesPage } from './stores-page';
 import { foesIn, frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown } from './moves-help';
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
-import { aroundHalf, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
+import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { landNow, shoreHalf } from './moves-shores';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
@@ -8458,7 +8458,7 @@ function noteTodoOpened(s: Game): void {
   try { if (s.human) for (const x of restingMissed(s, s.human)) next[`ground:${x.f.id}`] = (todoStood[`ground:${x.f.id}`] ?? 0) + 1; } catch { /* the row stands in amber */ }
   try { if (stoodStill(s)) {
     const months = next.still = (todoStood.still ?? 0) + 1, last = todoStood['still:at'] ?? 0;
-    if (!rows.some((r) => r.tone) && stillTold(months, last, () => waysNow(s))) next['still:at'] = months; else if (last) next['still:at'] = last;
+    if (!rows.some((r) => r.tone) && stillTold(months, last, () => (boldest(s) ? [1] : waysNow(s)))) next['still:at'] = months; else if (last) next['still:at'] = last;
   } } catch { /* not counted in a month that cannot be read */ }
   noteIdle(s, next);
   try { noteSaved(s, next); } catch { /* the price stands as it was read last */ }
@@ -9007,7 +9007,7 @@ function todoRows(s: Game): TodoRow[] {
   if (road && !(win && road.offer)) out.push(road);
   if (win) out.push(win);
   // (Find 47 of the campaign playtest of 25 December 2026, moves-around.ts.) A front that has stood still for months, and the way round it.
-  if (!win && !road && humanUp(s) && !onEve(s)) try { const row = todoStood.still && todoStood['still:at'] === todoStood.still ? stillRow(s, todoStood.still, waysNow(s)) : null; if (row) out.push(row); } catch { /* the page stands without the row */ }
+  if (!win && !road && humanUp(s) && !onEve(s)) try { const still = todoStood.still ?? 0, best = boldNow(s), row = best || (still && todoStood['still:at'] === still) ? stillRow(s, still, todoStood['still:at'] === still ? waysNow(s) : [], best) : null; if (row) out.push(row); } catch { /* the page stands without the row */ }
   // (Release 2, HOLD THIS LINE) An army he posted in a quiet rear, in the month the enemy comes next door: its order has ended.
   try { const row = wokenRow(s); if (row) out.push(row); } catch { /* rules without the order */ }
   // A general waiting for a command while a corps he may take has nobody.
@@ -13166,6 +13166,17 @@ function waysNow(s: Game): Way[] {
   if (waysKept?.s !== s || waysKept.mark !== mark) waysKept = { s, mark, list: waysRound(s, (on) => warWith(s, on)) };
   return waysKept.list;
 }
+/** His own best attack once the front has stood still for STILL.from months (moves-around.ts boldest). */
+let boldKept: { s: Game; mark: string; best: ReturnType<typeof boldest> } | null = null;
+function boldNow(s: Game): ReturnType<typeof boldest> {
+  if ((todoStood.still ?? 0) < STILL.from) return null;
+  // (The list is drawn after every order: read again only where a corps has moved, fought or been told to hold.)
+  let sum = 0;
+  for (const c of s.corps) if (!c.dead) sum = (Math.imul(sum, 31) + c.id * 7919 + c.reg * 13 + Math.round(c.ap * 4) + Math.round(c.str * 1000)) | 0;
+  const mark = `${s.turn}|${s.nations[s.human!].atWar.join()}|${sum}|${Object.keys(s.flags).length}|${s.reports.length}`;
+  if (boldKept?.s !== s || boldKept.mark !== mark) boldKept = { s, mark, best: boldest(s) };
+  return boldKept.best;
+}
 const warWith = (s: Game, on: string): Game | null => { const f = previewDeclare(s, on); return f ? ifAtWar(s, s.human!, on, f) : null; };
 /** What the question of that war says first of its price: who comes to the country's help, whose side it joins and with how many, and how the neutral world takes it. */
 function warPrice(on: string): string[] {
@@ -13179,7 +13190,7 @@ function warPrice(on: string): string[] {
  * last (moves-attacks.ts, moves-open.ts, moves-shores.ts).
  */
 function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
-  const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket), open = openHalf(s, up, holdOrderOn()), shores = shoreHalf(s, up, (ids, to) => behindLanding(s, corpsById(s, ids), to)),
+  const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket, up ? boldNow(s) : null), open = openHalf(s, up, holdOrderOn()), shores = shoreHalf(s, up, (ids, to) => behindLanding(s, corpsById(s, ids), to)),
     help = helpHalf(s, up, helpTowns(s), pictureSight(s), waitsInRear(s));
   const around = aroundHalf(s, up, todoStood.still ?? 0, (on) => warWith(s, on), warPrice);
   const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
