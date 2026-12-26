@@ -404,6 +404,8 @@ export interface Pledge {
   call?: 1;
   /** A favor he owes whose calling in the war overtook: it is called in next for what no month's fighting can overtake. */
   back?: 1;
+  /** Money an ally promised him: the month's payment, set aside as its month opened, before it spent on anything else (meeting.ts reweigh). It is sent from here as the month closes, and is back in its treasury when the promise ends. */
+  aside?: number;
   end?: 'kept' | 'broken' | 'off';
   ended?: number;
   why?: string;

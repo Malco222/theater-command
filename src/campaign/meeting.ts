@@ -53,7 +53,11 @@ const M = data;
 export function setMeeting(g: Game, on: boolean): boolean {
   if (g.flags.open !== 1) return false;
   if (on) g.flags.warmeeting = 1;
-  else { delete g.flags.warmeeting; delete g.council; }
+  else {
+    // (Money an ally had set aside for a promise is its own again.)
+    for (const v of g.council?.pledges ?? []) if (v.aside) g.nations[v.by].pp += v.aside;
+    delete g.flags.warmeeting; delete g.council;
+  }
   return meetingOn(g) === on;
 }
 export const meetingHelp = (g: Game): string => (meetingOn(g)
@@ -1013,6 +1017,7 @@ export const pledgeWords = (g: Game, v: Pledge): string => termWords(g, { ...ter
 
 function close(g: Game, v: Pledge, end: 'kept' | 'broken' | 'off', why = ''): void {
   v.end = end; v.ended = g.turn;
+  if (v.aside) { g.nations[v.by].pp += v.aside; delete v.aside; }
   if (why) v.why = why;
   if (end === 'off') return;
   const B = council(g), book = v.by === g.human ? B.mine : B.word, who = v.by === g.human ? v.to : v.by;
@@ -1108,6 +1113,9 @@ export function remind(g: Game, id: number): string {
 /** Before an ally moves: it weighs each of its promises again, and drops those that no longer pay. */
 export function reweigh(g: Game, nat: string): void {
   if (!meetingOn(g) || g.human === null || nat === g.human) return;
+  const n = g.nations[nat];
+  // (What it set aside and could not send, the way being shut, is weighed with the rest of its treasury.)
+  for (const v of openPledges(g, nat)) if (v.aside) { n.pp += v.aside; delete v.aside; }
   for (const v of openPledges(g, nat)) {
     if (v.met || g.turn === v.made) continue;
     // (Peace with that enemy, or his fall: nobody broke a word. The month's judgement closes it.)
@@ -1118,6 +1126,16 @@ export function reweigh(g: Game, nat: string): void {
     if (why) broke(g, v, why);
     else if (v.kind === 'war' && g.turn >= v.first) goesToWar(g, v);
   }
+  // Money it has promised him is set aside now, the month's income in hand, before it spends on anything else: the
+  // month's close sends it from there.
+  //
+  // (The pretend wars of 26 December 2026.) A country led by the computer spends its treasury down to a small reserve
+  // every month, so what it holds as a month closes says little of what it can afford: a pretend China had the Soviet
+  // Union's word on 2,000 in money a month for three months. The Soviet Union took in 15,000 a month and kept 1,300 in
+  // hand; it paid the first month out of what it held at the handshake, "did not have it" in the second and the third,
+  // and that was its broken word. Of eleven promises of money that allies made in a night's wars two ended so, both the
+  // Soviet Union's.
+  for (const v of openPledges(g, nat)) if (v.kind === 'goods' && v.good === 'pp' && n.pp >= v.amt!) { n.pp -= v.amt!; v.aside = v.amt; }
   keepsPlan(g, nat);
 }
 
@@ -1145,8 +1163,11 @@ function send(g: Game, v: Pledge): string | null {
   const a = g.nations[v.by], good = v.good!, amt = v.amt!, way = tradeRoute(g, v.by, v.to);
   if (way.way === 'none') return NO_WAY;
   if (good === 'pp') {
-    if (a.pp < amt) return 'the treasury did not have it';
-    a.pp -= amt; g.nations[v.to].pp += amt;
+    // (An ally's payment was set aside as its month opened: `reweigh`.)
+    const aside = v.aside ?? 0;
+    if (a.pp + aside < amt) return 'the treasury did not have it';
+    a.pp -= amt - aside; g.nations[v.to].pp += amt;
+    delete v.aside;
   } else {
     const from = storesOf(g, v.by);
     if (!from || from[good] < amt) return 'the depots did not have it';

@@ -282,6 +282,45 @@ describe('War meetings: a promise and what comes of it', () => {
     M.judge(g);
     expect([v.sent, v.end, g.nations.UK.pp - had]).toEqual([1, undefined, 4]);
   });
+  it('an ally sets promised money aside as its month opens, before it spends on anything else, and has it back when the promise ends', () => {
+    // (A pretend China had the Soviet Union's word on 2,000 in money a month for three months. The Soviet Union took in
+    // 15,000 a month and spent all but 1,300 of it on its army, every month: it paid once, out of what it held at the
+    // handshake, twice "did not have it", and that was its broken word.)
+    const g = war(true), B = M.council(g), fra = g.nations.FRA, x: PledgeTerm = { kind: 'goods', good: 'pp', amt: 4, months: 3 };
+    const v: Pledge = { ...x, id: 96, deal: 86, by: 'FRA', to: 'UK', kind: 'goods', sent: 0, made: g.turn - 1, first: g.turn - 1, last: g.turn + 4 };
+    B.pledges.push(v);
+    // (A treasury that has not got the month's payment sets nothing aside, and the month's end says so as before.)
+    const poor = clone(g), w = poor.council!.pledges.find((p) => p.id === 96)!;
+    poor.nations.FRA.pp = 3;
+    M.reweigh(poor, 'FRA');
+    expect([w.aside, w.end, poor.nations.FRA.pp]).toEqual([undefined, undefined, 3]);
+    fra.pp = 30;
+    M.reweigh(g, 'FRA');
+    expect([v.aside, v.end, fra.pp]).toEqual([4, undefined, 26]);
+    // (Saved and loaded with the promise.)
+    expect(clone(g).council!.pledges.find((p) => p.id === 96)!.aside).toBe(4);
+    // It spends the rest on its army: the month's payment goes all the same.
+    fra.pp = 0.5;
+    const had = g.nations.UK.pp, news = g.headlines.length;
+    M.judge(g);
+    expect([v.sent, v.late, v.aside, v.end, fra.pp, g.nations.UK.pp - had]).toEqual([1, undefined, undefined, undefined, 0.5, 4]);
+    expect(g.headlines.slice(news).map((h) => h.text).join(' ')).not.toMatch(/sent you nothing/);
+    // Its next month: what it set aside is weighed with its treasury, and set aside once.
+    fra.pp = 30;
+    M.reweigh(g, 'FRA');
+    M.reweigh(g, 'FRA');
+    expect([v.aside, fra.pp]).toEqual([4, 26]);
+    // The promise ends (he leaves the alliance; the switch goes off): the money is France's own again.
+    const left = clone(g), gone = clone(g);
+    M.dropPromises(left, 'off');
+    expect([left.council!.pledges.find((p) => p.id === 96)!.end, left.council!.pledges.find((p) => p.id === 96)!.aside, left.nations.FRA.pp]).toEqual(['off', undefined, 30]);
+    expect(M.setMeeting(gone, false)).toBe(true);
+    expect([gone.council, gone.nations.FRA.pp]).toEqual([undefined, 30]);
+    // And its last payment closes the promise with nothing left aside.
+    v.sent = 2;
+    M.judge(g);
+    expect([v.sent, v.end, v.aside, fra.pp]).toEqual([3, 'kept', undefined, 26]);
+  });
   it('goods no road or sea lane can carry are nobody\'s broken word: the promise falls away, and what was promised for it', () => {
     // (The pretend wars of 26 December 2026: America gave China its word on money a month, Japan stood across every way to
     // it, and the second month it counted as America's broken word, one of two that turned China cool.)
