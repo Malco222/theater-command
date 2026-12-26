@@ -1018,6 +1018,14 @@ are **one piece that shows a film of a simulated burst**, as the sea's columns o
   smoke, so only what is half thick changes; each wave's lattice must be turned, or its squares show in place of the dots;
   the eddies move round a circle in the film's 128 pictures, or they jump where it starts again. The film maker in the cloud
   (`Tools/land_film`) shows it, the effects' preview does not.
+- **From the general's height** (a repair, 26 December): a burst stood in the ground and ended there on one crisp line, as the
+  ground hides what is under it and the soft contact is a hand deep. Seen from above (from 12 degrees on, wholly from 33) its
+  film is worn away toward its foot (`Wear.y` of film 6: how much of the picture's height, `FootWornShare` more of it half
+  worn); from a man's height it stands thick on the ground as it did. The round pieces of smoke and dust, a house's plaster
+  dust above all, were cut the same way: with `Battle::SetWholeHaze` (the land battle's, off in the kit as made;
+  "-TheaterLandWholeHaze=0" as before) each is laid as much nearer the eye, and smaller to match, as brings it clear of the
+  ground, so the picture is the same and whole. A low flat skirt (`Shape::Upright`) is a piece turned to the eye too, not a
+  wall: it is the one that showed the worst lines.
 - **Off, every frame is the same to the byte** (`Tools/land_burst/run.sh`, against `golden-film-off.txt`; it also holds the
   eight sizes on seven grounds, a barrage's cost, the lens that flies through one, and compiles the shader).
 - In a barrage of 75 shells: 45% of the pieces, 33 to 40% of the processor's time. A 105 mm by itself: about 140 pieces a

@@ -6577,7 +6577,8 @@ if (Shows.x > 5.5)
 	float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
 	Lights = saturate(1.5 * pow(max(Lights, 0.0), 1.2));
 	Lit *= (BurstShade + (1.0 - BurstShade) * Lights) * (1.0 + 0.11 * Fine);
-	float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+	float Worn = Shows.x < 8.5 ? max(Wear.x, saturate((Wear.y - (1.0 - Own.y)) / 0.2)) : Wear.x;
+	float Thin = 1.0 - saturate((Film.a - Worn) / max(1.0 - Worn, 0.02));
 	float Thick = 1.0 - Thin * sqrt(Thin);
 	There *= saturate(Thick + Fine * Thick * (1.0 - Thick));
 }

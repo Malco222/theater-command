@@ -294,6 +294,7 @@ namespace TheaterFx
 		Rgb Col, Col2;
 		bool bLight = false; // flame, flash, sparks, tracer: keeps its own colour by night and takes no shading
 		mutable bool bShown = false; // (laid at least once: a light shorter than a frame is kept until it has been)
+		mutable float FloorZ = std::numeric_limits<float>::quiet_NaN(); // (the ground under a low piece seen from above, once it was asked for: LayBit)
 		bool bWhole = false; // (a light: however late its first frame comes, that frame shows it whole, as one shorter than a frame is)
 		double LongOfWide = 0.0; // (a far ship's tracer as a spark, ShipSparkLook::Long: its streak never longer than this times its width as drawn, a point and never a dash; 0: its own length)
 		uint8_t Glow = 0; // (a tracer's streak: 1 its body, 2 its pale core; by day both widen and the core whitens, to hold on a pale sky)
@@ -554,6 +555,12 @@ namespace TheaterFx
 		 * nearer the eye along its own line of sight and smaller to match: the same picture, every point of it that far
 		 * in front of what it lies on, so it stays whole. 0: off, as made and at every Setup. */
 		void SetSoftContact(double Metres);
+		/** With SetSoftContact, for a scene that is looked down on (the land battle's general; a shell on a house in Kharkov,
+		 * 26 December: the dust round its walls ended on straight lines across the picture). A piece of smoke or dust faces
+		 * the eye, so the lower half of one near the ground stood in the ground. Seen from above it is laid as much nearer the
+		 * eye, and smaller to match, as brings it clear of the ground: the same picture, whole. Off as made and at every
+		 * Setup; from a man's height nothing changes. */
+		void SetWholeHaze(bool bOn) { bWholeHaze = bOn; }
 		/** For a scene seen from high above the ground: the land battle's general, 300 m up (the art director's read of
 		 * the general's stills, item 5, 22 November: from up there smoke was a flat dark smudge). game.from_above: as the
 		 * eye climbs past eye_m and looks down more steeply than steep, smoke's face toward the sun is lit toward
@@ -1047,6 +1054,7 @@ namespace TheaterFx
 		/** The film's own burst throws its earth this high, in a picture so wide and high of which so much lies under the
 		 * ground (a metre, and the half of what sheet.py fades its foot over); and it runs this long. */
 		static constexpr double BurstHighM = 22.0, BurstTallM = 40.0, BurstUnderM = 1.4, BurstLastsS = 14.0;
+		static constexpr double FootWornShare = 0.2; // (LAND_FILM_BURST_HLSL's own)
 		/** Which picture of a film shows that many of the film's own seconds after the hit: they are closer together while the
 		 * earth goes up (burst.cpp). */
 		static double BurstPicture(double FilmS);
@@ -2053,6 +2061,7 @@ namespace TheaterFx
 		double ThrownLong = 0.0; // (burst.debris.clods.most_long: a thrown lump drawn no longer than that times its width; 0, as before)
 		bool bLandGrade = false; // (SetLandGrade)
 		double LieNearer = 0.0, LieNearerK = 1.5; // (SetSoftContact: how much nearer the eye a lying piece is drawn; game.soft_contact.lie_nearer)
+		bool bWholeHaze = false; // (SetWholeHaze)
 		double LayNear = 1.0; // (while laying one bit: every point of it this share of the way from the eye to where it is, LayEye; see SetSoftContact)
 		Vec LayEye;
 		// (FX9, game.smoke_budget, the production lead's battle-scale plan of 22 November: a budget for the screen's area
