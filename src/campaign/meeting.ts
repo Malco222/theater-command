@@ -1016,7 +1016,7 @@ export function secondThoughts(g: Game, v: Pledge): string | null {
   if (R.fear * 100 > (v.fear ?? 0) + 15) return 'The enemy has broken into its own country, and it needs its army there.';
   if (w.stop) return attack && now > 0 && w.need && now < w.need ? `Its staff now gives the attack ${odds1(now)} to 1, and wants ${odds1(w.need)}.` : `It says: "${w.stop}"`;
   const top = heaviest(w.gives);
-  if (never && !top?.t.startsWith('Gives up')) return 'There was never much in it for it, and it has kept its army for itself.';
+  if (never && !top?.t.startsWith('Gives up')) return 'It never stood to gain much by it, and has kept its army for itself.';
   if (top?.t.startsWith('Gives up') && R.wish) return `It saw a better chance at ${at(g, R.wish.target.id)}, and went for that instead.`;
   return `It says: "${top?.say ?? 'I see too little in it for me.'}"`;
 }

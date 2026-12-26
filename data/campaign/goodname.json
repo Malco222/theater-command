@@ -53,7 +53,7 @@
     "kept": ["You kept your word to it", "You kept your word to {N}"],
     "broke": ["You broke your word to it", "You broke your word to {N}"],
     "came": ["You went to war beside it", "You went to war for {N}"],
-    "stood": ["You carry your part of the war", "You carry your part of the war", "You have carried your part of the war for {M} months"],
+    "stood": ["You carried your part of the war", "You carried your part of the war", "You carried your part of the war for {M} months"],
     "answered": ["It called for help, and you came", "{N} called for help, and you came"],
     "silent": ["It called for help, and you said nothing", "{N} called for help, and you said nothing"],
     "refused": ["It was in danger, and you said no", "{N} was in danger, and you said no"],

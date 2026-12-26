@@ -192,7 +192,7 @@ describe('Promised landings: what comes of them', () => {
     const never = (own: boolean): number => {
       let n = 0;
       if (own) v.own = 1; else delete v.own;
-      for (let k = 1; k <= 60; k++) { v.id = k; if (/never much in it/.test(M.secondThoughts(g, v) ?? '')) n++; }
+      for (let k = 1; k <= 60; k++) { v.id = k; if (/never stood to gain much/.test(M.secondThoughts(g, v) ?? '')) n++; }
       v.id = id;
       return n;
     };
