@@ -42,7 +42,7 @@ namespace HullWash
 	{
 		float Ahead = 0.0f, Right = 0.0f, Up = 0.0f; // in her own frame, metres: ahead of her middle, to starboard, over her waterline
 		float Aft = 0.0f;                            // metres aft along her from her stem
-		float FlowV = 0.0f, HullV = 0.0f;            // up from the thrown water's top, and up her plating (metres)
+		float FlowV = 0.0f, HullV = 0.0f;            // up from the sea there, as the thrown water streams (Streams), and up her plating (metres)
 		float White = 0.0f, Runs = 0.0f, Film = 0.0f; // thrown water; streaks running off; clear water over her paint (0 to 1)
 		float Lit = 1.0f, Sky = 0.5f;                // how the sun and the sky fall on it
 	};

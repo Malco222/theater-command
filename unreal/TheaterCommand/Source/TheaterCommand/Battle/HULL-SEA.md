@@ -88,6 +88,11 @@ puts it into one.
 - What runs down her plating is drawn with the lace picture's long streaks turned upright. Its net of cells, bent by the slow patches,
   gave pale curls like oil paint on dark steel. Where the sheet stands off her plates (`Lies` in `HullWash.cpp`) nothing runs, or each
   run shows the bend.
+- From 70 to 200 m the thrown water stood along a ship in upright tufts, like a fringe of fur or bales of straw, though it looked right
+  from close by. Its pattern was drawn out upward at every height; now it is read by `Streams` (`HullWash.cpp`): by the sea it lies along
+  her, dragged aft, and slants upward only where it is thrown high. The height over the sea alone may tell it. Told by how high the water
+  is thrown at a place, the strands folded in zigzags. Judge a change from that far off, abeam, on a pale ship and on a dark one.
+- White water that ends on bare sea ends in a ruled line. Its hem lies in the sea's own foam (`Hem` in `SeaFoam.cpp`, only with the row on).
 - A ship at rest and a ship in a turn both need the wash to fade past her stem and her stern, or it ends in a step in the sea.
 
 ## Checks
