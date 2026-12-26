@@ -60,6 +60,8 @@ namespace AirNextTime
 		std::vector<int> Fighters;
 		/** What flew: his fighters and bombers, the enemy's bombers; and the bombers he lost. */
 		int FightersFlew = 0, Bombers = 0, TheirBombers = 0, BombersLost = 0;
+		/** The enemy's fighters that flew. */
+		int TheirFighters = 0;
 		/** The raid's card offers his fighters in one press (row flySendEscort). */
 		bool bOffer = false;
 		/** A raid by night, which no fighter can go with; and whether the two sides' formations met at all. */
@@ -81,7 +83,9 @@ namespace AirNextTime
 	 * 392 test raids or more for each: a raid left alone 66, without fighters 19, its fighters low 37 to 49, sent away from
 	 * the bombers 52 to 62 (and a quarter more bombers lost), high with the fight on 58, high before it 76; a defence
 	 * left alone 33, high with the fight on 16, sent at the enemy's fighters 41, high before it 50. Those lessons are of
-	 * fighters: none of them is for a raid by night, nor for one that met nobody (the air battle tester, 26 December 2026,
+	 * fighters: with three of the enemy's or more to each of his along, the numbers were the lesson and no order of his (of
+	 * 47 raid cards of eleven saved wars, the 40 with fewer fighters along than rose to meet them gave 23 to 33 in 100, the 6
+	 * with twice as many 78). None of them is for a raid by night, nor for one that met nobody (the air battle tester, 26 December 2026,
 	 * finds 2 and 3: 258 of 281 good raids booked as defeats met no fighter, and were told to bring an escort).
 	 * By night there is one choice that is his alone, and one lesson of it: red flares a kilometre and a half wide or more,
 	 * bombed on without waiting. In 214 such raids the bombs of those who waited for the green counted for twice as much (1.18

@@ -215,6 +215,37 @@ describe('breaking off before contact does not win (release 1.5 FLY IT YOURSELF)
     expect(seen.not).toBeGreaterThan(0);
   });
 
+  it('fighters out of ammunition take no order on their way home; ones sent home with rounds left can be called back (26 December 2026)', () => {
+    // (a raid on Kent in April 1940, met by the player's own fighters: they fire every round they have)
+    TC.start({ view: 'grand', human: 'UK', from: 8, seed: 11 });
+    TC.scrambleMode('every');
+    const st = TC.scrambleStart(TC.scrambleDemo().id);
+    TC.battleSpeed(1);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let v: any = st.view;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ftr = (): any[] => v.units.filter((u: any) => u.side === 'def' && u.kind === 'ftr' && u.state === 'steady');
+    const early = ftr().find((u) => u.extra.job !== 'wait');
+    if (early) {
+      expect(TC.battleOrder({ do: 'withdraw', units: [early.id] }).ok).toBe(true);
+      expect(TC.battleOrder({ do: 'air:hunt', units: [early.id] }).ok).toBe(true);
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let spent: any = null;
+    for (let n = 0; n < 4000 && !v.over && !spent; n++) {
+      v = TC.battleTick(1);
+      spent = ftr().find((u) => u.extra.job === 'home' && u.extra.ammo === 0) ?? null;
+    }
+    expect(spent, 'a group that fights itself out').not.toBeNull();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const foe = v.units.find((u: any) => u.side === 'att' && u.state === 'steady');
+    for (const c of [{ do: 'attack', target: foe?.id }, { do: 'air:hunt' }, { do: 'hold' }, { do: 'move', x: 0, y: 0 }, { do: 'air:band', band: 2 }]) {
+      expect(TC.battleOrder({ ...c, units: [spent.id] }).ok, c.do).toBe(false);
+    }
+    v = TC.battleTick(1);
+    expect(v.units.find((u: { id: number }) => u.id === spent.id).extra.job).toBe('home');
+  });
+
   it('flown with no orders, the same raid is fought and judged as before (nobody gave up)', () => {
     const { out, rep } = fly('superiority', 'none');
     expect(out.ok).toBe(true);

@@ -19,7 +19,7 @@ import type { AirFleet, Game } from '../../campaign/types';
 
 interface Names { ranks: string[]; first: string[]; last: string[] }
 interface AceBook {
-  share: number[]; slots: number; least: number;
+  share: number[]; slots: number; least: number; most: number;
   rate: { r0: number; rPer: number; rMax: number }; fell: number;
   vet: { from: number; guns: number; hold: number; risk: number; lines: number };
   names: Record<string, Names>; sameAs: Record<string, string>;
@@ -34,6 +34,9 @@ export interface AceBack { corps: number; slot: number; name: string; scored: nu
 
 /** How many times a common pilot's rate an ace with this many victories scores at. */
 export const aceRate = (kills: number): number => Math.min(ACES.rate.rMax, ACES.rate.r0 + ACES.rate.rPer * Math.max(0, kills - ACES.least));
+
+/** The rate he has left in this battle: it falls with each victory as his rounds go, to nothing at the most one man can score. */
+export const aceLeft = (a: { r: number; scored: number }): number => a.r * Math.max(0, 1 - a.scored / ACES.most);
 
 /** An ace's name, his air force's rank and a name of its own, the same for the same key. */
 export function aceName(nat: string, key: string): string {
