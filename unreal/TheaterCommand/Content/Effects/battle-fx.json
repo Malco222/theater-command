@@ -1965,7 +1965,7 @@
    "_tight": "A small fire's column held in one piece (art director 15:40Z 20 November on the outcome looks' first cuts: 'at 300 m the ship fire's smoke breaks into a scatter of separate flakes. Each puff should overlap the next at every distance, at least 1.5 times the spacing with a floor in pixels'). A puff's size goes by the fire's width, but the scatter the row's spread of windage and push gives two puffs does not: over a 12 m fire the puffs were a fifth as wide as over a 60 m one and thrown as far apart. tight_m: a fire narrower than this keeps only its share (its width over tight_m) of that spread, so its puffs go nearly one way; at this width or wider nothing is changed (three fires along Akagi make a column 55 m wide: Midway 06 is laid as passed). overlap: under tight_m each puff is at least this many times as wide as the way to the next one, young and old, with what scatter is left. least_px, least_keep: far off a puff of the column is never under this many window pixels across, keeping that share of its ink. Without the keys: as before."
   },
   "put_out": {
-   "_how": "A fire its crew puts out (art director 14:39Z 20 November; BurnOut on a fire lit with a number): 'the smoke turns white, then the fire is gone'. over_s: seconds in which the flames are eaten back from the edges to the seat, lower and in fits, never thinner, when the caller gives none. surge_s: with water (a ship's hoses) white steam surges at the seat that long as it hits (the steam.surge row); with an extinguisher (a tank's crew) a brief pale puff instead. pale_s: by then the smoke has gone from black through grey to grey-white; it thins to a wisp and is gone gone_s after the crew began. The flames shrink steadily, half their height by two fifths of that time, never all gone and back. Where it burned a dull patch (glow, glow_alpha) lies on the seat and small specks flicker over it, embers of them alight at once at first and fewer to the end, embers_s after the last flame (art director 16:41Z: never round red lamps). No such row: BurnOut does nothing.",
+   "_how": "A fire its crew puts out (art director 14:39Z 20 November; BurnOut on a fire lit with a number): 'the smoke turns white, then the fire is gone'. over_s: seconds in which the flames are eaten back from the edges to the seat, lower and in fits, never thinner, when the caller gives none. surge_s: with water (a ship's hoses) white steam surges at the seat that long as it hits (the steam.surge row); with an extinguisher (a tank's crew) a brief pale puff instead. pale_s: by then the smoke has gone from black through grey to grey-white; it thins to a wisp and is gone gone_s after the crew began. The flames shrink steadily, half their height by two fifths of that time, never all gone and back. Where it burned a dull patch (glow, glow_alpha) lies on the seat and small specks flicker over it, embers of them alight at once at first and fewer to the end, embers_s after the last flame (art director 16:41Z: never round red lamps). A fire that went under with its deck (How \"sea\") gives the steam and no embers, and its smoke is gone in sea_gone_s. No such row: BurnOut does nothing.",
    "over_s": [
     6,
     12
@@ -2002,6 +2002,7 @@
     68,
     24
    ],
+   "sea_gone_s": 6,
    "glow_alpha": 0.65,
    "smoke": [
     196,

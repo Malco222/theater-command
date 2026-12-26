@@ -7660,6 +7660,24 @@ void ASeaBattle::RunTrails()
 			}
 			Fires.Add(Id);
 		}
+		else if (bFilmedFires && FireTrails.Contains(SeaParts::FireIds + Ship.Key))
+		{
+			// (she goes down, and the fires of her last minute take over (FShipLooks): this one dies out, on her deck and going
+			// with her. Let go where she was, it hung in the air astern)
+			const int32 Id = SeaParts::FireIds + Ship.Key;
+			const double* Since = FiresDying.Find(Id);
+			if (!Since || *Since > Now)
+			{
+				Kit->BurnOut(Id, 4.0f, TEXT("sea"));
+				Since = &FiresDying.Add(Id, Now);
+			}
+			FVector Spot;
+			if (Now - *Since < 8.0 && Stage && Stage->FireSeat(Ship.Key, Ship.Beam * 0.5, Spot))
+			{
+				Kit->BurnMove(Id, Spot, Velocity);
+				Fires.Add(Id);
+			}
+		}
 		// Her funnels' smoke (the kit's "funnel" kind): from each funnel's top as the stage finds it on her model, or,
 		// a ship farther off, one plume from her after funnel as wide as all of hers; every frame, also when she lies
 		// stopped (she smokes on, straight up). Power: her speed over her flank speed, as her wake has it; the kit
@@ -7745,7 +7763,8 @@ void ASeaBattle::RunTrails()
 		{
 			if (bFilmedFires)
 			{
-				Kit->BurnOut(*It, 4.0f);
+				Kit->BurnOut(*It, 4.0f, TEXT("sea")); // (nothing, on one that is dying out already)
+				FiresDying.Remove(*It);
 			}
 			else
 			{

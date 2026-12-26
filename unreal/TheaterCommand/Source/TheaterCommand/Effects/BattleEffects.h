@@ -290,7 +290,8 @@ public:
 	/** The crew puts that fire out over OverSeconds (0: the recipe's 6 to 12 s): its flames are eaten back from the
 	 * edges to the seat, shrinking steadily and never all gone and back; a dull glow and small flickering embers
 	 * stay 10 to 20 s; its smoke pales from black through grey to grey-white and is gone inside about a minute. How "water" (a ship's hoses: a surge of white steam at the
-	 * seat for the first seconds) or "extinguisher" (a tank's crew: a brief pale puff). A fire whose flames are
+	 * seat for the first seconds) or "extinguisher" (a tank's crew: a brief pale puff) or "sea" (the sea came over it with her deck: the
+	 * steam and no embers, its smoke cut off in some seconds). A fire whose flames are
 	 * already over, or one with no such Id, is left alone. The scorch that stays is the model's to show. */
 	void BurnOut(int32 Id, float OverSeconds = 0.0f, const FString& How = TEXT("water"));
 	/** That fire is on something under way (a ship steaming on after the hit): it is now at WorldAt, going at

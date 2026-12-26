@@ -339,6 +339,8 @@ private:
 	TMap<int32, double> DrawnRake; // (how far behind the tip of her deck her model's stem meets the water, metres: where her bow wave begins)
 	TMap<int32, FVector> Falling;
 	TSet<int32> FireTrails, FunnelTrails;
+	/** The filmed fires of ships that began to sink, by trail: since when (seconds) each dies out on her. */
+	TMap<int32, double> FiresDying;
 	TMap<int32, uint8> FunnelsChosen;
 	double FunnelsChosenAt = -100.0;
 	int32 FunnelsShot = -2; // (the shot the funnels were chosen for: chosen again at once on a cut)
