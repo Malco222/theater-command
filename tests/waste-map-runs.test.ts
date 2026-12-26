@@ -74,7 +74,7 @@ describe("the campaign map's whole-map models are sent only as far as they are i
     const build = between(map, 'bool ACampaignMapActor::BuildMap()', '\n}\n');
     expect(build.indexOf('MakeRiversTurn();')).toBeGreaterThan(0);
     // (as the table is built: the rivers are laid later, on the ground that is built here)
-    expect(build.indexOf('MakeRiversTurn();')).toBeLessThan(build.indexOf('Terrain.Build(Data);'));
+    expect(build.indexOf('MakeRiversTurn();')).toBeLessThan(build.indexOf('Terrain.Build(Data'));
     expect(build).not.toContain('BuildWaterways();');
     expect(map.match(/MakeRiversTurn\(\);/g)).toHaveLength(1);
   });
