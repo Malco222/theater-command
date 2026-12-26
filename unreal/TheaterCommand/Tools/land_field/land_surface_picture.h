@@ -265,7 +265,7 @@ namespace LandSurfacePicture
 			Is.Step = Fn.Turned(Way, static_cast<float>(AlongE), static_cast<float>(AlongN));
 			const double Long = std::max(Across, std::hypot(AlongE, AlongN));
 			if (Fn.Grown(Is.Near) > 0.5f) Is.R = Sward.At(East / 32.0, North / 32.0, Across / 32.0, AlongE / 32.0, AlongN / 32.0);
-			else if (Fn.Kind(Is.Near) > 0.5f) Is.R = Rows.At(Is.At.x, Is.At.y, Across / 24.0, Is.Step.x, Is.Step.y);
+			else if (Fn.Rowed(Is.Near) > 0.5f) Is.R = Rows.At(Is.At.x, Is.At.y, Across / 24.0, Is.Step.x, Is.Step.y);
 			if (Of == Layer::Marked) return Is;
 			float Natural = 1.0f - Whole;
 			if (Of == Layer::UnderMark)

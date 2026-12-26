@@ -897,13 +897,13 @@ namespace LandField
 		 * first pixel's outer corner at X0, Y0, four bytes a pixel, row 0 the south edge. Lies: R how far in from the
 		 * water's edge (128 on it, 16 a metre, more in the water), G how high over the water what stands there reaches, B how
 		 * high over it that begins (both 8 a metre: 0 for all that stands on the ground, more under a bridge's arch or a
-		 * tree's crown), A how deep the water is (100 a metre). Looks: the colour of what stands there, and in A how cut the
+		 * tree's crown; where nothing stands, G is 0 and B says instead how many metres round it nothing does, 2 a metre), A how deep the water is (100 a metre). Looks: the colour of what stands there, and in A how cut the
 		 * bank is. Empty where no river runs and no rice field lies under water; Plots, how many of those do ("rice").
 		 */
 		struct RiverMap
 		{
 			int W = 0, H = 0, Plots = 0;
-			double X0 = 0.0, Y0 = 0.0, Metre = 2.0;
+			double X0 = 0.0, Y0 = 0.0, Metre = 2.0, Tallest = 0.0; // (Tallest: how high over the water the tallest of G reaches)
 			std::vector<uint8_t> Lies, Looks;
 		};
 		RiverMap MapRiver() const;

@@ -46,6 +46,7 @@ import { cityOrders, worksWord } from './orders';
 import { prizeOut } from './prizes';
 import { besieged, garrisonOf, guardMen } from './siege';
 import { AIM_NEWS } from './aims';
+import { FORCE_NEWS } from './forces';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState, type GoalKey } from './goals';
 import { ANNEX_NEWS } from './annexasks';
 import { inOrAt, prizeOf, townName, townSize } from './towns';
@@ -200,6 +201,8 @@ export interface CardHome {
   next?: boolean;
   /** Works that are not counted (ruling 133(g)): 'Anti-aircraft guns ready', with the place and the level under it and no number before it. */
   bare?: boolean;
+  /** A whole force he asked for (forces.ts), told beside the units of it that came this month. */
+  force?: true;
 }
 export interface CardStaff { /** The whole line of news, and its short form for the card: the desk, then what it did ('Research: 2 teams set to work'). */ text: string; short: string; desk: string; sign: string; /** True while the staff still runs that desk: the button takes it back from next month. */ mayTake: boolean }
 export interface CardElse { nat: string; text: string; /** The whole line of news. */ full?: string; region?: number }
@@ -2272,6 +2275,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     }
     if (c) raised.add(c.name);
     group(done, o.mark, o.unit ? `${o.label}|${o.plural}|ready` : `${o.label}|${o.plural}|finished`, c ? c.reg : o.region, false);
+  }
+  // (Release 2, forces.ts.) A force that is whole with this month's units stands first: the line of news is not said again.
+  for (const h of hs) {
+    const m = h.kind === 'info' && mine(h.nat) ? FORCE_NEWS.exec(h.text) : null, r = m && h.region !== undefined ? g.regions[h.region] : undefined;
+    if (!m) continue;
+    used.add(h);
+    done.unshift({ sign: 'star', count: 1, text: `${cap(m[1])} ready`, place: r ? townName(r) : '', ...(r ? { region: r.id } : {}), bare: true, force: true });
   }
   for (const c of cityOrders(g, me)) {
     if (c.spied) continue;

@@ -276,7 +276,7 @@ import { airWords, chanceRange, gunsOfThem, raidKindRows, shipsLose, type RaidKi
 import { fieldRepairView } from '../../../src/campaign/fieldstate';
 import { orderScout as sendScout, previewRaid as weighRaid, previewDayNight as weighDayNight, joinOffers, orderJoinAll, orderSendBack, orderEvacuate, evePlan, orderEvePlan, orderCash, orderSeen, orderDrafts, orderSchool } from '../../../src/campaign/turn';
 import { FIGHTERS } from '../../../src/campaign/fighters';
-import { whyNotCash, drillTo, whyNoSchool, wearOf } from '../../../src/campaign/stories';
+import { whyNotCash, drillTo, raisedXp, whyNoSchool, wearOf } from '../../../src/campaign/stories';
 import { popular } from '../../../src/campaign/commanders';
 import { afterCrossing, landingOpts, numberWord, seaOpenAt } from '../../../src/campaign/navy';
 import { unfedAdvice } from '../../../src/campaign/unfedwords';
@@ -304,7 +304,7 @@ import grandData from '../../../data/campaign/grand.json';
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
 import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, hasTradeBook, whyNoTrade as whyNoTradeWith, dealWorth as tradeWorthOf, tradeRoute as tradeRouteOf } from '../../../src/campaign/trade';
-import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicOffers, civicReach, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
+import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, campXp, civicAdvice, civicLine, civicOffers, civicReach, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
 import type { GovernorKind } from '../../../src/campaign/buildings';
 import { helpersSaid, peacePurse, warPurse } from '../../../src/campaign/warpurse';
 import { ownOrders, readyLine, readyNow, type OnOrder } from '../../../src/campaign/quietready';
@@ -337,10 +337,10 @@ import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJob
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
 import { quick, quickTurns } from '../../../src/campaign/quickbuild';
 import { BOARD as RAISE_WORDS, FAR, callPrice, linesBusy, raiseBoard, readyBy, unitOfBuild, type RaiseBoard, type Smaller } from '../../../src/campaign/raiseboard';
-import { WISH_MONTH, addWish, askedNames, dropWish, manyOf, noteLate, saidName, setWish, whyNoWish, wishBought, wishFor, wishMen, wishMoney, wishOfOrder, wishOn, wishStep, wishWork, wishesCame, wishesOf, type Wish, type WishHands } from '../../../src/campaign/wish';
-import { wishBook, wishCard, wishHere, wishOrders, wishWaits } from './wish-page';
-import { dropForce, forceMonth, forcesCame, forcesOf, forcesOn, forcesSet, setForces, takenBack } from '../../../src/campaign/forces';
-import { buildForce, clearCounts, forceCard, forceDays, forceHere, forceOrders, setCount, swapUnit } from './force-page';
+import { WISH_MONTH, addWish, askedNames, dropWish, manyOf, noteLate, saidName, setWish, whyNoWish, wishBought, wishCards, wishFor, wishMen, wishMoney, wishOfOrder, wishOn, wishStep, wishWork, wishesCame, wishesOf, type Wish, type WishHands } from '../../../src/campaign/wish';
+import { lateNews, wishBook, wishCard, wishHere, wishOrders, wishWaits } from './wish-page';
+import { dropForce, forceCards, forceMonth, forceNews, forcesCame, forcesOf, forcesOn, forcesSet, setForces, takenBack } from '../../../src/campaign/forces';
+import { buildForce, clearCounts, forceCard, forceDays, forceHere, forceMade, forceOrders, forceSpot, setCount, swapUnit } from './force-page';
 import { leagueCards, warBefore, warComesCard } from './war-comes';
 import { busyLines, corpsTurns, kindSlot, lineFree, nextSite } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
@@ -5723,7 +5723,7 @@ function quietSigns(s: Game): QuietSign[] {
     for (const w of wishesCame(s, me.id)) out.push({ key: 'ready', why: stop(`Your ${saidName(w.name)} ${manyOf(w.name) ? 'are' : 'is'} here`) });
     for (const f of forcesCame(s)) out.push({ key: 'ready', why: stop(`Your ${f.name.toLowerCase()} is ready`) }); // (forces.ts: once, when all of it is here)
     const come = readyNow(s, me.id, mark.orders.filter((o) => !wishWork(s, me.id, o.id)), deskRun(s));
-    const done = card.home.filter((x) => !x.next);
+    const done = card.home.filter((x) => !x.next && !x.force); // (a force is said above)
     if (come.stops.length && ownOrders(s, me.id, deskRun(s)).length) {
       out.push({ key: 'ready', why: `Your first ${listNames([...new Set(come.stops.map((o) => o.label))])} ${come.stops.length > 1 ? 'are' : 'is'} ready.` });
     } else if (done.length && come.stops.length) {
@@ -6122,9 +6122,9 @@ function endMonth() {
     const comes = warComesCard(s, me0, war0, s.headlines.slice(h0), month0);
     if (comes) announce.unshift(comes);
   }
-  // (Release 2, wish.ts) A unit he asked for is here.
+  // (Release 2, wish.ts) A unit he asked for is here, or a whole force: the first of its kind, and the month's news tells of the others.
   if (me0 && s.human === me0 && !fallen) {
-    const came = wishesCame(s, me0), whole = forcesCame(s);
+    const came = wishesCame(s, me0).filter((w) => w.card), whole = forcesCame(s).filter((f) => f.card);
     if (came.length || whole.length) {
       const units = raiseBooks(s, s.nations[me0]).board(-1)?.units ?? [];
       for (const f of whole) announce.push(forceHere(s, f, units));
@@ -12282,6 +12282,8 @@ function raiseBooks(s: Game, me: Nation) {
   return { earns, money, gain, saves, board: (sel: number): RaiseBoard | null => (quick(s) ? raiseBoard(s, me.id, sel, smaller, (cost) => { const t = saves(cost); return t < 0 ? FAR : t; }) : null) };
 }
 
+/** The arms whose cards offer a cadre of veterans: those that attack and hold (a town's TROOPS tab offers it for every arm, and six cards with one line would be five too many). */
+const LENT_TO = new Set(['corps:inf', 'corps:mtn', 'corps:mot', 'corps:arm', 'corps:cav']);
 /** The BUILD screen with the city picked on it (-1 for none), or null where Quick building is off or the player is out of the war. */
 function raiseScreen(s: Game, sel: number) {
   const me = s.human ? s.nations[s.human] : null;
@@ -12314,6 +12316,26 @@ function raiseScreen(s: Game, sel: number) {
   // (Release 2, wish.ts) The units his staff is bringing about, and the road to every one it could.
   const book = wishOn(s) ? wishBook(s, sel < 0 || !wishesOf(s, me.id).length ? b : board(-1), money, gain) : null;
   const wishes = new Map(book ? b.units.map((u) => [u.key, wishCard(s, u, book, gain, up, notYet)] as const) : []);
+  /**
+   * (The testers of 26 December 2026: VETERANS and RUSH stood on a town's TROOPS tab alone, so a player who orders his units
+   * here never met them.) A unit he can order now that a seasoned corps would lend men to, and one that is forming and can be
+   * had a turn sooner: a press under the unit's list, by the same rules and at the same prices (unitcards.ts). Of kind 'men',
+   * which is met, so the small card shows no sign for them.
+   */
+  const extra = (u: RaiseBoard['units'][number]): { text: string; tail: string; fix: string; terms: string; act: string }[] => {
+    const out: { text: string; tail: string; fix: string; terms: string; act: string }[] = [], [key] = u.key.split('@');
+    if (!up) return out;
+    const forming = rushOn(s) && u.group !== 'air' && u.group !== 'sea' ? me.queue.filter((q) => q.what === 'corps' && unitOfBuild(q) === u.id && whyNoRush(s, me.id, q) === null).sort((x, y) => x.eta - y.eta)[0] : undefined;
+    if (forming) {
+      const left = forming.eta - s.turn, price = shown(rushPrice(s, me.id, forming));
+      out.push({ text: `${forming.name} is forming`, tail: `ready in ${turnsWord(left)}, ${turnToDate(forming.eta).label}. Rushed, it starts a little greener`, fix: 'Rush it', terms: `a turn sooner for ${n(price)}`, act: `raise:rush:${forming.id}` });
+    }
+    if (u.state === 'ready' && u.city >= 0 && LENT_TO.has(key) && whyNoVet(s, me.id, key.slice(6) as Kind) === null) {
+      const kind = key.slice(6) as Kind, t = vetTerms(s, me.id, kind, u.city), plain = grade(raisedXp(s, me.id) + campXp(s, u.city));
+      if (t && grade(t.xp) !== plain) out.push({ text: `${t.donor.name} can lend it veterans`, tail: `it starts ${grade(t.xp).toLowerCase()}, not ${plain.toLowerCase()}, and ${t.donor.name} is a tenth weaker`, fix: 'Build it round them', terms: `the same price, ${turnsWord(u.turns)}`, act: `raise:vet:${u.city}:${u.key}` });
+    }
+    return out;
+  };
   const units = b.units.map((u) => ({
     key: u.key, id: u.id, group: u.group, name: u.name, best: u.best, beware: u.beware, own: u.own, size: u.size, cost: shown(u.cost), turns: u.turns,
     state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? notYet : u.why ?? '', tag: u.tag, city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
@@ -12322,7 +12344,7 @@ function raiseScreen(s: Game, sel: number) {
     // (China pays for a corps in rifles from its store, not in money: the price on the card is then so many rifles.)
     ...(u.rifles && u.cost <= 0 ? { pays: `${n(u.rifles)} rifles` } : {}),
     ...(wishes.get(u.key) ? { wish: wishes.get(u.key)! } : {}),
-    needs: u.needs.map((x) => {
+    needs: [...u.needs.map((x) => {
       const f = x.fix, put = x.k === 'money' ? saveFix(u) : null;
       if (put) return { k: x.k, ok: x.ok, n: x.n, text: `${n(shown(u.cost))} in the treasury`, tail: put.tail, fix: put.fix, terms: put.terms, act: put.act, can: true, whyNot: '', under: '' };
       const price = f && 'cost' in f ? shown(f.cost) : 0;
@@ -12333,7 +12355,7 @@ function raiseScreen(s: Game, sel: number) {
         act: f ? (f.do === 'research' ? `raise:research:${f.id}` : f.do === 'callup' ? 'men:wider' : f.do === 'early' ? 'men:early' : `raise:${f.do}:${f.region}`) : '', can: !!f && up && f.why === null, whyNot: f ? (!up ? notYet : f.why ?? '') : '',
         under: f ? (!up ? notYet : ('under' in f ? f.under : undefined) ?? f.why ?? '') : '', // (what of it stands under the press; the whole is its hint)
       };
-    }),
+    }), ...extra(u).map((x) => ({ k: 'men' as const, ok: true, n: 0, ...x, can: true, whyNot: '', under: '' }))],
   }));
   const forces = me.queue.filter((q) => q.what !== 'civic' && q.what !== 'work').length;
   const under = book ? wishOrders(s, book, gain, up) : [], home = book && forcesOn(s) ? (sel < 0 ? b : board(-1)) : null, whole = home ? forceOrders(s, home, book!, gain, up) : [];
@@ -12395,11 +12417,16 @@ function wishFromSavings(s: Game, begin = true): void {
 }
 WISH_MONTH.run = (g) => {
   wishFromSavings(g, false); wishStep(g, g.human!, wishHands(g), true); forceMonth(g);
+  // (What came that he had asked for: a card for the first of its kind, wish.ts newHere, and a line of news for a force after that. His other units the month's report names one by one.)
+  for (const f of forceCards(g)) headline(g, 'info', forceNews(f, forceMade(g, f)), g.human!, forceSpot(g, f));
+  wishCards(g, g.human!);
   const on = wishesOf(g, g.human!).filter((w) => w.came === undefined && w.order === undefined && w.lost === undefined);
   if (!on.length) return;
   const { money, gain, board } = raiseBooks(g, g.nations[g.human!]), book = wishBook(g, board(-1), money, gain);
   for (const w of on) if (w.force === undefined) noteLate(g, w, book.dueOf(w));
   for (const { f, day } of forceDays(g, book)) noteLate(g, f, day); // (forces.ts: a force is late as a whole)
+  const late = lateNews(g, book);
+  if (late) headline(g, 'info', late, g.human!);
 };
 /** The day each unit he asked for stands, by its name: for a press that puts one off. */
 function wishDays(s: Game): Map<string, { name: string; day: number }> {
@@ -12452,7 +12479,13 @@ function forcePress(s: Game, part: string[]): { ok: boolean; note: string } {
   return done.ok ? { ok: true, note: `${done.note}${wishPutOff(s, days)}` } : done;
 }
 
-/** The BUILD screen's own presses: 'raise:order:<how many>:<city or -1>:<key>', 'raise:factory:<region>', 'raise:yard:<region>', 'raise:research:<technology>', 'raise:save:<key>' and 'raise:wish:<key>' (a second press stops each). */
+/** Cuts a turn off an order that is forming. (One his staff placed for him comes on its new day: until 26 December it read as lost when it came early, and the staff ordered another.) */
+function rushOrder(s: Game, nat: string, id: number): string | null {
+  const why = orderRush(s, nat, id), b = why ? undefined : s.nations[nat].queue.find((x) => x.id === id), w = b && wishesOf(s, nat).find((x) => x.order === id && x.came === undefined);
+  if (b && w) w.due = b.eta;
+  return why;
+}
+/** The BUILD screen's own presses: 'raise:order:<how many>:<city or -1>:<key>', 'raise:factory:<region>', 'raise:yard:<region>', 'raise:research:<technology>', 'raise:save:<key>' and 'raise:wish:<key>' (a second press stops each), 'raise:vet:<city>:<key>' and 'raise:rush:<order id>'. */
 function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
   const me = s.human;
   if (!me || !humanUp(s) || onEve(s)) return { ok: false, note: me && onEve(s) ? EVE_WORDS : 'It is not your month.' };
@@ -12483,6 +12516,18 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
     const says = u.save > 0 ? `Your staff leaves the treasury alone until you have ${sum} for it: ${u.save === 1 ? 'about a turn' : `about ${u.save} turns`}.${heads ? ` It keeps ${heads} for it too.` : ''}` : `Your staff leaves ${sum}${heads ? ` and ${heads}` : ''} alone for it.`;
     const more = u.needs.some((x) => !x.ok && x.k !== 'money');
     return { ok: true, note: `${says} Your list says when ${more ? 'you can order it' : 'the money is there'}.${dropped}` };
+  }
+  if (part[1] === 'rush') {
+    const b = s.nations[me].queue.find((x) => x.id === Number(part[2])), days = wishDays(s), why = rushOrder(s, me, Number(part[2]));
+    return b && !why ? { ok: true, note: `${b.name} is rushed: ready ${turnToDate(b.eta).label}.${wishPutOff(s, days)}` } : { ok: false, note: why ?? 'There is no such order.' };
+  }
+  if (part[1] === 'vet') {
+    const at = Number(part[2]), [key, divs] = part.slice(3).join(':').split('@'), kind = key.replace('corps:', '') as Kind, days = wishDays(s), t = vetTerms(s, me, kind, at);
+    const no = whyNoVet(s, me, kind) ?? (divs !== undefined ? whyNoSize(s, me, kind, Number(divs), at) : arsenalOffers(s, at).find((o) => o.key === key)?.why ?? null);
+    const b = no ? null : divs !== undefined ? orderVetSized(s, me, kind, at, Number(divs)) : orderVetCorps(s, me, kind, at);
+    if (!b || !t) return { ok: false, note: no ?? 'That cannot be ordered now.' };
+    savedBought(s, key, b);
+    return { ok: true, note: `${b.name} forms in ${townName(s.regions[at])} round veterans of ${t.donor.name}. Ready ${turnToDate(b.eta).label}.${wishPutOff(s, days)}` };
   }
   if (part[1] !== 'order') return { ok: false, note: 'That cannot be ordered now.' };
   const many = Math.max(1, Math.min(9, Number(part[2]) || 1)), sel = Number(part[3]);
@@ -15166,7 +15211,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       if (b && t) note = `${b.name} forms by ${turnToDate(b.eta).label}, round veterans of ${t.donor.name}.`;
     } else if (!why && part[0] === 'rush') {
       const b = s.nations[nat!].queue.find((x) => x.id === Number(part[1]));
-      why = orderRush(s, nat!, Number(part[1]));
+      why = rushOrder(s, nat!, Number(part[1]));
       if (!why && b) note = `${b.name} is rushed: it now forms by ${turnToDate(b.eta).label}.`;
     } else if (!why && part[0] === 'refill') {
       const back = part[1] === 'back';
