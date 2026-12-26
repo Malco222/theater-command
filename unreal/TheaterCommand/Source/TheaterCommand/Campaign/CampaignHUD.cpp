@@ -7103,7 +7103,10 @@ namespace
 				EndLitStyle.SetNormalPadding(FMargin(0.0f));
 				EndLitStyle.SetPressedPadding(FMargin(0.0f, 1.0f, 0.0f, -1.0f));
 				NoBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), 21.0f);
-				KeyCapBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), 3.0f, FLinearColor::White, 1.0f);
+				// (Slate gives a widget's tint to a rounded box's fill alone: its rim keeps the color it is made with, and these stood
+				// glaring white round every key. So the rim is made in the color it shall have, one for dark ground, one for brass.)
+				KeyCapBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), 3.0f, Muted.CopyWithNewOpacity(0.7f), 1.0f);
+				KeyCapDarkBrush = FSlateRoundedBoxBrush(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f), 3.0f, DeskInk.CopyWithNewOpacity(0.6f), 1.0f);
 				CountDiscBrush = FSlateRoundedBoxBrush(FLinearColor(FColor::FromHex(TEXT("2B2118"))), 16.0f);
 				QuietChipBrush = FSlateRoundedBoxBrush(DarkFill.CopyWithNewOpacity(0.94f), 4.0f, FLinearColor(FColor::FromHex(TEXT("9CC08A"))).CopyWithNewOpacity(0.55f), 1.0f);
 				// (ruling 87: the slip on the army's card, typing paper with the calendar's red bar)
@@ -10423,7 +10426,7 @@ namespace
 											[
 												SNew(SBox).WidthOverride(16.0f).HeightOverride(16.0f)
 												[
-													SNew(SBorder).BorderImage(&KeyCapBrush).BorderBackgroundColor(Muted).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
+													SNew(SBorder).BorderImage(&KeyCapBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
 													[
 														SNew(SBox)
 														.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->IsEndAskWanted() ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
@@ -10508,7 +10511,7 @@ namespace
 											[
 												SNew(SBox).WidthOverride(16.0f).HeightOverride(16.0f)
 												[
-													SNew(SBorder).BorderImage(&KeyCapBrush).BorderBackgroundColor(Muted).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
+													SNew(SBorder).BorderImage(&KeyCapBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
 													[
 														SNew(SBox)
 														.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetScramble().bRest ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
@@ -10620,7 +10623,7 @@ namespace
 											[
 												SNew(SBox).WidthOverride(16.0f).HeightOverride(16.0f)
 												[
-													SNew(SBorder).BorderImage(&KeyCapBrush).BorderBackgroundColor(Muted).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
+													SNew(SBorder).BorderImage(&KeyCapBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
 													[
 														SNew(SBox)
 														.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetSeaCard().bRest ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
@@ -17036,7 +17039,7 @@ namespace
 			// of 10: 7 x 10/8 = 8.75, set at 9. And the letters stand in the middle of the cap: Courier Prime's capitals ride
 			// 0.07 of the type's size above the middle of its line, so at 9 (12 px at 1,600) the cap is padded 1.7 more above
 			// than below. TAB sat high.)
-			return SNew(SBorder).BorderImage(&KeyCapBrush).BorderBackgroundColor(Ink.CopyWithNewOpacity(0.85f)).Padding(FMargin(5.0f, 1.7f, 5.0f, 0.0f)).VAlign(VAlign_Center)
+			return SNew(SBorder).BorderImage(Ink.GetLuminance() > 0.2f ? &KeyCapBrush : &KeyCapDarkBrush).Padding(FMargin(5.0f, 1.7f, 5.0f, 0.0f)).VAlign(VAlign_Center)
 				[
 					SNew(STextBlock).Text(FText::FromString(Key)).Font(Typed(9.0f, true)).ColorAndOpacity(Ink)
 				];
@@ -27586,7 +27589,7 @@ namespace
 		FButtonStyle RoundStyle, BrassStyle; // the raid card's round plus and minus, and its one brass button
 		FSlateBrush PrintBrush; // the cream border of the target's picture
 		FButtonStyle EndDarkStyle, EndLitStyle; // (ruling 88) END THE MONTH while armies wait, and when none do
-		FSlateBrush NoBrush, KeyCapBrush, CountDiscBrush, QuietChipBrush;
+		FSlateBrush NoBrush, KeyCapBrush, KeyCapDarkBrush, CountDiscBrush, QuietChipBrush;
 		FSlateBrush SlipBrush, SlipBarBrush; // (ruling 87) the slip on the army's card
 		FButtonStyle SlipButton;
 		FButtonStyle NoButton; // (ruling 101) a button that is only what it holds: the quiet chip
