@@ -159572,7 +159572,7 @@
 
   // Rules/scramble-demo.ts
   var DEMO_NOTE = "That was a demonstration of the scramble: nothing was booked, and the month goes on as it was.";
-  var scrambleCount = (n) => (n < 100 ? n : Math.round(n / 10) * 10).toLocaleString("en");
+  var scrambleCount = (n) => (n < 50 ? n : Math.round(n / 10) * 10).toLocaleString("en");
   var scrambleAn = (word3) => /^[AEIOU]/i.test(word3) ? "An" : "A";
   function raidWords2(r) {
     const { adj, name: name4, bombers, escorts, fighters, groups } = r;

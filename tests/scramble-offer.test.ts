@@ -188,6 +188,6 @@ describe('the great raid by day', () => {
     const words = raidWords({ adj: 'German', name: 'Kent', bombers: 500, escorts: 422, fighters: 1599, groups: ['No. 11 Group'] });
     expect(words).toBe('A German raid is heading for Kent: about 500 bombers, with 420 fighters as escort. About 1,600 of your fighters can rise to meet it (No. 11 Group).');
     expect(raidWords({ adj: 'Italian', name: 'the Somme', bombers: 44, escorts: 0, fighters: 91, groups: [] }))
-      .toBe('An Italian raid is heading for the Somme: about 44 bombers, with no escort. About 91 of your fighters can rise to meet it.');
+      .toBe('An Italian raid is heading for the Somme: about 44 bombers, with no escort. About 90 of your fighters can rise to meet it.');
   });
 });

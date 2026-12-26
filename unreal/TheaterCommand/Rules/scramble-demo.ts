@@ -68,8 +68,8 @@ export const DEMO_NOTE = 'That was a demonstration of the scramble: nothing was 
 /** One raid offered, as TC.scrambleStart flies it. */
 interface Offered { kind: RaidKind; target: number; nat: string; ids: number[] }
 
-/** ("about 422 fighters" is no way to talk: over 100 the words give the nearest ten; the offer's own figures stay exact) */
-const scrambleCount = (n: number): string => (n < 100 ? n : Math.round(n / 10) * 10).toLocaleString('en');
+/** ("about 422 fighters" is no way to talk: from 50 up the words give the nearest ten; the offer's own figures stay exact) */
+const scrambleCount = (n: number): string => (n < 50 ? n : Math.round(n / 10) * 10).toLocaleString('en');
 /** "A" or "An" before a word ("An Italian raid"). */
 const scrambleAn = (word: string): string => (/^[AEIOU]/i.test(word) ? 'An' : 'A');
 
