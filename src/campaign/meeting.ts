@@ -948,7 +948,8 @@ function close(g: Game, v: Pledge, end: 'kept' | 'broken' | 'off', why = ''): vo
   note(g, end === 'broken' ? 'broke' : v.call ? 'answered' : 'kept', [who]);
   // (And he hears of a word he kept. A broken word was news from the first day and a kept one never was: a pretend Britain
   // that took Prome when China called read nothing of it, and one that never came read "You broke your word to China" three
-  // times. Ground handed over has its own line, and a favor is paid by the promise that pays it.)
+  // times. Ground handed over has its own line, and a favor is paid by the promise that pays it: that one says so, where a
+  // pretend America that sent the Soviet Union the money of a favor called in read "It will ask less of you next time".)
   if (end !== 'kept' || !nameOn(g) || v.kind === 'ground' || v.kind === 'favor') return;
   const its = Name(g, who), where = v.at !== undefined ? at(g, v.at) : '';
   const saw = v.kind === 'strike' || v.kind === 'busy' ? `${its} waited for your attack on ${where || The(g, v.enemy!)}, and it came.`
@@ -956,7 +957,8 @@ function close(g: Game, v: Pledge, end: 'kept' | 'broken' | 'off', why = ''): vo
     : v.kind === 'lend' || v.kind === 'hold' ? `${its} waited at ${where} for ${v.n} corps of yours, and ${v.n === 1 ? 'it' : 'they'} ${!allied(g, v.by, fieldCtrl(g, g.regions[v.at!])) ? 'stood there until the place fell' : v.kind === 'hold' ? 'stayed as long as you said' : 'came'}.`
     : v.kind === 'goods' ? `${its} got ${goodsWords(v.good!, v.amt!)} a month from you for ${v.months} months, as you promised.`
     : `${its} has what you promised: ${spoken(g, v)}.`;
-  headline(g, 'info', `${saw} ${v.call ? `It had called for help. ${bloc(g.nations[v.by]) ? 'The whole alliance hears' : 'Every country hears'} of it.` : 'It will ask less of you next time.'}`, who, v.at, { head: `You kept your word to ${The(g, who)}` });
+  const paid = B.pledges.some((x) => x.kind === 'favor' && x.by === v.by && x.to === who && x.end === 'kept' && x.ended === v.made);
+  headline(g, 'info', `${saw} ${v.call ? `It had called for help. ${bloc(g.nations[v.by]) ? 'The whole alliance hears' : 'Every country hears'} of it.` : paid ? 'The favor you owed it is paid.' : 'It will ask less of you next time.'}`, who, v.at, { head: `You kept your word to ${The(g, who)}` });
 }
 
 /** What is left of a bargain once an ally has gone back on it: the player owes nothing more for it. */
