@@ -2079,6 +2079,69 @@ namespace LandScape
 
 		// ------------------------------------------------------------------ the other buildings
 
+		/** A roof's slope with a hole blown through it, E0 to E1 its eave and R0 to R1 its ridge: the tiles gone in a ragged
+		 * round HoleR wide about HoleX, the boards bare along its rim, its rafters standing across it, some of them broken off.
+		 * (Whole strips had been left out: from above, a fan of black stripes.) */
+		void TornSlope(Writer& W, const Paints& P, uint64_t Key, const V3d& E0, const V3d& E1, const V3d& R0, const V3d& R1, const V3d& Nrm, double HoleX, double HoleR)
+		{
+			constexpr int Wide = 18, High = 10;
+			constexpr double Middle = 0.5;
+			const V3d Climb = R0 + (R1 - R0) * 0.5 - (E0 + (E1 - E0) * 0.5);
+			const double Slope = std::sqrt(Dot3(Climb, Climb)), HoleHigh = std::min(0.32 * Slope, 0.95 * HoleR);
+			const auto At = [&](double U, double V) { return E0 + (E1 - E0) * U + (R0 + (R1 - R0) * U - E0 - (E1 - E0) * U) * V; };
+			const auto Dice = [&](int I, int J, uint64_t Which) { return Unit(Hash(Key ^ Which, static_cast<uint64_t>(I), static_cast<uint64_t>(J))); };
+			// (how far out of the hole's middle a place is: 1 at its edge)
+			const auto Out = [&](const V3d& Q, double V) { return std::hypot((Q.X - HoleX) / HoleR, (V - Middle) * Slope / HoleHigh); };
+			std::array<V3d, (Wide + 1) * (High + 1)> Q;
+			for (int J = 0; J <= High; ++J)
+				for (int I = 0; I <= Wide; ++I)
+				{
+					double U = static_cast<double>(I) / Wide, V = static_cast<double>(J) / High;
+					// (its courses straight away from the hole, broken at it)
+					const double Near = Clamp01(2.0 - Out(At(U, V), V));
+					if (I > 0 && I < Wide) U += 0.6 * Near * (Dice(I, J, 0x7061) - 0.5) / Wide;
+					if (J > 0 && J < High) V += 0.6 * Near * (Dice(I, J, 0x7062) - 0.5) / High;
+					Q[static_cast<size_t>(J * (Wide + 1) + I)] = At(U, V);
+				}
+			const Tone Boards = Mixed(P.Timber, P.Dust, 0.25), Under = Varied(P.Timber, 0.7, 0.0);
+			for (int J = 0; J < High; ++J)
+				for (int I = 0; I < Wide; ++I)
+				{
+					const double U = (I + 0.5) / Wide, V = (J + 0.5) / High, Off = Out(At(U, V), V) + 0.5 * (Dice(I, J, 0x7063) - 0.5);
+					if (Off < 1.0) continue;
+					const bool bBoards = Off < 1.32 && J > 0;
+					const size_t K0 = static_cast<size_t>(J * (Wide + 1) + I);
+					const V3d C[4] = { Q[K0], Q[K0 + 1], Q[K0 + Wide + 2], Q[K0 + Wide + 1] };
+					// (the boards lie a tile's thickness lower)
+					const V3d Sunk = bBoards ? Nrm * -0.05 : V3d{};
+					uint32_t F[4], B[4];
+					for (int N = 0; N < 4; ++N)
+					{
+						const V3d T = C[N] + Sunk;
+						F[N] = W.Vert(T.X, T.Y, T.Z, Nrm.X, Nrm.Y, Nrm.Z, bBoards ? Varied(Boards, 0.8 + 0.35 * Dice(I, J, 0x7064), 0.0) : RoofInk(P, C[N], Nrm, Key));
+						B[N] = W.Vert(T.X, T.Y, T.Z - 0.05, -Nrm.X, -Nrm.Y, -Nrm.Z, Under);
+					}
+					W.Tri(F[0], F[1], F[2]);
+					W.Tri(F[0], F[2], F[3]);
+					W.Tri(B[0], B[2], B[1]);
+					W.Tri(B[0], B[3], B[2]);
+				}
+			const int Rafters = std::max(2, static_cast<int>(2.0 * HoleR / 0.75));
+			for (int K = 0; K < Rafters; ++K)
+			{
+				const double X = HoleX + HoleR * (2.0 * (K + 0.5) / Rafters - 1.0), U = Clamp01((X - E0.X) / (E1.X - E0.X));
+				const V3d Low = At(U, 0.08) + Nrm * -0.12, Top = At(U, 0.94) + Nrm * -0.12;
+				const double Cut = Dice(K, 0, 0x7065);
+				if (Cut > 0.62) Beam(W, Low, Top, 0.1, P.Timber);
+				else
+				{
+					// (blown through: a stump from the eave, and what hangs from the ridge)
+					Beam(W, Low, Low + (Top - Low) * (0.24 + 0.4 * Cut), 0.1, P.Timber);
+					Beam(W, Low + (Top - Low) * (0.72 + 0.2 * Dice(K, 1, 0x7065)) + V3d{ 0, 0, -0.12 }, Top, 0.1, P.Timber);
+				}
+			}
+		}
+
 		/** A suburb's detached house: Long by Deep, two storeys under a hipped roof; its state (0 holed, 1 burnt, 2 half
 		 * fallen, 3 whole but for slipped tiles). */
 		void Villa(Writer& W, const Paints& P, int St, uint64_t Key, int Lod, double Long, double Deep)
@@ -2177,6 +2240,14 @@ namespace LandScape
 				default: E0 = { -HL - Over, HD + Over, Eaves }; E1 = { -HL - Over, -HD - Over, Eaves }; R0 = { -Ridge, 0, Peak }; R1 = { -Ridge, 0, Peak }; break;
 				}
 				const V3d Nrm = Norm3(Cross3(E1 - E0, R0 - E0));
+				if (Side == 0 && HoleR > 0.0 && Lod == 0 && P.bWorked)
+				{
+					TornSlope(W, P, Key, E0, E1, R0, R1, Nrm, HoleX, HoleR);
+					// (the loft's boards under it, strewn with what fell: without them the hole looked down into black)
+					Block(W, V3d{}, V3d{ 1, 0, 0 }, V3d{ 0, 1, 0 }, V3d{ 0, 0, 1 }, -HL + 0.36, HL - 0.36, -HD + 0.36, HD - 0.36, Eaves - 0.2, Eaves - 0.05, true,
+					      [&](const V3d& Q, const V3d& Nn) { return Nn.Z > 0.5 ? Varied(Mixed(Mixed(P.Timber, P.Dust, 0.45), P.Soot, 0.25), 0.8 + 0.3 * Unit(Hash(Key ^ 0x10F7, static_cast<uint64_t>(std::llround(Q.X * 7.0) + 4096), static_cast<uint64_t>(std::llround(Q.Y * 7.0) + 4096))), 0.0) : Varied(P.Inner, 0.7, 0.0); });
+					continue;
+				}
 				const int Strips = Lod == 0 ? 8 : Lod == 1 ? 3 : 1;
 				for (int K = 0; K < Strips; ++K)
 				{
@@ -2211,7 +2282,7 @@ namespace LandScape
 					Quad(A0 + (B0 - A0) * G1, A1 + (B1 - A1) * G1, B1, B0);
 					Beam(W, A0 + V3d{ 0, 0, -0.12 }, B0 + V3d{ 0, 0, -0.12 }, 0.1, P.Timber);
 				}
-				if (Lod >= 2 && Side == 0 && St == 0)
+				if (Lod >= (P.bWorked ? 1 : 2) && Side == 0 && St == 0)
 				{
 					const V3d Down = Norm3(Cross3(E1 - E0, Nrm)), Mid = (E0 + E1) * 0.25 + (R0 + R1) * 0.25;
 					TornPatch(W, V3d{ HoleX, Mid.Y, Mid.Z } + Nrm * 0.1, V3d{ HoleR, 0.0, 0.0 }, Down * (0.24 * std::hypot(Peak - Eaves, HD)), Nrm, Mixed(Varied(P.Timber, 0.6, 0.0), P.Soot, 0.55), Key ^ 0x99);
