@@ -338,7 +338,7 @@ namespace
 	}
 
 	/** A dressed level as a mesh, in the set's army's colours: finished where it was filled ahead, made whole here where not. */
-	UStaticMesh* ClothMesh(UObject* Owner, const LandMen::Crowd& Men, int32 Set, const LandMen::ClothLevel& From, bool bFar, bool bThrown, UMaterialInterface* Ink, double U, FAhead* Ready)
+	UStaticMesh* ClothMesh(UObject* Owner, const LandMen::Crowd& Men, int32 Set, const LandMen::ClothLevel& From, bool bFar, bool bThrown, UMaterialInterface* Ink, double U, FAhead* Ready = nullptr)
 	{
 		UStaticMesh* Mesh = AheadMesh(Owner, Ready, Ink);
 		if (!Mesh)

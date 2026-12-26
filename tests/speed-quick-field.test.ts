@@ -78,7 +78,9 @@ describe('a land battle\'s field made ready over the cores', () => {
     // up in the fight it reads itself, as before)
     const look = between(kit, 'bool Battle::LoadLook(', 'bool Battle::ReadAsked(');
     expect(look.indexOf('Skins(File, SkinBytes)')).toBeLessThan(look.indexOf('if (Asking)'));
-    expect(look).toContain('if (!Look.Load(Text, D, Why, bHasSkin ? &SkinBytes : nullptr))');
+    expect(look).toMatch(/if \(!Look\.Load\(Text, D, Why, bHasSkin \? &SkinBytes : nullptr(, bHasFar \? &FarBytes : nullptr)?\)\)/);
+    // (a second picture of hers, the far paint's, goes to the cores with the first)
+    if (look.includes('&FarBytes')) expect(look).toContain('Its.Far = std::move(FarBytes);');
     const read = between(kit, 'bool Battle::ReadAsked(', 'bool ReadFireOdds(');
     for (const word of ['Skins(', 'OwnCoat', 'OwnMachine', 'Reader(']) expect(read, word).not.toContain(word);
     expect(kit).toContain('Asking = Run ? &Ahead : nullptr;');
@@ -103,7 +105,7 @@ describe('a land battle\'s field made ready over the cores', () => {
   it('hands a mesh filled ahead to the one that asks for it, once, and makes the rest as before', () => {
     expect(field).toContain('FilledAt.Find(&M)');
     expect(things).toMatch(/LandParts::ThingMesh\([^;]*Filled/);
-    expect(field).toMatch(/LandParts::GroundMesh\([^;]*Filled/);
+    expect(field).toMatch(/LandParts::GroundMeshOf\([^;]*Filled/);
     expect(battle.match(/StraightMesh::Finish\(\*Made, MoveTemp\(\*Filled\)\)/g)).toHaveLength(2);
   });
 });

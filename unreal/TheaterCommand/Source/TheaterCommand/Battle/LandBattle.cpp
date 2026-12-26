@@ -914,9 +914,9 @@ namespace LandParts
 	 * own, so the engine draws it from its cached draw commands: as a procedural mesh it was gathered again on the draw
 	 * thread every frame, in every pass, shadows too. Points and normals as FromField makes them; colours as sRGB bytes
 	 * (see ThingMesh); no texture coordinates, as before; the tangent along Unreal's x laid flat on the normal, as the
-	 * procedural mesh's own (it gave none, so x). */
-	static UStaticMesh* GroundMesh(UObject* Owner, const FName& Name, const LandField::Mesh& M, UMaterialInterface* Ink, double U, const LandField::ThinPaint* Thin = nullptr,
-		StraightMesh::FFilled* Filled = nullptr)
+	 * procedural mesh's own (it gave none, so x). Filled: its buffers, where they were made ready over the cores
+	 * (tc.Speed.QuickField), else nothing. */
+	static UStaticMesh* GroundMeshOf(UObject* Owner, const FName& Name, const LandField::Mesh& M, UMaterialInterface* Ink, double U, const LandField::ThinPaint* Thin, StraightMesh::FFilled* Filled)
 	{
 		if (!Ink || M.Empty())
 		{
@@ -974,6 +974,12 @@ namespace LandParts
 		Params.bFastBuild = true;
 		Made->BuildFromMeshDescriptions(Levels, Params);
 		return Made;
+	}
+
+	/** The same with nothing made ready: every piece of ground laid after the field itself. */
+	static UStaticMesh* GroundMesh(UObject* Owner, const FName& Name, const LandField::Mesh& M, UMaterialInterface* Ink, double U, const LandField::ThinPaint* Thin = nullptr)
+	{
+		return GroundMeshOf(Owner, Name, M, Ink, U, Thin, nullptr);
 	}
 
 	/**
@@ -3720,7 +3726,7 @@ void ALandBattle::LayField()
 		if (bStaticTiles)
 		{
 			const int32* Ready = FilledAt.Find(&M);
-			if (UStaticMesh* Shape = LandParts::GroundMesh(this, FName(*(Name + TEXT("_Mesh"))), M, Ink, U, Painted, Ready ? &FilledMeshes[*Ready].Filled : nullptr))
+			if (UStaticMesh* Shape = LandParts::GroundMeshOf(this, FName(*(Name + TEXT("_Mesh"))), M, Ink, U, Painted, Ready ? &FilledMeshes[*Ready].Filled : nullptr))
 			{
 				UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this, FName(*Name));
 				Mesh->SetupAttachment(Root);
@@ -4460,6 +4466,7 @@ void ALandBattle::LayThings()
 		const LandField::Base Base = static_cast<LandField::Base>(Kind);
 		const LandField::BaseMesh& Shape = G.BaseOf(Base);
 		const bool bClutter = Its.bClutter, bShrub = Its.bShrub, bTree = Its.bTree, bBig = Its.bBig, bStalks = Its.bStalks;
+		const TArray<LandParts::FThingLevel>& Further = Its.Further;
 		// (to the horizon with the far crowns stand the trees, and of the big things those that show there: not a jungle's
 		// 45,000 clumps of elephant grass and bananas nor an island's boulders, under 6 m high, two lines of the picture at
 		// 1,200 m, which have no crown of their own and stood on with all their leaves. A few dozen stacks may)
@@ -4484,7 +4491,7 @@ void ALandBattle::LayThings()
 			// PerInstanceSMData.Num()" in ApplyBuildTree)
 			const FString Name = FString::Printf(TEXT("LandThing_%s_%d_%d"), *LandParts::Wide(Shape.Name), Kind, Shade);
 			const double MeshFrom = LandParts::Seconds();
-			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Its.Further, bOnBark, bQuick ? &Filled[Kind * Shades + Shade] : nullptr);
+			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further, bOnBark, bQuick ? &Filled[Kind * Shades + Shade] : nullptr);
 			MeshSeconds += LandParts::Seconds() - MeshFrom;
 			if (!Mesh)
 			{
