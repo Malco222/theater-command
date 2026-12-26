@@ -29,6 +29,8 @@ namespace HullWash
 	struct Shape
 	{
 		float Fore[Levels] = {};            // how far ahead of her middle her stem is, height by height
+		float Tip[Levels] = {};             // the same to a hand's breadth: Fore is read a metre about, so up to a metre ahead of a raked stem
+		float Blunt[Levels] = {};           // how far out her stem stands there to each side
 		float Out[2][Columns][Levels] = {}; // how far out from her middle line her side is: port, starboard
 		float Edge[2][Columns] = {};        // how high her side goes (her deck's edge)
 		double Aft = 0.0;                   // her stern at the water, aft of her middle
