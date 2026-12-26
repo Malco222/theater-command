@@ -2559,7 +2559,7 @@ namespace TheaterFx
 		void Throw(Bit& B) const; // a clod's flight worked out against the ground
 		void Chunk(Bit& B, Dice& D) const; // a clod's lumpy, tumbling, lit-and-dark shape
 
-		void Wink(double T0, const Vec& At, double Scale, Dice& D, const std::string& Size = std::string()); // (Size: the flash by the size's own flash_k and flash_s)
+		bool Wink(double T0, const Vec& At, double Scale, Dice& D, const std::string& Size = std::string(), bool bFilmed = false); // (Size: the flash by the size's own flash_k and flash_s; bFilmed: of a filmed shell burst; true where BurstFire laid it)
 		bool GroundColour(const Vec& At, double& R255, double& G255, double& B255) const; // (the ground there as the game's screen shows it, if the game can say)
 		// (what to write for the game's screen to show a value: picture.to_land, read once and then asked)
 		struct LandTable
@@ -2570,6 +2570,7 @@ namespace TheaterFx
 			double ToLand(double Screen255) const;
 		};
 		LandTable LandTableOf() const;
+		bool BurstFire(double T0, const Vec& At, double Size, double LastsS); // (a filmed shell burst's flash as burning gas out of the pictures: burst.flash.film; false, and nothing laid, where it is not to be)
 		void RaggedFlash(double T0, const Vec& At, double K, double Small, double GrowK = 1.0, double LastsS = 0.0); // (a shell's flash by the gun flashes' rule: burst.flash.tongues; GrowK times as big, and LastsS seconds long where that is over 0)
 		void Skirt(double T0, const Vec& At, double K, const Paint& P, double DustK, Dice& D, const std::string& Size = std::string(), double Few = 1.0); // (Size: a skirt that rolls out to its cloud's width and hangs with it: burst.shock_ring.of_cloud. Few: burst.far, that share of its pieces, each as much wider)
 		void Bulk(double T0, const Vec& At, double CrownH, double K, const std::string& Size, const std::string& Ground, const Paint& P, double CloudM, double LooksS, Dice& D, double Many); // (a burst's cloud as a dense column of earth standing on the ground in lighter smoke: burst.bulk)

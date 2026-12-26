@@ -1077,6 +1077,16 @@ dice between the two nearest slices. The preview (`tools/battle-fx/preview`, `FX
 flash; the smoke at 5 and at 20 seconds, which thins from its edges and never pops; a barrage from the general's view; one
 burst close beside a man; snow, sand and a town. A before and after in one fight: `-TheaterSet=tc.Battle.ShellFilm=0`.
 
+**The flash up close** (26 December, where `gunfilm` is on too): a shell that burst within some forty metres of the lens showed the
+drawn star that was made to be seen from eighteen metres and more, a flat orange and yellow disk with points. `Battle::BurstFire`
+(`TheaterFxCore.cpp`) lays the filmed fire in its place: a ball that is white in the middle and orange at its rim, tongues of
+flame thrown up and out along the way the earth goes, and a few burning scraps, all gone before the earth has opened. The
+earth over it takes a warm light from inside, most of it low and in the middle, for as long as the fire burns (`LayBurst`,
+Glow). The figures are `burst.flash.film` in `battle-fx.json` (`least_px`: how tall the fire has to stand on the screen, 16; from
+farther off the star is a spark and stays). Without `gunfilm` every frame is as it was, to the byte (`golden-film-off.txt`).
+Traps: fire that has cooled hangs before the black earth as red rags unless every piece is drawn out and gone where it no
+longer burns (`FilmTongue`, `FilmDrawn` over 1); an even glow over the whole burst turns brown earth salmon pink.
+
 ## A big gun's shot as a film shows it (release 2, the row `gunfilm`, off until passed)
 
 A tank's, an anti-tank gun's or a howitzer's shot was an orange star and a few round puffs. The owner, 23 November: "how does

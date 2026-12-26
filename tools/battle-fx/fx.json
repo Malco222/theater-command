@@ -72,6 +72,25 @@
    "root_yellow": 0.75,
    "root_melt": 0.5,
    "root_from": 0.85,
+   "film": {
+    "_what": "Release 2, inside gunfilm where shellfilm is on too, 26 December: the flash of a shell that bursts in the ground, near enough to stand least_px long in the picture, as burning gas out of the pictures (Battle::BurstFire) and not the drawn star above, which up close was a white disk in a flat orange shape. balls, tongues, embers: its pieces; heat: the glow of the outermost and of the heart; ball_wide, tongue_wide: shares of its reach; drawn: how much longer than wide a tongue is; ember_s: how long the last of it glows low in the earth. Without it, or with on 0: the star.",
+    "on": 1,
+    "least_px": 16,
+    "balls": 5,
+    "tongues": 7,
+    "embers": 3,
+    "heat": [
+     0.6,
+     1.0
+    ],
+    "ball_wide": 0.3,
+    "tongue_wide": 0.17,
+    "drawn": 2.4,
+    "ember_s": [
+     0.16,
+     0.3
+    ]
+   },
    "_ragged": "Art director 19:57Z on build 1748's frames, where the flash was an even orange star, 202,124,6, darker than pale ground (214,196,166): a shell's flash follows the gun flashes' rule. With tongues here it is ragged and new every round: that many tongues of unequal length thrown mostly up and out as the dirt is, the longest reach_m (times the size's root scale), bright at the root and red-orange at the end; licks flung low; a lumpy orange body with a second lump to one side; a yellow inside it written yellow_over times white (lands 250,216,82, luma 214: over pale ground's 198, blue under 110); and a heart heart_share of the flash's width written over times white (lands 253,248,226). It lasts life_s, about two frames, shrinking and dense: the tongues stand among the first dirt, the body, yellow and heart shine through it. Art director 20:12Z: every edge fades out over feather_m (2 to 3 pixels from the battle eye) and no piece is one flat colour. Colours are WRITTEN values (picture._how). Without tongues: the old seven-pointed star in core_colour.",
    "_soft": "Art director 06:08Z 20 November on build 1758's frames. From 18 m feather_m is about one pixel and the tongues read as cut paper: every feathered edge now fades over at least feather_px pixels on the screen, whatever the distance. And in the game the tongues read as one flat orange (median green over red 0.50): each tongue's root is now yellow-orange (root_yellow of the way from orange to yellow; it lands about 243,202,63, green over red 0.8) from the body out to root_reach of what shows of the tongue, then turns orange and reddens to its tip (in the preview the flames' green over red runs 0.37 to 0.84, median 0.53 to 0.70). Neither key: as before.",
    "_melt": "Art director 08:03Z 20 November on build 1762's frames from 18 m: the root showed as a flat yellow petal with a firm line round it inside each orange tongue, and the flash read as a flower. With root_melt each tongue is drawn from the point where it leaves the body (root_from of what the body hides of it): orange there, running evenly out to the red-orange of its edge. Its root is the tongue's own shape laid over it, outline for outline, yellow and whole at that same point and thinning evenly to nothing at the tongue's rim, half gone root_melt of the way out and turning orange as it thins. So the yellow melts into the orange along the tongue and across it with no line anywhere, the hottest yellow runs down the centre line, and the edges are orange to red-orange. Heart, body, sizes, timing and dice are as they were. No root_melt: build 1762's root.",
