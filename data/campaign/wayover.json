@@ -26,6 +26,8 @@
   "places": 6,
   "gather": 5,
   "voyage": 2,
+  "spare": 2,
+  "stood": 4,
   "win": 0.6,
   "risk": 0.35,
   "sky": {

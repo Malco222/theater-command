@@ -8826,6 +8826,8 @@ function noteTodoOpened(s: Game): void {
     next[r.cls] = months;
     if (at !== undefined && months > TODO_STALE) next[`${r.cls}:at`] = at;
   }
+  // (moves-way.ts) A landing that keeps its corps idle has a row of its own, and its months of waiting run on behind it.
+  if (next.landidle) next.landing = (todoStood.landing ?? 0) + 1;
   // (forgotten.ts) A fleet left in harbour under his own orders: counted here where no voyage log tells its months.
   if (s.human) for (const id of fleetsUncounted(s, s.human)) next[`fleet:${id}`] = (todoStood[`fleet:${id}`] ?? 0) + 1;
   // (arrived.ts) A town away from home with a stronger enemy beside it, whether its own row or another's sentence names it.
@@ -9632,7 +9634,7 @@ function todoRows(s: Game): TodoRow[] {
   // (moves-jams.ts; the playtest of 26 December 2026) Corps that wait for a bridge while his engineers have nothing to do, or behind a full province others could go on from.
   try { const row = humanUp(s) && !onEve(s) ? heldTodo(s, reservesOf(s, pictureSight(s), goalTownsNear(s)), goalTownsNear(s)) : null; if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, moves-way.ts; the playtest of 26 December 2026) The landing he has planned: ready to sail, or what holds it up.
-  try { const row = landingRow(s, humanUp(s) && !onEve(s)); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  try { const row = landingRow(s, humanUp(s) && !onEve(s), todoStood.landing ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, arrived.ts; the small countries' playtest of 25 December 2026, find 18) An enemy army new beside his, and stronger.
