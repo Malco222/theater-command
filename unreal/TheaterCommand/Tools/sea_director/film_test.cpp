@@ -292,7 +292,9 @@ int main(int Argc, char** Argv)
 	std::map<int, double> BlewUp, BlewAt; // (magazines: when, and in the film's own seconds)
 	struct Slick { double X = 0.0, Y = 0.0, Heading = 0.0, A = 1.0, B = 1.0; };
 	std::map<int, Slick> Oil;
+	std::vector<std::pair<Slick, double>> Lit; // (the oil the show itself sets alight astern of a struck ship, and until when it burns)
 	double OilSeen = 0.0, OilHides = 0.0; // (seconds of film of a ship going down with her oil burning, and of those with it before her)
+	double LitSeen = 0.0, LitHides = 0.0; // (and the same with oil near her that the show has lit)
 	double Against = 0.0, InLight = 0.0; // (seconds of film with the light behind the ship it shows, and of all that are pictures of her)
 	double Dark = 0.0;                   // (and of those in which next to no sun falls on what one sees of her)
 	double Shaded = 0.0;                 // (and of those that show the side of her that the sun is not on)
@@ -315,6 +317,8 @@ int main(int Argc, char** Argv)
 	S.OnEffects = [&](const std::vector<SeaShow::Fx>& Effects)
 	{
 		Film.Note(Effects, S.T);
+		for (const SeaShow::Fx& E : Effects)
+			if (E.Kind == FxKind::OilFire && E.What != "sunk") Lit.push_back({ { E.At.X, E.At.Y, 0.0, 0.35 * E.Size, 0.35 * E.Size }, E.Until });
 		if (bWet)
 			for (const SeaShow::Fx& E : Effects)
 			{
@@ -640,17 +644,28 @@ int main(int Argc, char** Argv)
 					const double Head = One.Heading * 3.14159265 / 180.0, Aside = ShipEnd::OilSide(Head, S.Show->WindFrom()) * ShipEnd::OilOff(One.Beam, One.Long, 0.12 * One.Long);
 					Oil[One.Key] = { One.At.X + Aside * std::cos(Head), One.At.Y - Aside * std::sin(Head), Head, 0.3 * One.Long, 0.12 * One.Long };
 				}
-		if (const auto Hers = On && (Now.What == SeaDirector::Kind::LastOf || Now.What == SeaDirector::Kind::Sinking) ? Oil.find(Now.On) : Oil.end(); Hers != Oil.end())
+		if (On && (Now.What == SeaDirector::Kind::LastOf || Now.What == SeaDirector::Kind::Sinking))
 		{
-			OilSeen += Dt;
-			const Slick& Lies = Hers->second;
-			bool bThrough = false;
-			for (double K = 0.02; K < 1.0; K += 0.02)
+			auto Through = [&](const Slick& Lies)
 			{
-				const double Dx = std::lerp(P.Eye.X, On->At.X, K) - Lies.X, Dy = std::lerp(P.Eye.Y, On->At.Y, K) - Lies.Y;
-				bThrough = bThrough || std::hypot((Dx * std::sin(Lies.Heading) + Dy * std::cos(Lies.Heading)) / Lies.A, (Dx * std::cos(Lies.Heading) - Dy * std::sin(Lies.Heading)) / Lies.B) < 1.0;
+				bool bThrough = false;
+				for (double K = 0.02; K < 1.0; K += 0.02)
+				{
+					const double Dx = std::lerp(P.Eye.X, On->At.X, K) - Lies.X, Dy = std::lerp(P.Eye.Y, On->At.Y, K) - Lies.Y;
+					bThrough = bThrough || std::hypot((Dx * std::sin(Lies.Heading) + Dy * std::cos(Lies.Heading)) / Lies.A, (Dx * std::cos(Lies.Heading) - Dy * std::sin(Lies.Heading)) / Lies.B) < 1.0;
+				}
+				return bThrough;
+			};
+			if (const auto Hers = Oil.find(Now.On); Hers != Oil.end())
+			{
+				OilSeen += Dt;
+				OilHides += Through(Hers->second) ? Dt : 0.0;
 			}
-			OilHides += bThrough ? Dt : 0.0;
+			if (std::any_of(Lit.begin(), Lit.end(), [&](const auto& One) { return S.T < One.second && std::hypot(One.first.X - On->At.X, One.first.Y - On->At.Y) < 400.0; }))
+			{
+				LitSeen += Dt;
+				LitHides += std::any_of(Lit.begin(), Lit.end(), [&](const auto& One) { return S.T < One.second && Through(One.first); }) ? Dt : 0.0;
+			}
 		}
 		if (bActs)
 		{
@@ -982,6 +997,7 @@ int main(int Argc, char** Argv)
 		// (it is lit in the moment her way is off her, to leeward of how she lies then: a wind along her decks, or a hull that swings as
 		// she stops, lays it on the camera's side now and then, and the camera is gone from there within three seconds)
 		Is(OilHides < 0.1 * OilSeen + 3.1, Said("the oil that burns beside her does not hide her: %.1f of %.1f s", OilHides, OilSeen));
+		Is(LitHides < 0.1 * LitSeen + 3.1, Said("nor does the oil that burns on the way she came: %.1f of %.1f s", LitHides, LitSeen));
 		Is(EndRuns < 1.01, Said("a ship goes down at her own pace: %.2f times", EndRuns));
 		Is(Epic >= 3, Said("the shots of the row are there: %.0f of %.0f", Epic, static_cast<double>(Shots.size())));
 		// (more of it where the wind blows toward the sun: a ship that goes down burns to leeward, so the camera stands to windward of her)
@@ -989,8 +1005,8 @@ int main(int Argc, char** Argv)
 		Is(Against < (Apart > 1.9 ? 0.25 : 0.2) * InLight, Said("the light is seldom behind the ship it shows: %.0f of %.0f s", Against, InLight));
 		// (a black hull on grey: twelve battles had 16 parts of 100 of it before how squarely the sun falls was weighed, 9 since)
 		if (Film.SunUp > 6.0 && InLight > 60.0) Is(Dark < 0.3 * InLight, Said("nor does it show her for long where next to no sun falls on her: %.0f of %.0f s", Dark, InLight));
-		std::printf("  epic: %d of %zu shots; %zu blew up, %d seen; %d of a ship's last; against the light %.0f, her shaded side %.0f of %.0f s, dark %.0f; behind burning oil %.1f of %.1f s\n", Epic, Shots.size(), BlewUp.size(), Seen, Lasts, Against, Shaded, InLight, Dark,
-			OilHides, OilSeen);
+		std::printf("  epic: %d of %zu shots; %zu blew up, %d seen; %d of a ship's last; against the light %.0f, her shaded side %.0f of %.0f s, dark %.0f; behind burning oil %.1f of %.1f s, and on her way %.1f of %.1f s\n", Epic, Shots.size(), BlewUp.size(), Seen, Lasts, Against, Shaded, InLight, Dark,
+			OilHides, OilSeen, LitHides, LitSeen);
 	}
 	else Is(Epic == 0, "nothing of the row \"seaepic\" without it");
 	if (bSkip) Is(BackAt > 0.0 && BackAt - SkipAt < 6.0 && SkipTo > SkipFrom + 60.0, Said("N passes the filmed quiet over, and the film is back: %.1f s for %.0f of the battle's", BackAt - SkipAt, SkipTo - SkipFrom));
