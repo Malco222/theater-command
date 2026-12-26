@@ -10926,6 +10926,20 @@ namespace AirShow
 		return std::max(AirBail::OpenS + 0.1, std::min(Left, (High - 30.0) / (Falls + 12.0)));
 	}
 
+	std::vector<Show::Leaving> Show::CrewsToLeave() const
+	{
+		std::vector<Leaving> Them;
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& C = Pair.second;
+			if (!C.bFighter && C.Falling != FallHow::None && C.BailNext == 0 && !C.BailAt.empty() && C.BailAt.front() >= C.FallT)
+			{
+				Them.push_back({ C.Key, static_cast<int>(C.BailAt.size()), C.BailAt.front() - C.FallT });
+			}
+		}
+		return Them;
+	}
+
 	void Show::LetOut(Craft& C, const Vec& Moved, double Dt, bool bAll)
 	{
 		const bool bRolling = C.Falling == FallHow::Wing || C.Falling == FallHow::Spin || C.Falling == FallHow::Tail || C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup;

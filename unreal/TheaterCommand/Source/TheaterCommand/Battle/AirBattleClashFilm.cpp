@@ -54,6 +54,8 @@ void AAirBattle::ClashLook(double Real, bool bRunning)
 		&& !(S.bTimeCut && S.Cut.Cover() > 0.0) && ShotFolder.IsEmpty() && TimeEyeKey < 0 && (S.ClashFilm.On() || !S.Clock.bQuestion);
 	// (the bomb run's eye, until it has begun)
 	Told.bSoon = S.bBombEye && !S.BombEye.Over() && S.BombEye.RunFrom < 0.0 && AirBailFilm::RunSoon(S.Show, S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY);
+	// (and a crew about to bail out, where theirs is still to be filmed: fighters go in again, those men jump once)
+	Told.bSoon = Told.bSoon || (S.bBailFilm && S.BailFilm.Waits(S.Show));
 	const FVector Sun = TowardSun(); // (the scene's X is the board's Y, its Y the board's X: World)
 	Told.Sun = AirShow::Vec(Sun.Y, Sun.X, Sun.Z);
 	Told.Base = S.Sky.Base;

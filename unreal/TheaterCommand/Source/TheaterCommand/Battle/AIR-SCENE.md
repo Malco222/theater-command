@@ -5221,9 +5221,11 @@ with what they send (nothing of it is in any recording today, so every golden st
    Only for a formation of five bombers or more, where someone is truly going in at one of them (his way passes her within 350 m). From beside her the eye tries three distances, six heights and six ways round, and takes the
    first with the sun behind it, no cloud between and no other aircraft near.
    Never while another shot has the camera, nor with a box 4.6 km or less from the target on its way in. Picking a group, a drag or the wheel ends it for the battle. The clock keeps the player's pace meanwhile ("THE FIGHTERS ATTACK").
+   Nor is it begun while the crew of a bomber going down is about to jump and theirs is still to be filmed (item 185; AirBailFilm::Waits, Show::CrewsToLeave): fighters go in again, those men jump once. (Over Bremen it began as such a bomber fell
+   and had the camera as her crew left, and the battle had no other: found with the three films on together, 26 December.)
    It reads Show::Planes() and changes nothing in the show. Off: -TheaterAirNoClashFilm; for a run: -TheaterAirClashFilm. TC_REBUILD: nothing.
    The log: "Air battle: the first attack, filmed: begins at air ... s, behind fighter ... as he goes in at bomber ...", "... beside bomber ...", "... in with fighter ...", "... along the bombers, off bomber ...", "... over at air ... s".
-   Tests: air_clash_film_test, over twelve recorded raids at both heights, and the scene's side from its source. Look for: the near shapes of the fighter and the bomber (no far shape close up), his tracers going past the lens toward
+   Tests: air_clash_film_test, over twelve recorded raids at both heights, and the scene's side from its source; air_films_together_test, with items 185 and 202 on beside it. Look for: the near shapes of the fighter and the bomber (no far shape close up), his tracers going past the lens toward
    her, a wall of bombers against the sky as it ends. Wrong: a wing across the lens, the camera swinging fast, the eye inside a cloud, a fighter who only flies past.
 202. **A collision, filmed** (release 2, 25 December 2026; the owner: "if a plane is spiring out of of formation and going down it can hit and take down another plane", "use the physics to make it realistic"; the row "flyCrashFilm",
    "A collision, filmed", on since his card of 25 December, "Add both close-ups", for the update after 26 December's).

@@ -404,6 +404,7 @@ namespace
 		Check(Count(Aim, "S.ClashFilm.GiveUp();") == 1 && Count(Aim, ": bClash ? S.ClashFilm.Now() : ") == 1 && Count(Scene, "S.ClashFilm.Now().Plane == P.Key)") == 1, "laid as the bomb run's eye is, the one it is with in its near shape, and given up at a hand on the camera", "");
 		Check(Count(Film, "!S.LookBack.On() && !S.ShipFilm.On() && !S.BailFilm.On()") == 1 && Count(City, "&& !S.ClashFilm.On()") == 1 && Count(Ships, "&& !S.ClashFilm.On()") == 1 && Count(Crew, "&& !S.ClashFilm.On()") == 1
 			&& Count(Film, "Told.bSoon = S.bBombEye") == 1, "never two shots at once, nor one just before the bomb run", "");
+		Check(Count(Film, "Told.bSoon = Told.bSoon || (S.bBailFilm && S.BailFilm.Waits(S.Show));") == 1, "nor as a crew is about to bail out whose film is still to come", "");
 	}
 }
 
