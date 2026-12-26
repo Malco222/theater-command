@@ -14,13 +14,16 @@
 //   a country he brings down with his own order (the second round of that playtest: he storms Paris in July 1946 and
 //                            France is out of the war) had no card as the month ended, where the fall of far-off Paraguay
 //                            had: the cards were read from the roll as it stood when he pressed END THE MONTH. `rollRead`.
+//   a war his side lost      a Japan that gave up Tokyo and bought its peace was offered "TAKE THE VICTORY: the war is won"
+//                            when Germany fell (the late wars' second night, 26 December 2026). `closeSaid`: the page's words
+//                            go by what the end was for his own country, won, outlived, or decided without it.
 //
 // What is kept in the save: 'close:own', the month the end of his own war was told; 'close:took', the month he took that
 // victory; 'close:rise:<country>', how far the card of the race has told; 'close:world', the month the won world was told;
 // 'close:roll', how much of the roll of the fallen was told as this month opened (absent where nothing of it is this month's).
 import { allianceWar, type Decided } from '../../../src/campaign/domination';
 import { warNotices, type OwnWarOver } from '../../../src/campaign/finish';
-import { atWar, theName } from '../../../src/campaign/game';
+import { atWar, bloc, theName } from '../../../src/campaign/game';
 import { lastAct, standings } from '../../../src/campaign/turn';
 import { turnToDate } from '../../../src/core/ticket';
 import type { Game } from '../../../src/campaign/types';
@@ -37,6 +40,27 @@ const seat = (s: Game, nat: string): number => s.nations[nat]?.capital ?? -1;
 export function endNow(s: Game): Decided | null {
   const act = lastAct(s);
   return act?.decided && !act.on && allianceWar(s, act.decided) ? act.decided : null;
+}
+
+/** What the page says at the close of the war between the alliances: `lead`, before the button's own words on the last act; `can`, what he may do; `did`, the press answered; `had`, once it is pressed. */
+export interface CloseSaid { button: string; lead: string; can: string; did: string; had: string; heading: string; on: string }
+const WON: CloseSaid = {
+  button: 'TAKE THE VICTORY AND KEEP THE PEACE', lead: 'The war is won.', can: 'You can take the victory and leave the world as it is',
+  did: 'You take the victory, and the world stays as it is.', had: 'You have taken the victory; the last act stays open to you.', heading: 'YOUR VICTORY', on: 'Taken in',
+};
+const STANDS: CloseSaid = {
+  button: 'KEEP THE PEACE', lead: 'Your side has lost the war, but your country still stands.', can: 'Your side has lost, but your country still stands. You can keep the peace and leave the world as it is',
+  did: 'You keep the peace, and the world stays as it is. Your side lost the war, and your country has outlived it.', had: 'You have kept the peace; the last act stays open to you.', heading: 'YOUR WAR, COUNTED', on: 'Closed in',
+};
+const APART: CloseSaid = {
+  button: 'KEEP THE PEACE', lead: 'The great war is over, and your country has come through it.', can: 'You can keep the peace and leave the world as it is',
+  did: 'You keep the peace, and the world stays as it is.', had: STANDS.had, heading: STANDS.heading, on: STANDS.on,
+};
+/** The words for his country: his side won, or nobody can say which side did; his side lost and he still stands; or the war was decided between others. */
+export function closeSaid(s: Game, d: Decided | null): CloseSaid {
+  const side = s.human ? bloc(s.nations[s.human]) : null;
+  if (!d?.victor || side === d.victor) return WON;
+  return d.beaten.some((b) => b === side) ? STANDS : APART;
 }
 
 /** The last line for a player whose country has fallen. (Find E: "The war goes on without you" stood over seventeen months of peace.) */
@@ -154,8 +178,9 @@ export function warCounted(s: Game, me: string, won: string[], since: number): {
   const beat = Object.values(s.nations).filter((n) => !n.alive && n.fellOn?.to === me).sort((a, b) => a.fellOn!.turn - b.fellOn!.turn);
   const began = s.regions.filter((r) => (r.first ?? r.owner) === me).length, now = s.regions.filter((r) => r.ctrl === me).length;
   const took = s.flags['dom:peace'] || s.flags['close:took'] || s.turn;
+  const said = closeSaid(s, endNow(s));
   return {
-    heading: 'YOUR VICTORY', text: `Taken in ${date(took)}.`,
+    heading: said.heading, text: `${said.on} ${date(took)}.`,
     rows: [
       row(`You led ${theName(s.nations[me])} for ${months(Math.max(1, took - since + 1))}`, `From ${date(since)} to ${date(took)}.`),
       row(won.length ? `${won.length === 1 ? 'One campaign' : `${won.length} campaigns`} won` : 'No campaign won yet', won.length ? `${won.join('; ')}.` : 'GOALS shows what is still open.'),

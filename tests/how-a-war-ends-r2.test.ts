@@ -166,3 +166,42 @@ describe('once nothing is left to fight for', () => {
     expect(rows.filter((r) => /^NEXT AIM|DIRECTIVE/.test(r.t))).toEqual([]);
   }, 60000);
 });
+
+// (The second night of that playtest: a Japan that had given up Tokyo and bought its peace in January 1944 read "TAKE THE
+// VICTORY AND KEEP THE PEACE" and "The war is won" when Germany fell.)
+describe('the close of a war goes by what it was for his own country', () => {
+  const closed = (human: string, align?: Game['nations'][string]['align']): Game => {
+    const g = war();
+    capitulate(g, 'GER', 'UK');
+    if (align) g.nations[human].align = align;
+    g.human = human;
+    return g;
+  };
+  const read = (g: Game): { page: PageOut; keep: { label: string; tip: string } } => { load(g); const p = page(); return { page: p, keep: p.top.find((b) => b.act === 'dom:peace') as unknown as { label: string; tip: string } }; };
+
+  it('his side won: the victory is his to take, as before', () => {
+    const { page: p, keep } = read(closed('UK'));
+    expect(keep.label).toBe('TAKE THE VICTORY AND KEEP THE PEACE');
+    expect(p.note).toMatch(/^The war between the alliances is decided\. You can take the victory and leave the world as it is, or choose World Domination/);
+  }, 60000);
+
+  it('his side lost and he still stands: no word of a victory, on the page, its button, its answer or the count of his war', () => {
+    const { page: p, keep } = read(closed('JAP', 'axis'));
+    expect(keep.label).toBe('KEEP THE PEACE');
+    expect(keep.tip).toMatch(/^Your side has lost the war, but your country still stands\. The world stays as it is/);
+    expect(p.note).toMatch(/^The war between the alliances is decided\. Your side has lost, but your country still stands\. You can keep the peace and leave the world as it is, or choose World Domination/);
+    const said = TC().act('dom:peace') as { ok: boolean; note: string };
+    expect(said.ok).toBe(true);
+    expect(said.note).toMatch(/^You keep the peace, and the world stays as it is\. Your side lost the war, and your country has outlived it\./);
+    const after = page();
+    expect(after.note).toContain('You have kept the peace; the last act stays open to you.');
+    expect(after.sections.some((x) => x.heading === 'YOUR WAR, COUNTED')).toBe(true);
+    expect(JSON.stringify([p, after])).not.toMatch(/victory/i);
+  }, 60000);
+
+  it('decided between others: he keeps the peace, and won nothing', () => {
+    const { page: p, keep } = read(closed('SWE'));
+    expect([keep.label, keep.tip.split('.')[0]]).toEqual(['KEEP THE PEACE', 'The great war is over, and your country has come through it']);
+    expect(p.note).not.toMatch(/victory/i);
+  }, 60000);
+});
