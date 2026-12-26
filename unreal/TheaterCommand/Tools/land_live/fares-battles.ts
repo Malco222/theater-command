@@ -1,6 +1,7 @@
 // Battles for the test of how each fight is going (release 2, row `fares`; Battle/LandFares, fares.sh): the practice
 // grounds, his side run by his staff, written as the 3D game's screen hears of the units, one view a battle second, without
-// the drawn men (nothing here reads them). About a second a battle. Usage, built by fares.sh:
+// the drawn men (nothing here reads them). It stops where an army comes apart (rule `cracks`): from then on units run
+// because the battle is lost, not their own fight. About a second a battle. Usage, built by fares.sh:
 //   node fares-battles.mjs <out file> <first seed> <last seed> [part parts]
 // A battle is "battle <name> <0 attack, 1 defence>", its units "unit <id> <side> <kind> <team, - none>", then each view
 // "view <t>" and its units "at <id> <side> <state> <heart> <the enemy it fights, -1 none> <met 1 0> <found by its fire 1 0>".
@@ -31,7 +32,7 @@ for (let seed = first; seed <= last; seed++) for (let ground = 0; ground < PRACT
   L.header();
   b.drill = null;
   const lines = [`battle ${PRACTICE_GROUNDS[ground]}-${seed}-${me} ${me === 'att' ? 0 : 1}`, ...b.units.map((u) => `unit ${u.id} ${u.side === 'att' ? 0 : 1} ${u.kind} ${u.team ?? '-'}`)];
-  for (let next = 0; !b.over && b.t < 900;) {
+  for (let next = 0; !b.over && !b.comingApart('att') && !b.comingApart('def') && b.t < 900;) {
     b.step();
     if (b.t < next) continue;
     next += 1;

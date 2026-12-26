@@ -349,7 +349,9 @@ namespace
 		const int Win = static_cast<int>(LandFares::Word::Winning), Lose = static_cast<int>(LandFares::Word::Losing);
 		Check(All.Battles >= 20 && All.Told[Win] > 200 && All.Told[Lose] > 200, "enough fights to go by");
 		Check(All.FoeFirst[Win] > 12 * All.HisFirst[Win], "WINNING comes true: the enemy runs first, not his unit");
-		Check(All.HisFirst[Lose] > 12 * All.FoeFirst[Lose], "LOSING comes true: his unit runs first, not the enemy");
+		// (Less one-sided than WINNING: an army near its breaking point wavers here and there, rule `cracks`, and now and then
+		// it is the very unit that was winning.)
+		Check(All.HisFirst[Lose] > 8 * All.FoeFirst[Lose], "LOSING comes true: his unit runs first, not the enemy");
 		Check(All.HisFirst[Lose] * 10 > All.Told[Lose] * 3, "and it means something: three in ten and more run within 90 seconds");
 		Check(Middle(All.Ahead) > 1.5 * Middle(All.ShakenAhead), "it is there half as long again before a unit runs as the first word of trouble");
 		Check(All.RanUnsaid * 5 < All.Ran, "few units run with no such word");
