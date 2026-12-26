@@ -5168,6 +5168,10 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	CloseGenerals();
 	RaiseDesk.City = INDEX_NONE; // (release 2, Quick building: the BUILD screen opens with no city picked)
 	const int32 Revision = Page.Revision + 1;
+	if (Id.StartsWith(TEXT("fleetattack:")))
+	{
+		Session->TellSeaMode(StopsAtSea()); // (release 2, the row seacommand: whether the card offers COMMAND THE FLEET)
+	}
 	Page = Session->Page(Id, PageRegion(Id));
 	Page.Revision = Revision;
 	bPageOpen = Page.bValid;
@@ -5252,6 +5256,42 @@ void ACampaignPlayerController::ReturnToHomeFront()
 		HomeKept = Kept;
 		RaiseDesk.Tab = Tab;
 		++Page.Revision;
+	}
+}
+
+void ACampaignPlayerController::ShowSeaFight(const FActExtras& Extras, bool bGuns)
+{
+	if (!Map.IsValid() || !Map->GetData().Seas.IsValidIndex(Extras.SeaFight))
+	{
+		return;
+	}
+	if (Extras.Outcome == TEXT("fought"))
+	{
+		Map->AddSeaBattle(Extras.SeaFight);
+		static const TCHAR* Order[] = { TEXT("bb"), TEXT("cv"), TEXT("ca"), TEXT("dd"), TEXT("ss") };
+		int32 Shown = 0;
+		for (const TCHAR* Class : Order)
+		{
+			for (const FSinking& Sinking : Extras.Sinkings)
+			{
+				for (int32 Each = 0; Sinking.Zone >= 0 && Sinking.Class == Class && Each < FMath::Min(Sinking.Count, 2) && Shown < 6; ++Each)
+				{
+					Map->AddSinking(Sinking.Zone, Sinking.Nation, Sinking.Class, Shown++);
+				}
+			}
+		}
+		Remember(Extras.Sinkings); // (Brian's memorial card: the battleships and carriers among them, by name)
+		if (bGuns)
+		{
+			CampaignSounds::Play(this, TEXT("ship_guns"), 0.6f);
+			CampaignSounds::PlayLater(this, TEXT("explosion"), 0.9f, 0.4f);
+			BattleMusicUntil = FPlatformTime::Seconds() + 10.0;
+		}
+	}
+	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
+	{
+		const FVector2D At = Map->GetData().Seas[Extras.SeaFight].Center;
+		Eye->GoTo(Map->MapToWorld(At.X, At.Y), FMath::Clamp(Eye->GetZoom(), 0.42f, 0.6f));
 	}
 }
 
@@ -5367,6 +5407,10 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		CampaignSounds::Play(this, TEXT("click"), 0.6f);
 		const int32 Opened = Page.Revision + 1;
 		const FString Left = Page.Id, Into = Action.Mid(5);
+		if (Into.StartsWith(TEXT("fleetattack:")))
+		{
+			Session->TellSeaMode(StopsAtSea()); // (as in OpenPage)
+		}
 		Page = Session->Page(Into, PageRegion(Into));
 		Page.Revision = Opened;
 		bPageOpen = Page.bValid;
@@ -5389,12 +5433,17 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		LessonPageChanged();
 		return;
 	}
+	if (Action.StartsWith(TEXT("fleetcommand:")))
+	{
+		CommandAttack(Action.Mid(13)); // (release 2, the row seacommand; Campaign/CampaignSeaOffer.cpp)
+		return;
+	}
 	FString Note, Next;
 	TArray<FSortie> Sorties;
 	FActExtras Extras;
 	const bool bOk = Session->Act(Action, PageRegion(Page.Id), Note, &Sorties, &Next, &Extras);
-	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops" or ":city")
-	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":"))))
+	// (the attack card's order is its own id, or that with ":staff"; the shelling card "shell:F:R" gives "fleetshell:F:R:troops" or ":city")
+	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action == HeldBackCard + TEXT(":staff") || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":"))))
 	{
 		// The card's own order went ahead: the split it was made for stands.
 		HeldBackSquadron = HeldBackFrom = INDEX_NONE;
@@ -5442,31 +5491,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	{
 		// (Release 2, fleetattack.ts) A fleet sent straight at the enemy: the room is put away, and where it was fought the
 		// guns are seen and heard over the water, with the ships that went down, as in the month's own fights at sea.
-		if (Extras.Outcome == TEXT("fought"))
-		{
-			Map->AddSeaBattle(Extras.SeaFight);
-			static const TCHAR* Order[] = { TEXT("bb"), TEXT("cv"), TEXT("ca"), TEXT("dd"), TEXT("ss") };
-			int32 Shown = 0;
-			for (const TCHAR* Class : Order)
-			{
-				for (const FSinking& Sinking : Extras.Sinkings)
-				{
-					for (int32 Each = 0; Sinking.Zone >= 0 && Sinking.Class == Class && Each < FMath::Min(Sinking.Count, 2) && Shown < 6; ++Each)
-					{
-						Map->AddSinking(Sinking.Zone, Sinking.Nation, Sinking.Class, Shown++);
-					}
-				}
-			}
-			Remember(Extras.Sinkings); // (Brian's memorial card: the battleships and carriers among them, by name)
-			CampaignSounds::Play(this, TEXT("ship_guns"), 0.6f);
-			CampaignSounds::PlayLater(this, TEXT("explosion"), 0.9f, 0.4f);
-			BattleMusicUntil = FPlatformTime::Seconds() + 10.0;
-		}
-		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
-		{
-			const FVector2D At = Map->GetData().Seas[Extras.SeaFight].Center;
-			Eye->GoTo(Map->MapToWorld(At.X, At.Y), FMath::Clamp(Eye->GetZoom(), 0.42f, 0.6f));
-		}
+		ShowSeaFight(Extras, true);
 		ClosePage();
 		return;
 	}

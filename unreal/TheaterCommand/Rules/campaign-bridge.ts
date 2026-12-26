@@ -161,6 +161,8 @@ import { battleCalls } from './battle-bridge';
 import { aAn } from '../../../src/campaign/articles';
 import { nearMoves, type NearArrow } from './near-moves'; // (release 2, the enemy's month near you)
 import { seaOfferCalls } from './sea-offer'; // (release 2, the month that stops where his fleet meets the enemy)
+import { meetingKey, type SeaPlayed } from '../../../src/battle/sea/handoff';
+import type { SeaFought, SeaMeeting } from '../../../src/campaign/navy';
 import { scrambleCalls } from './scramble-demo'; // (release 2, the scramble offer's stand-in: a demonstration, nothing booked)
 import { formationOffers, whyNotAnswerOffers, type RowOffer } from '../../../src/campaign/turn';
 import { DIV_WORD, askDecline, askForm, asideLines, cardRowOf, headOf, noteOf, offerCalls, offerLines, offersLook, type OffersLook } from './offers-look'; // (release 2, the whole world: formations offered out of the player's own corps, ruling B8)
@@ -2893,6 +2895,7 @@ function start(options?: { human?: string | null; from?: number; view?: string; 
   lastCard = null;
   todoStood = {};
   quietRun = null; quietMark = null; quietCard = null; // (release 2, "run the quiet months": no run is carried into another war)
+  seaDesk.opened(new Map()); // (release 2, sea-offer.ts: nor a battle at sea fought by hand in the war before)
   // Air campaigns are set right after startOpen, as the war runners set them (TC_AC=1), so a war started here is the
   // war the gates measured.
   if (options?.view === 'grand') {
@@ -2967,8 +2970,12 @@ function save() {
   // rules' flags only while the save is made, and taken out again as the save is loaded, so the war itself never
   // carries it and a save and load gives back the same text.
   const stood = Object.keys(todoStood).length > 0;
-  if (!lastMonth && !lastCard && !stood) return { text: saveGame(s) };
+  // (Release 2, sea-offer.ts) A battle at sea he has fought by hand waits for the month's end: a war closed on its
+  // result's card has it when it is opened again.
+  const atSea = seaDesk.fought();
+  if (!lastMonth && !lastCard && !stood && !atSea.size) return { text: saveGame(s) };
   const flags = s.flags as Record<string, unknown>;
+  if (atSea.size) flags.seaFought = [...atSea];
   if (lastMonth) flags.monthReport = lastMonth;
   // (Release 2, "run the quiet months": the line a run laid on the card is the sitting's, and is not written into the
   // save, so a war run by the press and the same months ended one by one give the same save text.)
@@ -2984,7 +2991,23 @@ function save() {
       a: back(monthBook.a, s.airReports.length, KEEP_SEA), shore: back(monthBook.shore, (s.shoreReports ?? []).length, KEEP_SEA),
     };
   }
-  try { return { text: saveGame(s) }; } finally { delete flags.monthReport; delete flags.monthCard; delete flags.monthBook; delete flags.todoStood; }
+  try { return { text: saveGame(s) }; } finally { delete flags.monthReport; delete flags.monthCard; delete flags.monthBook; delete flags.todoStood; delete flags.seaFought; }
+}
+
+/** The battles at sea he had fought by hand and the month had not booked, as a save carries them (see save): none where they do not read right, or are of another month. */
+function foughtOfSave(s: Game): SeaPlayed {
+  const flags = s.flags as Record<string, unknown>;
+  const kept = flags.seaFought;
+  delete flags.seaFought;
+  const out: SeaPlayed = new Map();
+  if (!Array.isArray(kept)) return out;
+  for (const one of kept) {
+    const [key, p] = (Array.isArray(one) ? one : []) as [unknown, { meeting?: SeaMeeting; fought?: SeaFought } | undefined];
+    const m = p?.meeting, f = p?.fought;
+    if (m && f && key === meetingKey(m) && m.turn === s.turn && Array.isArray(m.mine) && Array.isArray(m.met)
+      && typeof f.R === 'number' && Number.isFinite(f.R) && f.R >= 0 && !!f.sunk && typeof f.sunk === 'object') out.set(meetingKey(m), { meeting: m, fought: f });
+  }
+  return out;
 }
 
 /**
@@ -3079,6 +3102,7 @@ function load(text: string) {
   const bookKept = bookOfSave(g);
   const kept = reportOfSave(g);
   todoStood = stoodOfSave(g);
+  seaDesk.opened(foughtOfSave(g));
   idleOpen = null;
   lastMonth = kept.report;
   lastReel = -9;
@@ -9682,6 +9706,10 @@ function fleetAttackPage(s: Game, id: number, target: number): Page | null {
       ].filter((x) => x.rows.length || x.text),
     };
   }
+  // (Release 2, the row `seacommand`; Battle/SEA-LIVE.md) Where the 3D game lets him command his fleets, an attack at sea
+  // is his to fight as the month's own actions are. In harbour, or with no gun ship of his own, it is the staff's.
+  const guns = p.ours.fleets.some((x) => x.ships && x.ships.bb + x.ships.ca + x.ships.dd > 0);
+  const command = !p.why && p.where === 'sea' && guns && seaDesk.commands();
   const ticket: PageRow[] = p.lines.map((l) => ({ nat: '', title: l.label, lines: [l.value, l.effect ?? ''].filter(Boolean), buttons: [] }));
   const losses: PageRow[] = p.odds ? [
     { nat: card.nat, title: 'You are likely to lose', lines: [likely(p.likely.ours as unknown as Record<string, number>, p.risk.ours), range(p.range.ours as unknown as Record<string, number>[], true)], buttons: [] },
@@ -9693,7 +9721,8 @@ function fleetAttackPage(s: Game, id: number, target: number): Page | null {
     headline: p.why ? p.why : p.odds ? `${p.verdict}: ${oddsWord(p.odds.mid)} to 1, about ${share(p.win)} to win` : 'Its strength is not known',
     note: `${card.name} against ${name}, ${where}. ${p.where === 'harbour' ? 'Ships at anchor cannot manoeuvre, and the harbour\'s guns fire on the attackers.' : 'Fought at once, on the ships, guns, air cover, training and readiness of both sides.'}`,
     top: [
-      { label: 'SEND THEM IN', act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? 'The fleet sails at once and the battle is fought now. The side that loses makes for its home port.', danger: !p.why && p.win < 0.4 },
+      ...(command ? [{ label: 'COMMAND THE FLEET', act: `fleetcommand:${id}:${target}`, ok: true, tip: 'You steer and fire the fleet yourself, and what you win or lose counts in the war. If the enemy is not found or makes for port, there is no battle.', danger: p.win < 0.4 }] : []),
+      { label: 'SEND THEM IN', act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? (command ? 'Your staff commands, and the battle is over at once. The side that loses makes for its home port.' : 'The fleet sails at once and the battle is fought now. The side that loses makes for its home port.'), danger: !p.why && p.win < 0.4 },
       { label: 'CALL IT OFF', act: `goto:fleet:${id}`, ok: true, tip: 'The fleet stays where it is, in your hand.' },
     ],
     sections: [
@@ -12420,6 +12449,11 @@ function staffPage(s: Game): Page | null {
  * as an air battle (battle-bridge.ts battleEnd) comes with 'fought', what the battle reports, paid in place of the dice,
  * and says its after card ('after').
  */
+/** What SEND THEM IN answers, beside the war as it then stands. */
+interface FleetSent { ok: boolean; note: string; fly: Flight | null; flies: Flight[]; open: string; seaFight: number; outcome: string; sunk: { zone: number; nat: string; cls: string; n: number }[] }
+/** An attack on an enemy fleet that he has just commanded himself (TC.seaAttack): what SEND THEM IN answered as the order was given with his result. */
+let attackSaid: { g: Game; turn: number; order: string; said: FleetSent } | null = null;
+
 function act(action: string, region = -1, fought?: FoughtAir) {
   const s = game();
   const h0 = s.headlines.length;
@@ -14101,10 +14135,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   } else if (part[0] === 'fleetattack') {
     // (Release 2, fleetattack.ts) The fleet sent straight at an enemy fleet: fought at once. The map shows the guns over
     // the water and the ships that went down, as it does for the month's fights at sea.
+    // (He commanded it himself, TC.seaAttack: the order was given as his battle ended, and its answer waits here, once.)
+    const by = attackSaid;
+    attackSaid = null;
+    if (by && by.g === s && by.turn === s.turn && by.order === `fleetattack:${part[1]}:${part[2]}`) return { ...by.said, view: view() };
     const sea0 = lastSeaReport(s);
     const out = orderFleetAttackNow(s, Number(part[1]), Number(part[2]));
     ok = !!out;
-    note = out ? out.text : previewFleetAttack(s, Number(part[1]), Number(part[2]))?.why ?? 'That fleet cannot be attacked now.';
+    // (':staff': he had asked to command it and no battle could be opened. Where there was none to fight, the line says so.)
+    note = out ? `${part[3] === 'staff' && out.outcome === 'fought' ? 'This battle could not be fought by hand, so your staff commanded the fleet. ' : ''}${out.text}` : previewFleetAttack(s, Number(part[1]), Number(part[2]))?.why ?? 'That fleet cannot be attacked now.';
     const fought = ok ? seaFightsSince(s, sea0) : null;
     const zone = out?.report?.zone ?? (out ? s.fleets.find((f) => f.id === Number(part[1]))?.zone ?? -1 : -1);
     return { ok, note, fly, flies: [], open: '', seaFight: ok ? zone : -1, outcome: out?.outcome ?? '', sunk: fought?.sunk ?? [], view: view() };
@@ -15268,7 +15307,14 @@ function find(name: string) {
 // order, and why a garrison goes nowhere (reachHand). The march up and the attack is planned with a garrison in hand as
 // if out, as the reach and the odds are. A hand that is all garrison, refused a march, a train or an approach with
 // nothing said, is told why in the answer, in the words the pointer gives it (sayWhyInside).
-const { seaDoor, ...battleTable } = battleCalls({ game, attack: playerOrder(attack), raid: (k, t, ids, f) => playerOrder(act)(`raid:${k}:${t}:${ids.join('.')}`, -1, f) });
+const { seaDoor, ...battleTable } = battleCalls({
+  game, attack: playerOrder(attack), raid: (k, t, ids, f) => playerOrder(act)(`raid:${k}:${t}:${ids.join('.')}`, -1, f),
+  fleetAttack: (id, target) => {
+    attackSaid = null;
+    const s = game(), order = `fleetattack:${id}:${target}`, { view: _, ...said } = playerOrder(act)(order);
+    if (said.ok) attackSaid = { g: s, turn: s.turn, order, said: said as FleetSent };
+  },
+});
 
 /** What the table remembers beside the war itself, in one piece: the month that stops at sea is played, put by and laid down again with it. */
 const tableNow = () => ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, moreShown, moreLast });
@@ -15276,7 +15322,7 @@ const tableTo = (x: ReturnType<typeof tableNow>): void => {
   ({ fallenNation, swapAsked, lastProbe, monthBook, lastCard, todoStood, wreckAsked, cabinetAsked, scuttleAsked, domAsked, lastReel, lastMonth, offersAsked, ordersNow, ordersBefore, lessonBook, lessonBookChanged, lessonStamps, lessonTip, lessonCuts, moreShown, moreLast } = x);
 };
 // (Release 2, the 3D game's row `seacommand`) The month stops where a fleet of his meets the enemy: Rules/sea-offer.ts.
-const seaTable = seaOfferCalls({
+const { seaDesk, ...seaTable } = seaOfferCalls({
   game, endMonth: endMonthWithLessons, door: seaDoor,
   before: () => {
     const { text } = save(), was = JSON.parse(JSON.stringify(tableNow())) as ReturnType<typeof tableNow>;
@@ -15286,7 +15332,7 @@ const seaTable = seaOfferCalls({
       // (what save() writes beside the war is taken out again as load() takes it; the month's mark is the one the text
       // carries, counted for the lists as the text keeps them)
       const book = bookOfSave(back);
-      reportOfSave(back); stoodOfSave(back);
+      reportOfSave(back); stoodOfSave(back); foughtOfSave(back);
       g = back;
       tableTo({ ...was, monthBook: was.monthBook ? book ?? was.monthBook : null });
       return true;

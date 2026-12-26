@@ -108,6 +108,15 @@ Every order works from every place he can see a ship: her hull, her tag, her car
   later action. LEAVE IT TO THE STAFF, or a battle that failed: `TC.seaLeave(key[, { rest: true }])` answers the month (or
   its next action) at once; null, and `TC.endMonth()` ends it. `rest`: don't ask again in this war (`again` false in
   `seaMode` says the same where he commanded the battle on the card he ticked it on, true forgets it).
+- His own ATTACK on an enemy fleet (the campaign's card `fleetattack:fleet:target`): with the mode at `ask` the card has
+  COMMAND THE FLEET (`fleetcommand:fleet:target`, which the C++ keeps to itself: `CommandAttack` in CampaignSeaOffer.cpp)
+  beside SEND THEM IN, where the enemy is at sea and his side has a gun ship. `TC.seaAttack(fleet, target)` opens the
+  battle that order would come to, found on a copy on the same dice; null where it comes to none (the enemy is not found,
+  or makes for port), and the order is given as ever, its act with `:staff` at the end so that its words can say who
+  commanded. The rules give the order themselves as `TC.battleEnd()` is asked, with his result in it; the card's act asked
+  once more answers what came of it, for the map.
+- A save made between a month's battle and its month's end carries the result (`flags.seaFought`, there only in the
+  text): the game can be closed on the result's card.
 - `TC.seaMaybe()` -> bool: cheap; whether his fleets could meet an enemy this month at all (never false where they do).
   `TC.endMonth()` asks it by itself. `TC.seaLook()` is the older way, a look ahead on a copy; `TC.seaStart(key)` opens
   either's actions. `TC.customSeaStart(spec)`: a battle of his own; null, and `TC.customWhy()` says why.
