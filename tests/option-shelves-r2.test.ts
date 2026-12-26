@@ -122,6 +122,11 @@ describe('where a row stands', () => {
       expect(shipRows.some((r) => r.id === id), id).toBe(true);
       expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }
+    // (and to 42 on 26 December 2026, with the ships that sail like ships: the map's bars, boards and gestures stand with the screen.)
+    for (const [id, shelf] of [['r2:trackpad', 'screen'], ['r2:onepanel', 'screen'], ['r2:slimbar', 'screen'], ['r2:boards', 'screen'], ['r2:builddoor', 'screen'], ['r2:shipway', 'map'], ['r2:shipride', 'map'], ['r2:shipsmoke', 'map'], ['r2:truesea', 'map']]) {
+      expect(shipRows.some((r) => r.id === id), id).toBe(true);
+      expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
+    }
     // (THE SEA had grown to 41 on 25 December 2026, with the living crews: a sea battle's smoke, fire and wreckage stand with the other battles'.)
     for (const [id, shelf] of [['r2:seafire', 'effects'], ['r2:seastruck', 'effects'], ['r2:seagunsmoke', 'effects'], ['r2:seawreckage', 'effects'], ['r2:deckcrew', 'sea'], ['r2:seafineships', 'sea']]) {
       expect(shipRows.some((r) => r.id === id), id).toBe(true);
