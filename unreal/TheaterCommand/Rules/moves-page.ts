@@ -171,9 +171,18 @@ export function monthPlan(g: Game, named: readonly number[] = []): ReservePlan |
   const plan = planReserves(g, undefined, named), met = (x: ReserveGoal): boolean => x.front.war || x.front.foes > 0;
   return plan?.now.eve ? { ...plan, goals: plan.goals.filter(met), close: plan.close.filter(met) } : plan;
 }
-/** What that order does as his month opens: the line that says so, or null where nobody waited or nobody could go. */
-export function sendMonth(g: Game, named: readonly number[] = []): MarchLine | null {
-  const plan = g.human && sendKept(g) ? monthPlan(g, named) : null;
+/** His corps on a march he ordered himself, not one his staff chose the place of: asked before the month's marches go on. */
+export const ownMarches = (g: Game): number[] => g.corps.filter((c) => !c.dead && c.nat === g.human && marchOf(g, c) >= 0 && !g.flags[`marchStaff:${c.id}`]).map((c) => c.id);
+/**
+ * What that order does as his month opens: the line that says so, or null where nobody waited or nobody could go.
+ * `came`: the corps that reached this very month the place he sent them to himself. They stand there for the month, and
+ * he can tell them HOLD THIS LINE. (Britain, May 1942: a corps sent to Mongo by hand, "VIII Motorized Corps has arrived
+ * at Mongo", and it stood three provinces away at Zouar before he had seen it: this order had taken it in the same breath.)
+ */
+export function sendMonth(g: Game, named: readonly number[] = [], came: readonly number[] = []): MarchLine | null {
+  const whole = g.human && sendKept(g) ? monthPlan(g, named) : null, stay = new Set(came);
+  const left = (xs: ReserveGoal[]): ReserveGoal[] => xs.map((x) => ({ ...x, send: x.send.filter((w) => !stay.has(w.c.id)) })).filter((x) => x.send.length);
+  const plan = whole && stay.size ? { ...whole, goals: left(whole.goals), close: left(whole.close) } : whole;
   if (!plan || !(sum(plan.goals) + sum(plan.close))) return null;
   const did = sendReserves(g, plan, -1, false), n = did.went.length, last = Math.max(0, ...did.went.map((x) => x.months));
   if (!n) return null;

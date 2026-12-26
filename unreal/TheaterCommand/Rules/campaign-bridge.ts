@@ -273,7 +273,7 @@ import { landingRow, wayAct, wayHalf, wayMoney, wayOffer } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { coastPage } from './coast-page';
 import { heldTodo } from './moves-jams';
-import { everyMonthRow, movesAct, movesPage, movesRow, sendKept, sendMonth, type PageHalf } from './moves-page';
+import { everyMonthRow, movesAct, movesPage, movesRow, ownMarches, sendKept, sendMonth, type PageHalf } from './moves-page';
 import { factoryLeft, keepTowns, nothingNow, planPart, repairButton, sayOnce, townRows, townsKept, townsMonth } from './every-month';
 import { askedPage, shortPage } from './short-pages';
 import { goalMarks, goalRows } from './lab-goals';
@@ -6080,7 +6080,8 @@ function endMonth() {
       try { noteArrivals(s, foes0, held0); } catch { /* the list has one row fewer */ }
       // (Release 2, wayover.ts) The ships that the landing he has named needs stay in port for it.
       const keep = ((): number => { try { return shipsKept(s, ghostsOf(s, me), true); } catch { return 0; } })();
-      const out = advanceMarches(s, keep);
+      const own = new Set(ownMarches(s));
+      const out = advanceMarches(s, keep), came = out.ended.filter((x) => x.arrived && own.has(x.corps)).map((x) => x.corps);
       // (bridgework.ts) Engineers sent to a bridge begin where they have reached it.
       try { sappersMonth(s); } catch { /* they wait there for his order */ }
       // (The same playtest, find 10) An army told to hold because nothing was worth doing there waits again where that has changed.
@@ -6088,7 +6089,7 @@ function endMonth() {
       // (Release 2, reserves.ts; the same playtest, find 1) And the corps that became ready with it go where he said new corps go.
       try { const fresh = sendNewCorps(s); if (fresh) out.told.push(fresh); } catch { /* they wait where they formed */ }
       // (moves-page.ts) The corps that wait in the rear go up, where he has said so once for every month.
-      try { const up = sendMonth(s, goalTownsNear(s)); if (up) out.told.push(up); } catch { /* they wait for his press */ }
+      try { const up = sendMonth(s, goalTownsNear(s), came); if (up) out.told.push(up); } catch { /* they wait for his press */ }
       // (moves-held.ts) One goes to ground he took that nobody holds, before its people take it back.
       try { const hold = sendKept(s) ? heldMonth(s) : null; if (hold) out.told.push(hold); } catch { /* the page has the press */ }
       // (moves-ring.ts) And those the front has no place for close the ring round a town his army is too weak to shut in.
