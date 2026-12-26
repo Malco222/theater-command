@@ -334,8 +334,11 @@ class APlayerController;
  *                         and once more where the haze moved, are painted once. Orders, the next END MONTH, the save, a
  *                         step file and a picture wait for the last part, as they waited for the one frame. An order that
  *                         changes little takes no frame more. The same table either way, about a sixth of a second later.
- *                         Read each time, so it can be turned within a launch. With either value the log has one line a
- *                         month's end, "A month laid on the table": its frames, the longest and the part that made it.
+ *                         2: so are the stops of the month's tour (tc.UI.SmoothMonth: up to three a month), each of which
+ *                         laid its whole war in one frame, some 0.4 s on the map of the whole world, just as the eye set
+ *                         off. Read each time, so it can be turned within a launch. With any value the log has one line a
+ *                         month's end and one a stop, "A month laid on the table" and "A stop of the tour laid on the
+ *                         table": its frames, the longest and the part that made it.
  *   tc.Speed.SkyAside     1 (default, 23 December 2026, from the campaign logs of the Mac's run of that day, where a
  *                         month's end on the map of the whole world stood 70 to 163 ms in ACampaignMapActor::ShowSky,
  *                         a job the speed log did not name): when a sky changes, the weather's picture of the whole
