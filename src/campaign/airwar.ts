@@ -40,6 +40,7 @@ import { airfieldOpenTo } from './prizes';
 import { seaWhat, seaWhere } from './sea-words';
 import { onNet, railCut, railsAt } from './rails';
 import { besiegerOf, siegeRules, siegeView, townHeld, townHitText, townWorksPhrase, type TownHit } from './siege';
+import { theUnit } from './bombers';
 import { inOrAt, townName } from './towns';
 import { shipRule } from './tech';
 import { forecastLine, grounded, skyOf, skyRaidLine, weatherOn, whyNotSky, zoneName, zoneOfGroup, zoneOfRegion } from './weather';
@@ -294,14 +295,14 @@ export function groupRow(g: Game, f: AirFleet, viewer: string | null = g.human):
     : kind === 'bmr' ? (deck ? 'Ranged on deck, ready for a strike' : 'Supporting the armies, and ready for a raid')
     // (Ground support, air.json 'close': it is held for the armies and meets no raid, so its row must not say it is on patrol.)
     : f.close && !deck ? 'On ground support: on call over its own side\'s battles within its reach, and meets no raid'
-    : with_ ? `On patrol, and sticking with the ${with_.name} as its escort`
+    : with_ ? `On patrol, and sticking with ${theUnit(with_.name)} as its escort`
     : deck ? (fleet && !atSea(fleet) ? `In harbour at ${placeName(fleet.port)}: on patrol over its fleet` : 'On patrol over its fleet: meets any raid on the ships in its sea') : 'On patrol: meets any raid within its reach';
   return {
     id: f.id, nat: f.nat, name: f.name, command: f.parent && f.parent !== f.name ? f.parent : '', kind,
     ftr: f.ftr, bmr: f.bmr, aircraft: f.ftr + f.bmr, est: f.est.ftr + f.est.bmr, ready: f.ready,
     leader: f.leader?.name ?? null, level: f.leader?.level ?? 0, base: deck ? -1 : f.base, baseName: homeName(g, f),
     port: deck && fleet && !atSea(fleet) ? fleet.base : -1, ashore: f.ashore ?? -1, fleetName: f.ashore !== undefined ? fleet?.name ?? '' : '',
-    where: deck ? `Aboard the ${homeName(g, f)}` : f.ashore !== undefined ? `Ashore at ${placeName(g.regions[f.base].name)}` : `At ${placeName(g.regions[f.base].name)}`,
+    where: deck ? `Aboard ${theUnit(homeName(g, f))}` : f.ashore !== undefined ? `Ashore at ${placeName(g.regions[f.base].name)}` : `At ${placeName(g.regions[f.base].name)}`,
     wingMove: !own ? null : deck ? { order: 'ashore', price: PRICE_ASHORE, why: whyNoShore(g, f) } : f.ashore !== undefined ? { order: 'aboard', price: PRICE_ABOARD, why: whyNoDeck(g, f) } : null,
     ship: f.ship ?? -1, sea: at.sea, x: at.x, y: at.y,
     doing, job: away || isOffensive(f.mission) ? 'raid' : f.mission === 'rest' ? 'rest' : with_ ? 'escort' : 'patrol',
@@ -347,6 +348,9 @@ export interface AirfieldCard {
   rows: GroupRow[];
 }
 
+/** What wins a fight for the sky: the same over every place, so a list of targets says it once, over the rows. */
+export const skyWon = (): string => `The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`;
+
 export function airfieldCard(g: Game, region: number, viewer: string | null = g.human): AirfieldCard | null {
   const r = g.regions[region];
   if (!r || !airWar(g)) return null;
@@ -361,7 +365,7 @@ export function airfieldCard(g: Game, region: number, viewer: string | null = g.
   const used = rows.reduce((s, x) => s + x.aircraft, 0);
   // Carriers lying in the harbour here keep their aircraft aboard: said, so that nobody looks for them on the field (ruling 176(b)).
   const inPort = hidden ? [] : g.fleets.filter((c) => c.base === region && !atSea(c) && c.ships.cv > 0 && viewer !== null && allied(g, c.nat, viewer) && g.airFleets.some((w) => w.ship === c.id && w.ftr + w.bmr > 0));
-  const aboard = inPort.length ? ` The aircraft of the ${inPort.length === 1 ? inPort[0].name : inPort.map((c) => c.name).join(' and the ')}, in harbour here, are aboard ${inPort.length === 1 ? 'its' : 'their'} carriers.` : '';
+  const aboard = inPort.length ? ` The aircraft of ${inPort.map((c) => theUnit(c.name)).join(' and ')}, in harbour here, are aboard ${inPort.length === 1 ? 'its' : 'their'} carriers.` : '';
   const note = `${field.word}: it has room for ${num(field.holds)} aircraft${hidden ? '. What flies from here is not known: scout it from the air, or put an agent on watch'
     : `, and ${used > 0 ? `${num(used)} are based here` : 'none are based here'}${field.crowded ? `. It is crowded: only ${pct(field.holds / used)} of each group can fly` : ''}`}.${aboard}`;
   return { region, name: r.name, field, note, build, aboard: aboard.trim(), hidden, rows };
@@ -382,7 +386,7 @@ export function groupJobs(g: Game, id: number, nat: string | null = g.human): Gr
   const f = mine(g, id, nat);
   if (!f) return [];
   const R = airRange(f, g), kind = kindOf(f);
-  const deck = carrierOf(g, f), home = deck ? `the ${deck.name}` : placeName(g.regions[f.base].name);
+  const deck = carrierOf(g, f), home = deck ? theUnit(deck.name) : placeName(g.regions[f.base].name);
   const away = f.flew === g.turn && isOffensive(f.mission);
   const gone = away ? `It has flown its raid this month, and is back ${deck ? 'aboard' : 'at its airfield'} next month.` : null;
   const out: GroupJob[] = [];
@@ -412,8 +416,8 @@ export function groupJobs(g: Game, id: number, nat: string | null = g.human): Gr
       const same = f.ship !== undefined ? b.ship === f.ship : b.ship === undefined && b.base === f.base;
       const where = same ? (deck ? ' from the same fleet' : ' from the same airfield') : ` (${homeName(g, b)}, ${d > 0 ? `${num(d)} km away` : 'within its reach'})`;
       out.push({
-        key: `escort:${b.id}`, label: `Escort the ${b.name}`, on: idle && with_?.id === b.id, why: gone,
-        forecast: `Sticks with the ${b.name}${where}: it goes on every day raid they fly within ${num(R.ftr)} km of ${home}, at full effect to ${far}. Beyond that the bombers go alone. Until they fly it patrols.`,
+        key: `escort:${b.id}`, label: `Escort ${theUnit(b.name)}`, on: idle && with_?.id === b.id, why: gone,
+        forecast: `Sticks with ${theUnit(b.name)}${where}: it goes on every day raid they fly within ${num(R.ftr)} km of ${home}, at full effect to ${far}. Beyond that the bombers go alone. Until they fly it patrols.`,
       });
     }
     if (!bombers.length) out.push({ key: 'escort', label: 'Escort a bomber group', on: false, why: `No bomber group is based within ${num(R.ftr)} km of ${home}. Fighters can still be picked for any raid when it is planned.`, forecast: '' });
@@ -547,6 +551,8 @@ function whyNotSeat(g: Game, f: AirFleet, kind: RaidKind, target: number): strin
 const able = (g: Game, nat: string): AirFleet[] => airFleetsOf(g, nat).filter((f) => flying(f));
 
 /** A kind of raid on the planner's menu: how many targets are in reach of a group that can still fly, and why there are none. */
+/** What a scouting flight shows with the fog on raids on (airfog.ts), in one sentence for every page that offers one. */
+export const SEEN_TWO = 'A few aircraft photograph one province and the ground beside it: it is seen whole this month and next month.';
 export interface RaidKindView { key: RaidKind; label: string; short: string; blurb: string; targets: number; why: string | null }
 
 /** Everything a kind of raid could be aimed at: seas, provinces, the enemy fleets at sea that the nation's side has found, or the ports where enemy warships lie. */
@@ -639,7 +645,7 @@ export function raidKinds(g: Game, nat: string | null = g.human, only: RaidKind 
   const peace = !g.nations[nat].atWar.length;
   return raidKindRows(g, nat).filter((k) => !only || k.key === only).map((k) => {
     const n = peace ? 0 : reachable(g, nat, k.key as RaidKind, -1, true).size;
-    return { key: k.key as RaidKind, label: k.label, short: k.short, blurb: k.blurb, targets: n, why: peace ? 'The nation is at peace.' : n ? null : allGrounded(g, nat) ?? 'No group that can still fly this month has a target in reach.' };
+    return { key: k.key as RaidKind, label: k.label, short: k.short, blurb: k.key === 'recon' && raidFogOn(g) ? SEEN_TWO : k.blurb, targets: n, why: peace ? 'The nation is at peace.' : n ? null : allGrounded(g, nat) ?? 'No group that can still fly this month has a target in reach.' };
   });
 }
 
@@ -797,7 +803,7 @@ export function raidTargets(g: Game, kind: RaidKind, nat: string | null = g.huma
     const d = distTo(g, from, kind, t);
     let far = Math.round(d) > 0 ? `${num(d)} km` : sea ? (from.ship !== undefined ? 'carriers in these waters' : 'based on these shores') : from.ship !== undefined ? 'carriers off this coast' : 'based at the target';
     // Weather (ruling 127, 143): a target under cloud says so after its distance.
-    if (weatherOn(g) && skyOf(g, skyZone(g, kind as AirMission, t)) === 'cloud') far += ' · cloud';
+    if (weatherOn(g) && skyOf(g, skyZone(g, kind as AirMission, t)) === 'cloud') far += ', under cloud';
     const known = quarry && fleetKnown(g, quarry, nat) !== 'exact' ? 'report' : 'exact';
     const name = kind === 'fleet' ? placeOf(g, kind, t, nat).replace(/^the /, '') : p.name;
     out.push({ id: t, sea, zone, known, name, holder: quarry ? quarry.nat : sea ? '' : g.regions[t].ctrl, x: p.x, y: p.y, km: d, far, groups: can.length, what: whatIsThere(g, nat, kind, t, sight) });
@@ -1052,7 +1058,7 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
     if (fc.ruin) out.push(`About ${aAn(pct(fc.ruin))} ${pct(fc.ruin)} chance of wrecking a factory outright.`);
     if (fc.city) out.push(cityLine(g, target, fc.city));
   } else if (kind === 'superiority') {
-    out.push(`${odds}. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
+    out.push(`${odds}. ${skyWon()}`);
     if (fc.cut > 0) out.push(`The air groups based ${where()} should lose about ${pct(fc.cut)} of their readiness, and aircraft on the ground.`);
     if (fc.field) out.push(...fieldLines(fc.field, sky?.unseen));
   } else if (kind === 'airfield') {
@@ -1277,7 +1283,11 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   // (A raid on a town and one on shipping too: the air battle tester, 26 December 2026. 700 bombers over Nanking with no
   // fighter up took a fifth of its works down for 8 of them, and the card said "Chance of success 0%: very likely to fail".
   // What an assault gains by it, and merchant ships sunk, are not in the exchange, so the words claim the exchange alone.)
-  if (kind === 'airfield' || kind === 'town' || kind === 'strike') { plan.measure = FIELD_MEASURE; plan.verdict = FIELD_VERDICT.find(([least]) => fc.success >= least)![1]; }
+  // (And a raid on troops or on their works too small to do anything: three lists of targets in four said "Chance of
+  // success 99%: very likely to succeed" over "the troops would lose less than 1%: too few aircraft to trouble so many
+  // men". Ten aircraft that hurt nobody and lose nobody win that exchange. The same tester, 26 December 2026.)
+  const trifle = (kind === 'ground' && Math.round(fc.cut * 100) === 0) || (kind === 'line' && fc.cut < 0.05);
+  if (kind === 'airfield' || kind === 'town' || kind === 'strike' || trifle) { plan.measure = FIELD_MEASURE; plan.verdict = trifle && fc.success >= 0.4 ? 'Cheap, but too small to matter' : FIELD_VERDICT.find(([least]) => fc.success >= least)![1]; }
   plan.bomberLoss = fc.bomberLoss;
   plan.bomberLossN = Math.round(fc.bmrLoss);
   plan.fighterLossN = Math.round(fc.ftrLoss);
@@ -1334,7 +1344,7 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
     }
   }
   const off = going.filter((f) => f.ftr > 0 && f.mission === 'support' && kindOf(f) !== 'bmr');
-  if (off.length) plan.offPatrol = `${list(off.map((f) => `the ${f.name}`))} ${off.length === 1 ? 'leaves its patrol' : 'leave their patrols'} for the rest of the month: the sky over ${list([...new Set(off.map((f) => (afloat(f) ? `the ${homeName(g, f)}` : placeName(g.regions[f.base].name))))])} has that much less cover until next month.`;
+  if (off.length) plan.offPatrol = `${list(off.map((f) => theUnit(f.name)))} ${off.length === 1 ? 'leaves its patrol' : 'leave their patrols'} for the rest of the month: the sky over ${list([...new Set(off.map((f) => (afloat(f) ? theUnit(homeName(g, f)) : placeName(g.regions[f.base].name))))])} has that much less cover until next month.`;
   if (off.some(afloat)) plan.offPatrol += ` A fleet whose fighters are away is open to the enemy's strike until they are back.`;
   return plan;
 }
@@ -1662,7 +1672,7 @@ export function scout(g: Game, id: number, target: number, nat: string | null = 
   if (f.nat !== g.human) staffPhotographed(g, f.nat, target);
   const foes = r.units.filter((u) => !u.dead && atWar(g, f.nat, u.nat));
   const seen = foes.length ? `${plural(foes.length, 'corps', 'corps')}, ${plural(foes.reduce((s, c) => s + c.divs, 0), 'division')}${foes.some((c) => c.dug) ? ', dug in' : ''}` : 'no troops there';
-  const text = `Aircraft of the ${f.name} photographed ${placeName(r.name)}: ${seen}.${lost ? ` ${plural(lost, 'aircraft', 'aircraft')} did not come back.` : ''}`;
+  const text = `Aircraft of ${theUnit(f.name)} photographed ${placeName(r.name)}: ${seen}.${lost ? ` ${plural(lost, 'aircraft', 'aircraft')} did not come back.` : ''}`;
   if (f.nat === g.human) headline(g, 'info', text, f.nat, r.id);
   return { ok: true, text, lost };
 }

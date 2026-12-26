@@ -11028,12 +11028,25 @@ function forcesPage(s: Game): Page | null {
       buttons: [{ label: 'GO THERE', act: `goto:fleet:${f.id}`, ok: true, tip: 'Looks at the fleet and picks it up.' }],
     };
   });
-  const bases = new Map<number, Game['airFleets']>();
-  for (const f of s.airFleets) if (f.nat === me && f.ftr + f.bmr >= 1) bases.set(f.base, [...(bases.get(f.base) ?? []), f]);
+  // (Release 2, the carriers' aircraft: a wing aboard lies in a harbour, not on a field. It stood here as an airfield of the
+  // harbour's province, "OPEN THE AIRFIELD", and led to "No aircraft can be based here". Now it stands with its fleet.)
+  const bases = new Map<number, Game['airFleets']>(), decks = new Map<number, Game['airFleets']>();
+  for (const f of s.airFleets) {
+    if (f.nat !== me || f.ftr + f.bmr < 1) continue;
+    const [at, id] = f.ship === undefined ? [bases, f.base] : [decks, f.ship];
+    at.set(id, [...(at.get(id) ?? []), f]);
+  }
+  const flown = (fs: Game['airFleets'], where = ''): string[] => [
+    `${fs.length} air group${fs.length === 1 ? '' : 's'}${where}: ${([[fs.reduce((n, f) => n + f.ftr, 0), 'fighters'], [fs.reduce((n, f) => n + f.bmr, 0), 'bombers']] as [number, string][]).filter(([n]) => n >= 1).map(([n, w]) => `${num(n)} ${w}`).join(', ')}.`,
+    fs.map((f) => f.name).slice(0, 6).join(', ') + (fs.length > 6 ? ` and ${fs.length - 6} more` : '') + '.',
+  ];
   const fields: PageRow[] = [...bases.entries()].map(([reg, fs]) => ({
-    nat: me, title: s.regions[reg]?.name ?? 'An airfield',
-    lines: [`${fs.length} air group${fs.length === 1 ? '' : 's'}: ${num(fs.reduce((n, f) => n + f.ftr, 0))} fighters, ${num(fs.reduce((n, f) => n + f.bmr, 0))} bombers.`, fs.map((f) => f.name).slice(0, 6).join(', ') + (fs.length > 6 ? ` and ${fs.length - 6} more` : '') + '.'],
+    nat: me, title: s.regions[reg]?.name ?? 'An airfield', lines: flown(fs),
     buttons: [{ label: 'OPEN THE AIRFIELD', act: `goto:field:${reg}`, ok: true, tip: 'Looks at the airfield and opens it.' }],
+  }));
+  const wings: PageRow[] = [...decks.entries()].map(([id, fs]) => ({
+    nat: me, title: s.fleets.find((x) => x.id === id)?.name ?? 'A fleet', lines: flown(fs, ' aboard its carriers'),
+    buttons: [{ label: 'OPEN ITS AIRCRAFT', act: `open:wings:${id}`, ok: true, tip: 'The aircraft aboard, their orders, and the strikes they can fly.' }],
   }));
   return {
     id: 'forces', title: 'YOUR FORCES', headline: `${armies.length} arm${armies.length === 1 ? 'y' : 'ies'}, ${fleets.length} fleet${fleets.length === 1 ? '' : 's'}, ${fields.length} airfield${fields.length === 1 ? '' : 's'} with aircraft`,
@@ -11044,13 +11057,14 @@ function forcesPage(s: Game): Page | null {
       ...(seaCalls.crossings && s.flags.open === 1 ? [{ label: 'SEA CROSSINGS', act: 'open:crossings', ok: true, tip: 'Each enemy shore your army cannot march to: the safest way over, what bars it, and what would make it safer. Name one as your plan.' }] : []),
       ...(s.flags.open === 1 ? [{ label: 'MOVE THE ARMY', act: 'open:moves', ok: true, tip: 'The corps that wait in the rear, where each would go, and one press that sends them all up to the front. It also says where new corps go.' }] : []),
       // (Release 2, staffpick.ts, find 70 of 26 December 2026: the way to a raid led past every army and fleet of the page to its last heading.)
-      ...(staffPickOn(s) && fields.length && s.nations[me].atWar.length ? [{ label: 'PLAN A RAID', act: 'open:raids', ok: up, tip: 'The raids your staff would fly this month, then every kind of raid and its targets.' }] : []),
+      ...(staffPickOn(s) && fields.length + wings.length && s.nations[me].atWar.length ? [{ label: 'PLAN A RAID', act: 'open:raids', ok: up, tip: 'The raids your staff would fly this month, then every kind of raid and its targets.' }] : []),
       ...holdTop(s, offer, up),
     ],
     sections: [
       { heading: 'ARMIES', text: armies.length ? '' : 'You have no army in the field.', rows: armies },
       { heading: 'FLEETS', text: fleets.length ? '' : 'You have no fleet.', rows: fleets },
-      { heading: 'AIRFIELDS', text: fields.length ? '' : 'You have no aircraft.', rows: fields },
+      ...(wings.length ? [{ heading: 'AIRCRAFT CARRIERS', text: '', rows: wings }] : []),
+      { heading: 'AIRFIELDS', text: fields.length ? '' : wings.length ? 'You have no aircraft ashore.' : 'You have no aircraft.', rows: fields },
     ],
   };
 }

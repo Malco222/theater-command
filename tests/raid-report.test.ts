@@ -75,13 +75,14 @@ describe('a raid that has been flown has its report (the patch after 1.5.1)', ()
     for (const row of [...flew, ...rose]) { expect(g.airFleets.some((f) => f.name === row.title)).toBe(false); expect(row.buttons).toEqual([]); }
     // The ticket, line for line.
     expect(r.lines.length).toBeGreaterThan(0);
-    expect(section(p, 'THE BATTLE TICKET')!.text.split('\n').length).toBe(r.lines.length);
+    // (But for a line that names no commander on either side.)
+    expect(section(p, 'THE BATTLE TICKET')!.text.split('\n').length).toBe(r.lines.filter((l) => l.value !== 'no commander named against no commander named').length);
     expect(section(p, 'THE BATTLE TICKET')!.text).toContain(`${r.lines[0].label}: ${r.lines[0].value}`);
     // From it: the month's raids, the next raid, and the place on the map.
     expect(p.top.map((b) => [b.label, b.act, b.ok])).toEqual([
       ["THE MONTH'S RAIDS", 'open:airreports', true],
       ['PLAN A RAID', 'open:raids', true],
-      [`GO TO ${r.place.toUpperCase()}`, `goto:region:${r.region}`, true],
+      [`GO TO ${placeName(r.place).toUpperCase()}`, `goto:region:${r.region}`, true],
     ]);
   });
 
@@ -103,9 +104,14 @@ describe('a raid that has been flown has its report (the patch after 1.5.1)', ()
   it('a raid no fighter rose to meet: unopposed, and it says no fighters came up', () => {
     const g = grand('GER');
     const r = flown(g, 'GER', 'bomb', false);
+    r.worth = 20; r.att[0].lostBmr = 3;
     const p = page(g, `airreport:${r.id}`);
     expect(p.headline).toBe(`Bombing of ${placeName(r.place)}: unopposed`);
-    expect(p.note).toContain(`The raid lost ${w0(lost(r, 'att'))} aircraft. No fighters came up.`);
+    // (With no fighter in the air it was the guns that brought them down, and the page says so.)
+    expect(r.lines.some((l) => l.label === 'Flak')).toBe(true);
+    expect(p.note).toContain(`The raid lost ${w0(lost(r, 'att'))} aircraft to flak. No fighters came up.`);
+    r.att.forEach((x) => { x.lostBmr = x.lostFtr = 0; });
+    expect(page(g, `airreport:${r.id}`).note).toContain('The raid lost no aircraft. No fighters came up.');
     expect(section(p, 'ROSE TO MEET THEM')).toEqual({ heading: 'ROSE TO MEET THEM', text: 'No fighters came up.', rows: [] });
     expect(section(p, 'THE SHIPS UNDER ATTACK')).toBeUndefined();
   });
@@ -337,6 +343,7 @@ describe('the month\'s raids, each with its report', () => {
     const b = flown(g, 'GER', 'superiority', true);
     const c = flown(g, 'GER', 'bomb', false);
     expect(raidsToRead(g).map((x) => [x.r.id, x.side])).toEqual([[c.id, 'att'], [b.id, 'att'], [a.id, 'att']]);
+    a.worth = c.worth = 20;
     const list = page(g, 'airreports');
     expect(list.title).toBe("THE MONTH'S RAIDS");
     expect(list.headline).toBe('3 flown by your side, none against it');
@@ -345,6 +352,8 @@ describe('the month\'s raids, each with its report', () => {
     expect(rows.map((x) => x.title)).toEqual([`Bombing of ${placeName(c.place)}`, `The sky over ${placeName(b.place)}`, `Bombing of ${placeName(a.place)}`]);
     expect(rows[0].lines[0].startsWith('Unopposed. The raid lost ')).toBe(true);
     expect(rows[2].lines[0].startsWith(`${a.won ? 'Raid succeeded' : 'Raid cost too much'}. The raid lost `)).toBe(true);
+    // Under it, what the raid did: the first sentence of its result, which the report gives whole.
+    for (const [i, r] of [[0, c], [2, a]] as const) { expect(rows[i].lines.length).toBe(2); expect(rows[i].lines[1]).toMatch(/\.$/); expect(r.result.startsWith(rows[i].lines[1])).toBe(true); }
     expect(rows.map((x) => x.buttons.map((k) => [k.label, k.act, k.ok]))).toEqual([c, b, a].map((r) => [['READ THE REPORT', `open:airreport:${r.id}`, true]]));
     for (const row of rows) expect(page(g, row.buttons[0].act.replace(/^open:/, '')).id).toBe(row.buttons[0].act.replace(/^open:/, ''));
     expect(section(list, 'FLOWN AGAINST YOUR SIDE')).toEqual({ heading: 'FLOWN AGAINST YOUR SIDE', text: 'None yet.', rows: [] });
@@ -411,6 +420,99 @@ describe('the month\'s raids, each with its report', () => {
     g.flags.raidsFrom = 14;
     expect(raidsToRead(g)).toEqual([]);
     expect(page(g, 'airreports').headline).toBe('No raid to read');
+  });
+});
+
+// The air tester, 26 December 2026: 378 reports from 79 saved wars read as a newcomer reads them.
+describe('the report in words a newcomer can follow', () => {
+  it('a defence that lost nothing lost none, and one raid in four said "lost no."', () => {
+    const g = grand('GER');
+    const r = flown(g, 'GER', 'bomb', true);
+    r.def.forEach((x) => { x.lostFtr = x.lostBmr = 0; });
+    expect(page(g, `airreport:${r.id}`).note).toContain('The defence lost none.');
+    expect(section(page(g, 'airreports'), 'FLOWN BY YOUR SIDE')!.rows[0].lines[0]).toMatch(/The defence lost none\.$/);
+  });
+
+  it('a sweep nobody rose to meet was no fight: the sky was won or lost without one', () => {
+    const g = grand('GER');
+    g.turn = 2;
+    const r = flown(g, 'GER', 'superiority', true, 'FRA');
+    const head = (id: number): string => page(g, `airreport:${id}`).headline.replace(`The sky over ${placeName(r.place)}: `, '');
+    const on: AirReport = { ...r, id: 9001, attNat: 'FRA', defNat: 'GER', att: r.att.map((x) => ({ ...x, nat: 'FRA' })), def: [], sky: true, level: 'Decisive victory' };
+    g.airReports.push(on);
+    r.def = []; r.sky = true; r.level = 'Decisive victory';
+    expect(head(r.id)).toBe('sky won without a fight');
+    expect(head(9001)).toBe('sky lost without a fight');
+    r.sky = on.sky = false;
+    expect(head(r.id)).toBe('no fight, and the sky not won');
+    expect(head(9001)).toBe('no fight, and the sky held');
+  });
+
+  it('a raid that did and cost next to nothing gained little; a ship sunk, aircraft shot down or a price paid is no small thing', () => {
+    const g = grand('GER');
+    const r = flown(g, 'GER', 'bomb', true);
+    const head = (): string => page(g, `airreport:${r.id}`).headline.split(': ')[1];
+    const set = (worth: number, own: number, shot: number): void => { r.worth = worth; r.won = true; r.att.forEach((x) => { x.lostBmr = x.lostFtr = 0; }); r.def.forEach((x) => { x.lostBmr = x.lostFtr = 0; }); r.att[0].lostBmr = own; r.def[0].lostFtr = shot; };
+    set(1, 1, 0); expect(head()).toBe('little gained');
+    set(2, 1, 0); expect(head()).toBe('raid succeeded');
+    set(1, 1, 5); expect(head()).toBe('raid succeeded');
+    set(1, 90, 0); r.won = false; expect(head()).toBe('raid cost too much');
+    // Read from the other side it did little harm.
+    const f = grand('FRA');
+    const on = flown(f, 'GER', 'bomb', true, 'FRA');
+    on.worth = 0.4; on.att.forEach((x) => { x.lostBmr = x.lostFtr = 0; }); on.def.forEach((x) => { x.lostBmr = x.lostFtr = 0; });
+    expect(page(f, `airreport:${on.id}`).headline).toBe(`Bombing of ${placeName(on.place)}: little harm done`);
+  });
+
+  it('says over the groups that could rise how many fighters truly met the raid, and names those caught on the ground as such', () => {
+    const g = grand('GER');
+    const r = flown(g, 'GER', 'bomb', true);
+    const had = n0(r.def.reduce((n, x) => n + x.ftr, 0)), forces = r.lines.find((l) => l.label === 'Forces')!;
+    const rose = () => { const p = page(g, `airreport:${r.id}`), at = p.sections.findIndex((s) => /ROSE|CAUGHT/.test(s.heading)); return [p.sections[at].heading, p.sections[at].text]; };
+    forces.effect = 'About 12 of the defending fighters can meet the raids';
+    expect(rose()).toEqual(['ROSE TO MEET THEM', `About 12 of the ${had} fighters in range met the raid.`]);
+    forces.effect = undefined;
+    expect(rose()).toEqual(['ROSE TO MEET THEM', '']);
+    forces.effect = 'About 0 of the defending fighters can meet the raids';
+    r.lines.push({ label: 'Night', value: 'Flown in darkness', effect: '' });
+    expect(rose()).toEqual(['ROSE TO MEET THEM', `None of the ${had} fighters in range found the raid in the dark.`]);
+    r.lines.find((l) => l.label === 'In range to intercept')!.value = 'No enemy fighters';
+    expect(rose()).toEqual(['CAUGHT ON THE GROUND', 'No fighters came up. These groups were hit at their airfield.']);
+  });
+
+  it('the ticket leaves out what says nothing, says whose equipment is better, and calls a radar chain by name only at home', () => {
+    const g = grand('GER');
+    const r = flown(g, 'GER', 'bomb', true);
+    r.lines = [
+      { label: 'Forces', value: 'x', effect: 'About 1 of the defending fighters can meet the raids' },
+      { label: 'In range to intercept', value: 'About 1 fighter squadron', effect: 'From the 1st Group: about 1 fighters can meet the raid.' },
+      { label: 'Radar', value: 'Chain Home gives warning', effect: 'y' },
+      { label: 'Equipment', value: 'British fighters: one technology researched; German fighters a generation behind history', effect: 'Attacker up 8%, Defender down 12%' },
+      { label: 'Commanders', value: 'no commander named against no commander named' },
+      { label: 'Readiness', value: 'z', effect: 'A worn fleet fights below its strength' },
+    ];
+    const kent = g.regions.find((x) => x.name === 'Kent')!, abroad = g.regions.find((x) => x.ctrl === 'UK' && x.owner === 'UK' && x.overseas);
+    r.region = kent.id;
+    const text = (): string[] => section(page(g, `airreport:${r.id}`), 'THE BATTLE TICKET')!.text.split('\n');
+    expect(text()).toEqual([
+      'Forces: x (About 1 of the defending fighters met the raid)',
+      'In range to intercept: About 1 fighter squadron (From the 1st Group: about 1 fighter met the raid.)',
+      'Radar: Chain Home gives warning (y)',
+      'Equipment: British fighters: one technology researched, 8% better; German fighters a generation behind history, 12% worse',
+      'Readiness: z (A worn group fights below its strength)',
+    ]);
+    expect(abroad).toBeDefined();
+    r.region = abroad!.id;
+    expect(text()[2]).toBe('Radar: British radar gives warning (y)');
+  });
+
+  it('his own country\'s raids stand before his allies\', the newest first in each', () => {
+    const f = grand('FRA');
+    f.turn = 2;
+    const on = flown(f, 'GER', 'bomb', true, 'FRA');
+    const by = (id: number, nat: string): AirReport => ({ ...on, id, attNat: nat, defNat: 'GER', att: on.att.map((x) => ({ ...x, nat })), def: [] });
+    f.airReports.push(by(9101, 'FRA'), by(9102, 'UK'), by(9103, 'FRA'), by(9104, 'UK'));
+    expect(section(page(f, 'airreports'), 'FLOWN BY YOUR SIDE')!.rows.map((x) => x.buttons[0].act.split(':')[2])).toEqual(['9103', '9101', '9104', '9102']);
   });
 });
 

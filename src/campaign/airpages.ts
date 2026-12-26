@@ -23,19 +23,20 @@ import { orderDoor } from './doorwords';
 import { turnToDate } from '../core/ticket';
 import { fieldCanBeLaid, isEngineer } from './engineers';
 import { atWar, placeName, theName } from './game';
-import { campaignWhy, raidKindRows, type GroupRow, type RaidKind, type RaidPlan, type RaidTarget } from './airwar';
+import { SEEN_TWO, skyWon, campaignWhy, raidKindRows, type GroupRow, type RaidKind, type RaidPlan, type RaidTarget } from './airwar';
 import {
   airFerryRoutes, airGroupBases, airGroupDecks, airGroupJobs, airfieldAt, fleetView, humanUp, myAirGroups, orderAboard, orderAirBase, orderFerryOff, orderFerryTo, orderGroupJob, orderRaid,
   orderCrews, orderScout, orderSearch, previewRaid, raidCountFor, raidMenu, raidTargetsFor, searchOptionsFor, wingsOfFleet,
 } from './turn';
 import { FERRY, ferryOn } from './ferry';
 import { cratesTip } from './cratedair';
-import { FLIP, afterCard, type AfterCard, type FoughtAir } from './airfought';
+import { FLIP, LITTLE, afterCard, type AfterCard, type FoughtAir } from './airfought';
 import { band, raidFogOn } from './airfog';
 import { allied } from './game';
 import { shipList } from './navy';
-import { townName } from './towns';
-import { BOMBERS, bomberCard, bomberMark, carriesNames, countWord, flownWord, headStart, keptByName, tourOf } from './bombers';
+import { homeland } from './middleeast';
+import { inOrAt, townName } from './towns';
+import { BOMBERS, bomberCard, bomberMark, carriesNames, countWord, flownWord, headStart, keptByName, theUnit, tourOf } from './bombers';
 import { BUDGET } from './economy';
 import { subjectOf } from '../battle/air/names';
 import { STAFFPICK, gains, staffPick, staffPickOn, staffPicks, sureChance, topChance, type StaffPick } from './staffpick';
@@ -64,7 +65,7 @@ const KINDS: RaidKind[] = ['bomb', 'night', 'ground', 'line', 'town', 'superiori
 const isKind = (k: string): k is RaidKind => (KINDS as string[]).includes(k);
 const ids = (s: string | undefined): number[] => (s ? s.split('.').map(Number).filter((n) => Number.isFinite(n)) : []);
 /** Fog on raids (airfog.ts, its switch on): a reconnaissance flight's sight lasts the month flown and the next. */
-const SEEN_TWO = 'A few aircraft photograph one province and the ground beside it: it is seen whole this month and next month.';
+const SEEN_NOTE = `${SEEN_TWO} Its fighters, its guns and the damage to it are seen too, and remembered after.`;
 const BACK: PageButton = { label: 'BACK TO THE AIRFIELD', act: 'open:airfield', ok: true, tip: '' };
 
 /** A group's lines. On its airfield's own page the crowding is said once, in the page's head, so its rows leave it out (the UI director, build 1668). */
@@ -85,11 +86,12 @@ function airfieldPage(g: Game, region: number): Page | null {
     buttons: x.mine ? [{ label: 'ORDERS', act: `open:group:${x.id}`, ok: true, tip: 'Its standing orders, the raids it can fly, a reconnaissance, or a move to another airfield.' }] : [],
   }));
   return {
-    id: 'airfield', title: `${(c.field?.word ?? 'NO AIRFIELD').toUpperCase()} AT ${c.name.toUpperCase()}`,
+    id: 'airfield', title: c.field ? `${c.field.word.toUpperCase()} AT ${c.name.toUpperCase()}` : `NO AIRFIELD ${inOrAt(g.regions[region]).toUpperCase()}`,
     headline: !c.field ? 'No aircraft can be based here' : c.hidden ? 'What flies from here is not known' : rows.length ? `${rows.length} air group${rows.length === 1 ? '' : 's'} based here` : 'No air group is based here',
-    note: `${c.note} ${c.build} Aircraft take off from an airfield and come back to it. A fighter group patrols its sky, sticks with a bomber group as escort, ${closeRules(g) ? 'flies ground support for the armies, ' : ''}or rests; any group can fly one raid a month, planned from its target.`,
+    // (What a group can do is said where one could be: a place with no airfield says only how to lay one out.)
+    note: !c.field ? `${c.note} ${c.build}` : `${c.note} ${c.build} A fighter group patrols its sky, sticks with a bomber group as escort, ${closeRules(g) ? 'flies ground support for the armies, ' : ''}or rests; any group can fly one raid a month, planned from its target.`,
     top: [{ label: 'PLAN A RAID', act: 'open:raids', ok: up, tip: 'Pick the kind of raid, then the target: you see the chance of success and the losses to expect, then choose which groups fly it together.' }, reportsDoor(g)],
-    sections: [{ heading: 'THE AIR GROUPS', text: rows.length || c.hidden ? '' : c.field ? `Order aircraft from ${orderDoor()}, or move a group here from another airfield.` : '', rows }],
+    sections: c.field ? [{ heading: 'THE AIR GROUPS', text: rows.length || c.hidden ? '' : `Order aircraft from ${orderDoor()}, or move a group here from another airfield.`, rows }] : [],
   };
 }
 
@@ -133,11 +135,11 @@ function groupPage(g: Game, id: number): Page | null {
   }
   if (mv?.order === 'aboard') {
     const to = airGroupDecks(g, id).filter((d) => !d.why);
-    top.push({ label: 'BACK ABOARD', act: to.length === 1 ? `aboard:${id}:${to[0].fleet}` : `open:aboard:${id}`, ok: up && !mv.why, tip: mv.why ?? `${to.length === 1 ? `To the ${to[0].name}, ${to[0].where}. ` : ''}${mv.price}` });
+    top.push({ label: 'BACK ABOARD', act: to.length === 1 ? `aboard:${id}:${to[0].fleet}` : `open:aboard:${id}`, ok: up && !mv.why, tip: mv.why ?? `${to.length === 1 ? `To ${theUnit(to[0].name)}, ${to[0].where}. ` : ''}${mv.price}` });
   }
   return {
-    id: `group:${id}`, title: x.name.toUpperCase(), headline: `${craft(x)} ${deck ? 'aboard the' : x.ashore >= 0 ? 'ashore at' : 'at'} ${deck ? x.baseName : placeName(x.baseName)}`,
-    note: `${x.schools ? `${x.schools} ` : ''}${groupLines(x).join(' ')}${x.ashore >= 0 ? ` A carrier wing${x.fleetName ? ` of the ${x.fleetName}` : ''}, ordered ashore: while it is here its carriers fight as empty carriers.` : ''}`,
+    id: `group:${id}`, title: x.name.toUpperCase(), headline: `${craft(x)} ${deck ? 'aboard' : x.ashore >= 0 ? 'ashore at' : 'at'} ${deck ? theUnit(x.baseName) : placeName(x.baseName)}`,
+    note: `${x.schools ? `${x.schools} ` : ''}${groupLines(x).join(' ')}${x.ashore >= 0 ? ` A carrier wing${x.fleetName ? ` of ${theUnit(x.fleetName)}` : ''}, ordered ashore: while it is here its carriers fight as empty carriers.` : ''}`,
     top,
     sections: [{ heading: 'STANDING ORDERS', text: 'What it does between raids.', rows: jobs }, { heading: 'RAIDS', text: 'One raid a month. A raid is flown the moment you order it, and the group is away until next month.', rows: raids }],
   };
@@ -209,9 +211,11 @@ function staffHead(g: Game, x: StaffPick, group: number, up: boolean): Page['sec
   const other = swap ? staffPick(g, swap, raidTargetsFor(g, swap, group), group) : null;
   // (A raid that is sure to succeed can still be no use: too few aircraft to do anything there, or more of his own lost.)
   const one = x.of < 2, sure = sureChance(p) >= STAFFPICK.least;
+  // ("At Balikpapan", but against a fleet: "at Southern Expeditionary Fleet" stood here until 26 December 2026.)
+  const there = x.kind === 'fleet' ? `against ${theUnit(t.name)}` : x.kind === 'strike' ? `in the ${t.name.replace(/^the /i, '')}` : g.regions[t.id]?.name === t.name ? inOrAt(g.regions[t.id]) : `at ${placeName(t.name)}`;
   const none = !gains(p) ? `${one ? 'This raid would do too little to be worth the flight' : 'None of these would do enough to be worth the flight'} this month.`
-    : sure ? (one ? `This raid should cost you more aircraft than it costs the enemy, though its chance is ${chance}.` : `None of these is worth its losses this month. The surest, at ${t.name} (${chance}), should cost you more aircraft than it costs the enemy.`)
-    : one ? `This raid is not worth its losses this month: its chance is ${chance}.` : `None of these is worth its losses this month. The best chance is ${chance}, at ${t.name}.`;
+    : sure ? (one ? `This raid should cost you more aircraft than it costs the enemy, though its chance is ${chance}.` : `None of these is worth its losses this month. The surest, ${there} (${chance}), should cost you more aircraft than it costs the enemy.`)
+    : one ? `This raid is not worth its losses this month: its chance is ${chance}.` : `None of these is worth its losses this month. The best chance is ${chance}, ${there}.`;
   return [{
     heading: STAFF_SAYS, text: `${none} ${other?.pick ? `${swap === 'night' ? 'By night' : 'By day'} there is a better raid:` : 'Wait until more of your aircraft are ready, or pick another kind of raid.'}`,
     rows: other?.pick ? [staffRow(g, other.pick, up, other.pick.plan.title)] : [],
@@ -342,8 +346,9 @@ function targetsPage(g: Game, kind: RaidKind, group: number): Page | null {
     const p = plans.get(t.id) ?? previewRaid(g, kind, t.id, lead, true);
     const lines = [`${t.far[0].toUpperCase()}${t.far.slice(1)}. ${t.what ? `${t.what[0].toUpperCase()}${t.what.slice(1)}.` : ''} ${t.groups} of your groups could fly it.`];
     if (p.why) lines.push(p.why);
-    else if (kind === 'recon') lines.push(`${p.verdict}. ${p.effects[0]}`);
-    else lines.push(`With ${staffPickOn(g) ? whoGoes(p) : p.seats.filter((s) => s.picked).map((s) => s.name).join(', ')}: ${lossLine(p)}`, ...p.effects.slice(0, 1));
+    // (What a flight shows is the same at every place: it is said once, over the list, where it stood in each of a hundred rows.)
+    else if (kind === 'recon') lines.push(`${p.verdict}.`);
+    else lines.push(`With ${staffPickOn(g) ? whoGoes(p) : p.seats.filter((s) => s.picked).map((s) => s.name).join(', ')}: ${lossLine(p)}`, ...p.effects.slice(0, 1).map((e) => e.replace(` ${skyWon()}`, '')));
     const act = kind === 'recon' ? `scout:${p.picked[0]}:${t.id}` : `open:plan:${kind}:${t.id}:${p.picked.join('.')}`;
     return { nat: t.holder, title: t.name, lines, buttons: [{ label: kind === 'recon' ? 'SEND THE FLIGHT' : 'PLAN THIS RAID', act, ok: up && !p.why, tip: p.why ?? (kind === 'recon' ? '' : 'Choose which groups fly it, and see what meeting up is worth, before you give the order.') }] };
   };
@@ -360,7 +365,7 @@ function targetsPage(g: Game, kind: RaidKind, group: number): Page | null {
     id: group >= 0 ? `raid:${kind}:${group}` : `raid:${kind}`, title: k.label.toUpperCase(),
     headline: all.length ? `${all.length} target${all.length === 1 ? '' : 's'} in reach, ${sections.length > 1 ? 'by country' : 'nearest first'}`
       : lay ? `No target is in reach. Your aircraft could reach the enemy from ${placeName(lay)} if it had an airfield${layBy(g)}` : 'No target is in reach',
-    note: k.blurb, top: [{ label: 'BACK', act: group >= 0 ? `open:group:${group}` : 'open:raids', ok: true, tip: '' }],
+    note: kind === 'recon' && raidFogOn(g) ? SEEN_NOTE : kind === 'superiority' && all.length ? `${k.blurb} ${skyWon()}` : k.blurb, top: [{ label: 'BACK', act: group >= 0 ? `open:group:${group}` : 'open:raids', ok: true, tip: '' }],
     sections: [...head, ...sections],
   };
 }
@@ -372,7 +377,7 @@ function planPage(g: Game, kind: RaidKind, target: number, picked: number[]): Pa
   const link = (list: number[]): string => `open:plan:${kind}:${target}:${list.join('.')}`;
   const seat = (s: RaidPlan['seats'][number]): PageRow => ({
     nat: g.human ?? '', title: s.name,
-    lines: [`${num(s.aircraft)} ${s.kind === 'ftr' ? 'fighters' : s.kind === 'bmr' ? 'bombers' : 'aircraft'} ${s.ship >= 0 ? 'aboard the' : 'at'} ${s.ship >= 0 ? s.baseName : placeName(s.baseName)}. ${s.why ?? `${s.note[0].toUpperCase()}${s.note.slice(1)}.`}${s.locked ? ' It goes because it is ordered to stick with its bombers.' : ''}`],
+    lines: [`${num(s.aircraft)} ${s.kind === 'ftr' ? 'fighters' : s.kind === 'bmr' ? 'bombers' : 'aircraft'} ${s.ship >= 0 ? 'aboard' : 'at'} ${s.ship >= 0 ? theUnit(s.baseName) : placeName(s.baseName)}. ${s.why ?? `${s.note[0].toUpperCase()}${s.note.slice(1)}.`}${s.locked ? ' It goes because it is ordered to stick with its bombers.' : ''}`],
     buttons: s.why ? [] : s.picked
       ? [{ label: 'LEAVE IT OUT', act: link(p.picked.filter((id) => id !== s.id)), ok: !s.locked, tip: s.locked ? 'Change its standing order to take it off escort.' : '' }]
       : [{ label: 'ADD IT TO THE RAID', act: link([...p.picked, s.id]), ok: true, tip: s.kind === 'ftr' ? 'It goes as escort, and leaves its patrol for the rest of the month.' : 'Bombers that meet up lose fewer of their number.' }],
@@ -397,7 +402,7 @@ function planPage(g: Game, kind: RaidKind, target: number, picked: number[]): Pa
       // (Fog on raids: what the side knows of the target's defences, and the forecast's band.)
       ...(p.fog && !p.why ? [{ heading: 'WHAT IS KNOWN OF ITS DEFENCES', text: [p.fog.fighters, p.fog.guns, p.fog.damage, p.fog.band].filter(Boolean).join('\n'), rows: [] as PageRow[] }] : []),
       { heading: 'RISING TO MEET THEM', text: p.fog && !p.fog.live ? (p.meets.length ? 'Only the groups whose airfields are in sight are named: more may come.' : 'No enemy fighter is known for sure to be in reach. Scout it to see what is there.') : p.meets.length ? '' : 'No enemy fighters are in reach.', rows: p.meets.map((m) => ({ nat: m.nat, title: m.name, lines: [`${num(m.ftr)} fighters ${m.afloat ? 'aboard the' : 'at'} ${m.afloat ? m.baseName : placeName(m.baseName)}: about ${num(m.able)} can meet the raid.`], buttons: [] })) },
-      { heading: 'THE BATTLE TICKET', text: p.lines.map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`).join('\n'), rows: [] },
+      { heading: 'THE BATTLE TICKET', text: ticketText(g, p.lines, kind === 'fleet' || kind === 'strike' ? -1 : target, false), rows: [] },
       { heading: 'CANNOT GO', text: '', rows: cannot.slice(0, 8).map(seat) },
     ].filter((s) => s.rows.length || s.text),
   };
@@ -417,7 +422,7 @@ function scoutPage(g: Game, id: number): Page | null {
   if (sections.length === 1) sections[0].heading = 'PROVINCES';
   return {
     id: `scout:${id}`, title: `A RECONNAISSANCE  ·  ${x.name.toUpperCase()}`, headline: all.length ? `${all.length} province${all.length === 1 ? '' : 's'} it could photograph, ${sections.length > 1 ? 'by country' : 'nearest first'}` : x.scouted ? 'It has flown its reconnaissance this month' : 'Nothing in its reach is hidden',
-    note: `${raidFogOn(g) ? `${SEEN_TWO} Its fighters, its guns and the damage to it are seen too, and remembered after.` : 'A few aircraft photograph one province and the ground beside it: every army there is seen whole until the month ends.'} One flight a month for each group, beside its raid, and it keeps its patrol.`,
+    note: `${raidFogOn(g) ? SEEN_NOTE : 'A few aircraft photograph one province and the ground beside it: every army there is seen whole until the month ends.'} One flight a month for each group, beside its raid, and it keeps its patrol.`,
     top: [{ label: 'BACK', act: `open:group:${id}`, ok: true, tip: '' }], sections,
   };
 }
@@ -436,7 +441,7 @@ function rebasePage(g: Game, id: number): Page | null {
     return {
       id: `rebase:${id}`, title: `ASHORE  ·  ${x.name.toUpperCase()}`,
       headline: fields.length ? `${fields.length} airfield${fields.length === 1 ? '' : 's'} on the shore where its fleet is` : 'No friendly airfield is in reach of its fleet',
-      note: `${x.name} is aboard the ${x.baseName}. A wing can fly ashore to the airfield of the harbour its fleet lies in, or from sea to a friendly airfield on that sea. Ashore it is an air group like any other. ${x.wingMove?.why ?? x.wingMove?.price ?? ''}`,
+      note: `${x.name} is aboard ${theUnit(x.baseName)}. A wing can fly ashore to the airfield of the harbour its fleet lies in, or from sea to a friendly airfield on that sea. Ashore it is an air group like any other. ${x.wingMove?.why ?? x.wingMove?.price ?? ''}`,
       top: [{ label: 'BACK', act: `open:group:${id}`, ok: true, tip: '' }], sections: [{ heading: 'AIRFIELDS', text: '', rows: fields }],
     };
   }
@@ -569,6 +574,19 @@ function raidSide(g: Game, r: AirReport): 'att' | 'def' | null {
 }
 
 /**
+ * A raid that did next to nothing and cost next to nothing: what it did is worth less than two aircraft, on the scale
+ * its losses are counted on, with fewer than two shot down and no more than one in twenty of its own lost (the after
+ * card's own word and measure for such a raid, airfought.ts LITTLE). Such a raid is won or lost by a single aircraft,
+ * so 16 bombers that stopped less than 1% of Warsaw's work read "raid succeeded".
+ */
+function littleDone(r: AirReport): boolean {
+  if (r.mission === 'superiority' || r.worth === undefined || r.worth >= 2 || fell(r.def) >= 2) return false;
+  if ((r.ships ?? []).some((x) => shipList(x.sunk) !== 'no ships')) return false;
+  const sent = r.att.reduce((n, x) => n + x.ftr + x.bmr, 0);
+  return fell(r.att) <= Math.max(1, LITTLE.lost * sent);
+}
+
+/**
  * How it went, as that side reads it. The rules judge a raid by what it did against what it cost (the harm done and
  * the defenders shot down, against the raiders lost), which is not whether the bombs fell: a raid can strike its
  * target and still cost more than it was worth, so a raid that did not pay is never said to have been "beaten off"
@@ -578,6 +596,9 @@ function raidSide(g: Game, r: AirReport): 'att' | 'def' | null {
  */
 function raidVerdict(r: AirReport, side: 'att' | 'def'): string {
   if (r.mission === 'superiority') {
+    // (No fighter came up, so there was no fight to win: half of all sweeps, and each read as a "decisive victory" with
+    // no aircraft lost on either side, or as a decisive defeat to the player whose sky it was. The air tester, 26 Dec 2026.)
+    if (!r.def.length) return r.sky ? (side === 'def' ? 'Sky lost without a fight' : 'Sky won without a fight') : side === 'def' ? 'No fight, and the sky held' : 'No fight, and the sky not won';
     // (The fight and the sky can disagree: a sweep can win its fight and not the sky. Then the verdict says "but",
     // so the two halves do not read as a contradiction; where they agree a comma is enough.)
     const fight = side === 'def' ? FLIP[r.level] ?? r.level : r.level;
@@ -586,6 +607,7 @@ function raidVerdict(r: AirReport, side: 'att' | 'def'): string {
     const skyWord = side === 'def' ? (r.sky ? 'lost' : 'held') : r.sky ? 'won' : 'not won';
     return agree ? `${fight}, sky ${skyWord}` : `${fight}, but the sky ${skyWord}`;
   }
+  if (littleDone(r)) return side === 'def' ? 'Little harm done' : 'Little gained';
   if (!r.def.length) return side === 'def' ? 'Not intercepted' : 'Unopposed';
   return r.won ? (side === 'def' ? 'Raid got through' : 'Raid succeeded') : side === 'def' ? 'Raid made to pay' : 'Raid cost too much';
 }
@@ -602,12 +624,57 @@ function raidTitle(g: Game, r: AirReport): string {
 const planes = (ftr: number, bmr: number): string => ([[ftr, 'fighter'], [bmr, 'bomber']] as [number, string][]).filter(([n]) => n >= 1).map(([n, w]) => `${num(n)} ${w}${Math.round(n) === 1 ? '' : 's'}`).join(', ') || 'no aircraft';
 const fell = (ss: AirSide[]): number => ss.reduce((n, x) => n + x.lostFtr + x.lostBmr, 0);
 const lostWord = (n: number): string => (n >= 1 ? num(n) : 'no');
+/** What brought raiders down where no fighter rose: the guns the ticket names, or nothing said where it names none. */
+const toGuns = (r: AirReport): string => (r.def.length || fell(r.att) < 1 ? '' : r.lines.some((l) => l.label === "Ships' guns") ? " to the ships' guns" : r.lines.some((l) => l.label === 'Flak') ? ' to flak' : '');
 /**
  * What each side lost, in a sentence or two. Never "of" a number sent: a report keeps each group's whole strength,
  * not the share of it that flew or rose (a night raid is met by a few of a group's fighters), so "lost 0 of 476"
  * would say that 476 fought. The groups and their strengths are in the rows below.
  */
-const raidBill = (r: AirReport): string => `The raid lost ${lostWord(fell(r.att))} aircraft. ${r.def.length ? `The defence lost ${lostWord(fell(r.def))}.` : 'No fighters came up.'}`;
+const raidBill = (r: AirReport): string => `The raid lost ${lostWord(fell(r.att))} aircraft${toGuns(r)}. ${r.def.length ? `The defence lost ${fell(r.def) >= 1 ? num(fell(r.def)) : 'none'}.` : 'No fighters came up.'}`;
+
+/** The first sentence of what a raid did, for its row in the month's list: the rest is on its report's page. */
+const didFirst = (r: AirReport): string => /^.+?[a-z%)]\.(?= |$)/.exec(r.result)?.[0] ?? r.result;
+
+/**
+ * The battle ticket as these pages print it, a line for each of the rules' own. Read by a newcomer (the air tester, 26
+ * December 2026, 378 reports from 79 saved wars): "no commander named against no commander named" is left out; whose
+ * equipment is how much better is said beside it, where the ticket has "Attacker up 8%, Attacker up 8%, Defender up 8%"
+ * in a row of their own; a chain of radar stations is called by its name only at home (British India has no Chain Home);
+ * and of a raid that has been flown the ticket says who met it, not who can.
+ */
+function ticketText(g: Game, lines: AirReport['lines'], region: number, flown: boolean): string {
+  const words = (l: AirReport['lines'][number]): string => {
+    let value = l.value, effect = l.effect ?? '';
+    if (l.label === 'Commanders' && !effect && value === 'no commander named against no commander named') return '';
+    if (l.label === 'Equipment') {
+      const kit = value.split('; '), by = effect.split(', ').map((x) => /(up|down) (\d+)%$/.exec(x));
+      if (kit.length === by.length && by.every(Boolean)) return `Equipment: ${kit.map((x, i) => `${x}, ${by[i]![2]}% ${by[i]![1] === 'up' ? 'better' : 'worse'}`).join('; ')}`;
+    }
+    const r = g.regions[region];
+    if (l.label === 'Radar' && r && !homeland(r, r.ctrl)) value = value.replace(/^(Chain Home|The Kammhuber Line) gives/, `${g.nations[r.ctrl]?.adj ?? ''} radar gives`.trim());
+    if (l.label === 'Readiness') effect = effect.replace(/^A worn fleet/, 'A worn group');
+    effect = effect
+      .replace(/^About ([\d,]+) of the defending fighters can meet the raids$/, (_, n: string) => (n === '0' ? `${flown ? 'None' : 'Next to none'} of the defending fighters ${flown ? 'met' : 'can meet'} the raid` : `About ${n} of the defending fighters ${flown ? 'met' : 'can meet'} the raid`))
+      .replace(/about ([\d,]+) fighters can meet the raid\.$/, (_, n: string) => (n === '0' ? `${flown ? 'none of them met' : 'next to none of them can meet'} the raid.` : `about ${n} fighter${n === '1' ? '' : 's'} ${flown ? 'met' : 'can meet'} the raid.`));
+    return `${l.label}: ${value}${effect ? ` (${effect})` : ''}`;
+  };
+  return lines.map(words).filter(Boolean).join('\n');
+}
+
+/**
+ * Over the rows of those who met a raid: how many of them truly did. The rows give each group's whole strength, so five
+ * groups with 956 fighters stood under "rose to meet them" on a night when one of them found the bombers.
+ */
+function whoRose(r: AirReport): { heading: string; text: string } {
+  const line = (label: string) => r.lines.find((l) => l.label === label);
+  if (!r.def.length) return { heading: 'ROSE TO MEET THEM', text: 'No fighters came up.' };
+  // (Bombs on an airfield with no fighter in the air: the rows are the groups hit where they stood.)
+  if (line('In range to intercept')?.value === 'No enemy fighters') return { heading: 'CAUGHT ON THE GROUND', text: 'No fighters came up. These groups were hit at their airfield.' };
+  const n = /^About ([\d,]+) of the defending fighters/.exec(line('Forces')?.effect ?? '')?.[1];
+  const had = num(r.def.reduce((k, x) => k + x.ftr, 0)), dark = r.lines.some((l) => l.label === 'Night');
+  return { heading: 'ROSE TO MEET THEM', text: n === undefined ? '' : n === '0' ? `None of the ${had} fighters in range found the raid${dark ? ' in the dark' : ''}.` : `About ${n} of the ${had} fighters in range ${dark ? 'found the raid in the dark' : 'met the raid'}.` };
+}
 
 /**
  * The raids whose reports are the player's to read now, newest first: every raid flown by his side or against it
@@ -658,7 +725,7 @@ function raidReportPage(g: Game, id: number): Page | null {
   const sky = skyWords(g, r);
   const unready = r.surprise ? ' Caught unready: war was declared this month, so the harbour had no warning, its fighters and guns were not manned, and the ships lay at their moorings.' : '';
   const where: PageButton[] = r.zone >= 0 ? [{ label: `GO TO ${r.place.replace(/^the /i, 'THE ').toUpperCase()}`, act: `goto:sea:${r.zone}`, ok: true, tip: 'Looks at the place on the map.' }]
-    : r.region >= 0 ? [{ label: `GO TO ${r.place.toUpperCase()}`, act: `goto:region:${r.region}`, ok: true, tip: 'Looks at the place on the map.' }] : [];
+    : r.region >= 0 ? [{ label: `GO TO ${placeName(r.place).toUpperCase()}`, act: `goto:region:${r.region}`, ok: true, tip: 'Looks at the place on the map.' }] : [];
   return {
     id: `airreport:${id}`, title: `THE RAID REPORT  ·  ${r.place.replace(/^the /i, '').toUpperCase()}`,
     headline: `${raidTitle(g, r)}: ${raidVerdict(r, side).toLowerCase()}`,
@@ -670,9 +737,9 @@ function raidReportPage(g: Game, id: number): Page | null {
     ],
     sections: [
       { heading: side === 'att' ? 'FLEW THE RAID' : 'THE RAIDERS', text: '', rows: r.att.map(row) },
-      { heading: 'ROSE TO MEET THEM', text: r.def.length ? '' : 'No fighters came up.', rows: r.def.map(row) },
+      { ...whoRose(r), rows: r.def.map(row) },
       { heading: 'THE SHIPS UNDER ATTACK', text: '', rows: ships },
-      { heading: 'THE BATTLE TICKET', text: r.lines.map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`).join('\n'), rows: [] },
+      { heading: 'THE BATTLE TICKET', text: ticketText(g, r.lines, r.region, true), rows: [] },
     ].filter((s) => s.rows.length || s.text),
   };
 }
@@ -680,10 +747,13 @@ function raidReportPage(g: Game, id: number): Page | null {
 function raidReportsPage(g: Game): Page | null {
   const all = raidsToRead(g);
   const row = ({ r, side }: { r: AirReport; side: 'att' | 'def' }): PageRow => ({
-    nat: r.attNat, title: raidTitle(g, r), lines: [`${raidVerdict(r, side)}. ${raidBill(r)}`],
+    nat: r.attNat, title: raidTitle(g, r), lines: [`${raidVerdict(r, side)}. ${raidBill(r)}`, didFirst(r)].filter(Boolean),
     buttons: [{ label: 'READ THE REPORT', act: `open:airreport:${r.id}`, ok: true, tip: 'Who flew, who rose to meet them, what each lost, and the battle ticket.' }],
   });
-  const flown = all.filter((x) => x.side === 'att'), met = all.filter((x) => x.side === 'def');
+  // (His own country's raids first, then his allies': the newest first in each. In a war with a busy ally his one raid
+  // of the month stood among nine of hers.)
+  const flownAll = all.filter((x) => x.side === 'att'), met = all.filter((x) => x.side === 'def');
+  const his = (x: { r: AirReport }): boolean => x.r.att.some((u) => u.nat === g.human), flown = [...flownAll.filter(his), ...flownAll.filter((x) => !his(x))];
   const up = humanUp(g);
   return {
     id: 'airreports', title: "THE MONTH'S RAIDS",
@@ -731,7 +801,8 @@ function crewsPage(g: Game, id: number): Page | null {
   const tour = tourOf(f.nat), word = flownWord(f.nat), words = `${word}s`, named = carriesNames(f.nat);
   const shot = (k: number): string => (k === 1 ? 'a fighter shot down' : `${num(k)} fighters shot down`);
   // An American bomber goes by its name; any other by its marking, with the word its crew calls it by where it has one.
-  const called = (m: { name: string; mark: string }): string => (m.mark && m.mark !== m.name ? `${m.mark}, ${m.name}` : m.name);
+  // (One that is only numbered is "No. 7", not "7, No. 7".)
+  const called = (m: { name: string; mark: string }): string => (m.mark && m.mark !== m.name && m.name !== `No. ${m.mark}` ? `${m.mark}, ${m.name}` : m.name);
   const bombers: PageRow[] = shown.map((r) => {
     const toGo = tour - r.crew;
     return {
@@ -874,7 +945,7 @@ export function airAct(g: Game, action: string, fought?: FoughtAir): AirActResul
     const name = g.airFleets.find((f) => f.id === id)?.name ?? 'The wing';
     const ok = orderAboard(g, id, Number(part[2]));
     // Where the fleet had raised a wing of this kind meanwhile the two are one again, and the page is the fleet's.
-    return { ok, note: ok ? `The ${name} is back aboard the ${fleet?.name ?? 'fleet'}.` : 'It cannot go aboard there now.', open: ok && !g.airFleets.some((f) => f.id === id) ? `wings:${part[2]}` : `group:${id}` };
+    return { ok, note: ok ? `${theUnit(name).replace(/^the /, 'The ')} is back aboard ${fleet ? theUnit(fleet.name) : 'its fleet'}.` : 'It cannot go aboard there now.', open: ok && !g.airFleets.some((f) => f.id === id) ? `wings:${part[2]}` : `group:${id}` };
   }
   return null;
 }

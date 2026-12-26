@@ -78,9 +78,10 @@ export const bomberMark = (g: Game, f: AirFleet, b: BomberRow, turn = g.turn): B
  * A unit's name inside a sentence (the UI director, 20 November 2026): a group named in English takes 'the' ('the 8th
  * Bomb Group', 'the 9th Corps', 'the Home Fleet'); codes, 'No.' names and names in their own language stay bare
  * ('No. 5 Group', 'Kampfgeschwader 4'), by the air battle's own rule (battle/air/names.ts), so a group reads the same
- * in the dispatches and in the news. An army called by a name after the word stays bare too ('Army Karpaty').
+ * in the dispatches and in the news. An army called by a name after the word stays bare too ('Army Karpaty'), and so
+ * does a fleet called by a letter ('Force H', and 'Force H strike wing' with it).
  */
-export const theUnit = (name: string): string => (/^the /i.test(name) || !takesThe(name) || /^(?:Army|Corps|Group) (?!of )[A-Z]/.test(name) ? name : `the ${name}`);
+export const theUnit = (name: string): string => (/^the /i.test(name) || !takesThe(name) || /^(?:Army|Corps|Group) (?!of )[A-Z]|^Force [A-Z]\b/.test(name) ? name : `the ${name}`);
 
 /** A place's name inside a sentence: the few English gives 'the' ('the Ruhr', 'the Crimea'). The map's label stays bare. */
 const THE_PLACES = new Set(['Ruhr', 'Rhineland', 'Saar', 'Palatinate', 'Crimea', 'Caucasus', 'Ukraine', 'Balkans', 'Netherlands']);

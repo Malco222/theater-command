@@ -240,7 +240,7 @@ describe('standing orders', () => {
     expect(jobs[jobs.length - 1].key).toBe('rest');
     const escorts = jobs.filter((j) => j.key.startsWith('escort:'));
     expect(escorts.length).toBeGreaterThan(0);
-    for (const j of escorts) { expect(j.why).toBeNull(); expect(j.label).toMatch(/^Escort the (Kampfgeschwader \d+|\d+\. Fliegerdivision)$/); expect(j.forecast).toMatch(/Sticks with/); expect(group(g, Number(j.key.split(':')[1])).kind).toBe('bmr'); }
+    for (const j of escorts) { expect(j.why).toBeNull(); expect(j.label).toMatch(/^Escort (Kampfgeschwader \d+|the \d+\. Fliegerdivision)$/); expect(j.forecast).toMatch(/Sticks with/); expect(group(g, Number(j.key.split(':')[1])).kind).toBe('bmr'); }
     // Bombers have no escort job: they stand ready, or rest.
     expect(groupJobs(g, mine(g, 'bmr')[0].id).map((j) => j.key)).toEqual(['patrol', 'rest']);
     expect(groupJobs(g, mine(g, 'bmr')[0].id)[0].label).toBe('Support the armies');

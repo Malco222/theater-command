@@ -28,6 +28,7 @@ import { lookAt } from './look';
 import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaReckoned, seaSide, shipCount, shipList, surfaceShips, zoneOf } from './navy';
 import { seaWhat, seaWhere } from './sea-words';
 import { RES, needOf } from './resources';
+import { theUnit } from './bombers';
 import type { AirFleet, AirMission, Fleet, Game, Region, Ships } from './types';
 import { weatherOn, whyNotSky, zoneOfSea } from './weather';
 import { inCampaign } from './aircampaigns';
@@ -482,7 +483,7 @@ export function wingCards(g: Game, c: Fleet): WingCard[] {
     return {
       id: w.id, fleet: c.id, kind, name: w.name, label: kind === 'ftr' ? 'Carrier fighters' : 'Strike aircraft', brief: kind === 'ftr' ? 'Fleet cover · escort' : 'Ships · harbours · coast',
       aircraft: n, est, ready: w.ready, doing, flew: away, range: kind === 'ftr' ? R.ftr : R.bmr, lost: w.lost[kind],
-      where: `Aboard the ${c.name}`, whyNotAshore: whyNoShore(g, w),
+      where: `Aboard ${theUnit(c.name)}`, whyNotAshore: whyNoShore(g, w),
       note: short <= 0 ? 'At full strength.' : atSea(c) ? `${plural(short, 'aircraft', 'aircraft')} short. No replacements reach a deck at sea: bring the fleet into harbour.` : `${plural(short, 'aircraft', 'aircraft')} short: made up from the reserve while the fleet lies in harbour.`,
     };
   });
