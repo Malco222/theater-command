@@ -406,6 +406,23 @@ describe('said once for every month (25 December 2026: the same press as each mo
     expect(TC.act('moves:keep:1').note).toMatch(/^From now on the corps that wait in the rear go up as each month opens\. (One|1) corps is on the road to Diyarbakir/);
   }, 120000);
 
+  // (The newcomer's playtest of 26 December 2026: Italy at peace in April 1940, whose campaign aims at Britain, was told to
+  // send eight corps to Liege and the Rhineland, where Germany was at war with Britain, "on the border with" it.)
+  it('at peace nobody is sent to the front of an ally\u2019s own war, and an ally\u2019s quiet border still counts', () => {
+    (TC as unknown as { start: (o: object) => void }).start({ human: 'ITA', seed: 5, view: 'grand' });
+    const g = loadGame(TC.save().text)!, beyond = g.regions.find((r) => r.ctrl === 'FRA' && r.nb.some((j) => g.regions[j].ctrl === 'GER'))!.id;
+    expect(allied(g, 'ITA', 'GER')).toBe(true);
+    if (!atWar(g, 'GER', 'UK')) setWar(g, 'GER', 'UK');
+    addCorps(g, 'UK', 'British Expeditionary Force', 'inf', 3, beyond, {});
+    const near = (x: Game): string[] => planReserves(loadGame(saveGame(x))!)!.now.fronts.map((f) => x.regions[f.region].ctrl!);
+    expect(planReserves(g)!.now.eve).toBe(true);
+    expect(near(g).length).toBeGreaterThan(0);
+    expect(near(g)).not.toContain('GER');
+    // (the same border, were Germany at peace with Britain too, is one to stand on: Romania's, before the war with Russia)
+    for (const n of Object.values(g.nations)) n.atWar = n.id === 'GER' ? [] : n.atWar.filter((x) => x !== 'GER');
+    expect(near(g)).toContain('GER');
+  }, 120000);
+
   it('while it stands, no row of the list asks for that press', () => {
     const { g } = tired();
     const rows = (): string[] => TC.view().todo.map((r) => r.t).filter((t) => /CORPS (WAIT IN THE REAR|STAND FAR FROM THE FRONT)$/.test(t));

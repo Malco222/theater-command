@@ -178,8 +178,12 @@ function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null
   const out: Beside[] = [];
   const foe = eve ? (u: Corps): boolean => !u.dead && u.kind !== 'fort' && eve.has(u.nat) && fights(u) : threatTo(g, me);
   const theirs = (nat: string): boolean => (eve ? eve.has(nat) : atWar(g, me, nat));
+  // (The newcomer's playtest of 26 December 2026: Italy, at peace with everyone in April 1940, was told to send eight corps
+  // to Liege and the Rhineland, for its campaign aims at Britain and Germany was fighting Britain there.) At peace an ally's
+  // border counts as his only where that ally is at peace with the country too: a front of the ally's own war is no border.
+  const allysWar = (host: string): boolean => !!eve && host !== me && [...eve].some((n) => atWar(g, host, n));
   for (const r of g.regions) {
-    if (!r.ctrl || !(r.ctrl === me || allied(g, me, r.ctrl)) || !r.nb.length) continue;
+    if (!r.ctrl || !(r.ctrl === me || allied(g, me, r.ctrl)) || !r.nb.length || allysWar(r.ctrl)) continue;
     let front = false, foes = 0, weight = 0, dark = false;
     for (const j of r.nb) {
       const x = g.regions[j];
