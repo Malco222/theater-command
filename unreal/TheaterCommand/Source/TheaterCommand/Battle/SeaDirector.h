@@ -348,10 +348,10 @@ namespace SeaDirector
 		double CrewAt = -1.0e9;
 		double Silent = 0.0; // (for so long the gun filmed has not fired)
 		std::vector<int> Left;
-		/** When each ship's end began (the show's word), the acts of theirs already shown (ship's key times 2 and the act), and how
-		 * many pictures small ships' ends have had. */
+		/** When each ship's end began (the show's word), the acts of theirs already shown (ship's key times 2 and the act), the ships
+		 * whose end has had a picture, and how many of those small ships had. */
 		std::map<int, std::pair<double, std::string>> EndsAt;
-		std::vector<int> Acted;
+		std::vector<int> Acted, Ended;
 		int SmallEnds = 0;
 		/** Every bow in the sea, watched; one that is to be the next picture is all but there; when such a picture was last shown,
 		 * and one of a deck drenched (seconds of film). */

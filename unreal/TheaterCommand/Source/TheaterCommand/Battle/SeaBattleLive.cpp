@@ -496,6 +496,24 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 		In.Beside.Of = [](const void* Context, int Key) { return static_cast<const AAirStage*>(Context)->BesideShip(Key); };
 		In.Beside.Context = Stage.Get();
 	}
+	// (and whether a ship that goes down burns: her smoke hides her from the film on her lee side)
+	struct FFireWatch { const AAirStage* Stage; double Now; } FireWatch{ Stage.Get(), BattleT };
+	if (Stage)
+	{
+		In.Alight.Of = [](const void* Context, int Key) { const FFireWatch& Of = *static_cast<const FFireWatch*>(Context); return Of.Stage->FiresOn(Key, Of.Now) > 0; };
+		In.Alight.Context = &FireWatch;
+		In.Great.Of = [](const void* Context, int Key, std::vector<double>& Ahead)
+		{
+			TArray<FStageTurret> Has;
+			if (!static_cast<const AAirStage*>(Context)->Turrets(Key, Has)) return false;
+			for (const FStageTurret& Each : Has)
+			{
+				if (FMath::Abs(Each.Right) < 1.0) Ahead.push_back(Each.Fore);
+			}
+			return true;
+		};
+		In.Great.Context = Stage.Get();
+	}
 	In.MySide = FreeSide;
 	In.RealDt = Dt;
 	In.Pace = L.Action.Asked();

@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <set>
 
@@ -63,6 +64,7 @@ namespace
 		double Black = 0.0; // (seconds of it with the light behind her)
 		double Due = -1.0;  // (when her guns are to fire, as the shot opens; seconds of it after that was called off)
 		double Idle = 0.0;
+		double Dark = 0.0;  // (in light that only grazes her, or none)
 		double Shade = 0.0; // (and with her side in the shade toward us)
 		double Took = 0.0, Rose = 0.0, Lay = 0.0, Sank = 0.0; // (a ship's last: her end's own seconds as the picture opens and as it closes; the most she stands up or lies over in it, degrees; how deep she is at its end, metres)
 		std::string How;
@@ -163,6 +165,17 @@ int main(int Argc, char** Argv)
 	std::map<int, std::unique_ptr<ShipCrew::Fleet>> Living;
 	double Mustered = 0.0; // (what it took to set them there, milliseconds: the game has them there already)
 	const auto HullOf = [&](const SeaShow::ShipOut& Ship) { return Yard.Of(Ship.Class, Ship.Nation, Ship.Key); };
+	// (where the great turrets on her middle line stand: AAirStage::Turrets)
+	const std::function<bool(int, std::vector<double>&)> TurretsOf = [&](int Key, std::vector<double>& Ahead)
+	{
+		const SeaShow::ShipOut* Ship = S.Show->Ship(Key);
+		const AboardBench::Hull* Hull = bCrew && Ship ? HullOf(*Ship) : nullptr;
+		if (!Hull) return false;
+		for (const AboardBench::BigGun& Gun : Hull->Turrets)
+			if (std::fabs(Gun.Pivot.Y) < 1.0) Ahead.push_back(Gun.Pivot.X);
+		return !Ahead.empty();
+	};
+	int Bridges = 0, Abreast = 0; // (pictures from a bridge of a ship with two forward turrets, and of those he stands level with the second)
 	if (bCrew)
 	{
 		std::string Why;
@@ -272,6 +285,7 @@ int main(int Argc, char** Argv)
 	std::map<int, Slick> Oil;
 	double OilSeen = 0.0, OilHides = 0.0; // (seconds of film of a ship going down with her oil burning, and of those with it before her)
 	double Against = 0.0, InLight = 0.0; // (seconds of film with the light behind the ship it shows, and of all that are pictures of her)
+	double Dark = 0.0;                   // (and of those in which next to no sun falls on what one sees of her)
 	double Shaded = 0.0;                 // (and of those that show the side of her that the sun is not on)
 	// (the water of the row "seadrench" as the scene draws it: FHeavyWeather's sheets, thrown by the ships nearest the eye, and the
 	// water of every miss that comes down aboard)
@@ -374,7 +388,22 @@ int main(int Argc, char** Argv)
 	{
 		const double Was = Mustered;
 		const auto Began = std::chrono::steady_clock::now();
-		const SeaLiveEye::Shot P = Film.Frame(S.Looking(Dt), S.T);
+		// (one in two of the ships that sink is set alight as she goes, as AAirStage::Sink does it)
+		SeaLiveEye::Seen In = S.Looking(Dt);
+		In.Alight.Of = [](const void*, int Key) { return (Key / 64 + Key) % 2 == 0; };
+		In.Great = { [](const void* Of, int Key, std::vector<double>& Ahead) { return (*static_cast<const std::function<bool(int, std::vector<double>&)>*>(Of))(Key, Ahead); }, &TurretsOf };
+		const SeaLiveEye::Shot P = Film.Frame(In, S.T);
+		if (std::vector<double> Ahead; P.bCut && bGrand && Film.Showing() == SeaDirector::Kind::Bridge && TurretsOf(Film.On(), Ahead) && Ahead.size() > 1)
+		{
+			const SeaShow::ShipOut& Ship = *S.Show->Ship(Film.On());
+			const double H = Ship.Heading * 3.14159265 / 180.0, Stands = (P.Eye.X - Ship.At.X) * std::sin(H) + (P.Eye.Y - Ship.At.Y) * std::cos(H);
+			std::sort(Ahead.begin(), Ahead.end(), std::greater<>());
+			if (Ahead[1] > 0.0 && Ahead[1] > Ahead[0] - 0.13 * Ship.Long)
+			{
+				++Bridges;
+				Abreast += Stands > Ahead[1] - 0.07 * Ship.Long ? 1 : 0;
+			}
+		}
 		S.Show->Columns.Kept = Film.KeepsColumns();
 		S.Show->Columns.KeptWithin = Film.KeepsWithin();
 		const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count() - (Mustered - Was);
@@ -608,6 +637,11 @@ int main(int Argc, char** Argv)
 			Against += Behind > 2.3 ? Dt : 0.0;
 			const double Lies = On->Heading * 3.14159265 / 180.0, Shown = std::sin(std::atan2(P.Eye.X - On->At.X, P.Eye.Y - On->At.Y) - Lies);
 			const bool bShaded = Shown * std::sin(Film.SunFrom * 3.14159265 / 180.0 - Lies) < 0.0;
+			// (nor does it help her much that the sun grazes that side: how squarely it falls on the side and on the end that he sees)
+			const double Sun_ = Film.SunFrom * 3.14159265 / 180.0 - Lies, View = std::cos(std::atan2(P.Eye.X - On->At.X, P.Eye.Y - On->At.Y) - Lies), Side_ = std::fabs(Shown), End_ = 0.3 * std::fabs(View);
+			const double Falls = (Side_ * std::max(Shown > 0.0 ? std::sin(Sun_) : -std::sin(Sun_), 0.0) + End_ * std::max(View > 0.0 ? std::cos(Sun_) : -std::cos(Sun_), 0.0)) / (Side_ + End_);
+			Dark += Falls < 0.2 ? Dt : 0.0;
+			Now.Dark += Falls < 0.2 ? Dt : 0.0;
 			Shaded += bShaded ? Dt : 0.0;
 			Now.Shade += bShaded ? Dt : 0.0;
 			Now.Black += Behind > 2.3 ? Dt : 0.0;
@@ -770,8 +804,8 @@ int main(int Argc, char** Argv)
 		if (T.What == SeaDirector::Kind::UnderFire || T.What == SeaDirector::Kind::NearMiss || T.What == SeaDirector::Kind::Bracket) { ++Under; UnderHit += T.Splashes + T.Hits > 0; }
 		if (T.Kick > Kick) { Kick = T.Kick; KickIn = std::string(SeaDirector::NameOf(T.What)) + " (shot " + std::to_string(I + 1) + ")"; }
 		if (std::getenv("SEA_DIRECTOR_WORDS"))
-			std::printf("    %3zu %-14s %-7s battle %5.0f, %4.1f s, fills %.2f, off the picture %.1f s, fired %d, splashes %d, hits %d, kick %.0f, shaken %.1f%%, against the light %.1f s, her shaded side %.1f s\n", I + 1, SeaDirector::NameOf(T.What), T.Whom.c_str(), T.At, T.For, T.Share, T.Lost, T.Fired,
-				T.Splashes, T.Hits, T.Kick, 100.0 * T.Shake, T.Black, T.Shade);
+			std::printf("    %3zu %-14s %-7s battle %5.0f, %4.1f s, fills %.2f, off the picture %.1f s, fired %d, splashes %d, hits %d, kick %.0f, shaken %.1f%%, against the light %.1f s, her shaded side %.1f s, dark %.1f s\n", I + 1, SeaDirector::NameOf(T.What), T.Whom.c_str(), T.At, T.For, T.Share, T.Lost, T.Fired,
+				T.Splashes, T.Hits, T.Kick, 100.0 * T.Shake, T.Black, T.Shade, T.Dark);
 		if (T.What == SeaDirector::Kind::Plunge)
 		{
 			++Plunges;
@@ -825,6 +859,7 @@ int main(int Argc, char** Argv)
 	if (bGrand)
 	{
 		Is(Lingers == 0, Said("a ship whose salvo is called off is left: %.0f of %.0f are not", Lingers, CalledOff));
+		Is(Abreast == 0, Said("from her bridge he sees both her forward turrets before him: %.0f of %.0f", Bridges - Abreast, Bridges));
 		Is(NearestWater > 20.0, Said("down on the water no sea nearer than 20 m is in the picture: %.1f m", NearestWater));
 		Is(MostRoll > 0.3 && MostRoll < 12.0, Said("the picture leans with the boat and the ship: %.1f degrees at most", MostRoll));
 		// (felt when something goes off near, and still between: a picture that never stands still says nothing)
@@ -892,7 +927,9 @@ int main(int Argc, char** Argv)
 		// (more of it where the wind blows toward the sun: a ship that goes down burns to leeward, so the camera stands to windward of her)
 		const double Apart = std::fabs(std::remainder(S.Show->WindFrom() - Film.SunFrom * 3.14159265 / 180.0, 2.0 * 3.14159265));
 		Is(Against < (Apart > 1.9 ? 0.25 : 0.2) * InLight, Said("the light is seldom behind the ship it shows: %.0f of %.0f s", Against, InLight));
-		std::printf("  epic: %d of %zu shots; %zu blew up, %d seen; %d of a ship's last; against the light %.0f, her shaded side %.0f of %.0f s; behind burning oil %.1f of %.1f s\n", Epic, Shots.size(), BlewUp.size(), Seen, Lasts, Against, Shaded, InLight,
+		// (a black hull on grey: twelve battles had 16 parts of 100 of it before how squarely the sun falls was weighed, 9 since)
+		if (Film.SunUp > 6.0 && InLight > 60.0) Is(Dark < 0.3 * InLight, Said("nor does it show her for long where next to no sun falls on her: %.0f of %.0f s", Dark, InLight));
+		std::printf("  epic: %d of %zu shots; %zu blew up, %d seen; %d of a ship's last; against the light %.0f, her shaded side %.0f of %.0f s, dark %.0f; behind burning oil %.1f of %.1f s\n", Epic, Shots.size(), BlewUp.size(), Seen, Lasts, Against, Shaded, InLight, Dark,
 			OilHides, OilSeen);
 	}
 	else Is(Epic == 0, "nothing of the row \"seaepic\" without it");

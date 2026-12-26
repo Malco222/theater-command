@@ -29,11 +29,48 @@ thread), never under 2 m; no jolt over 900 degrees a second squared; nothing see
 
 The camera goes behind a torpedo or an aircraft only while there is a run left to go with and no ship lies in its way: begun all
 but there, or as the torpedo left its own ship's side, the picture was given up in the frame it opened, four times in a tenth of a
-second in one battle. A ship is seen from her sunlit side wherever her picture allows it (`Sunny`, beside `Lit`, which
-only keeps the camera out of the sun's own quarter: with that alone her dark side filled 45 seconds of 100 of the shots at one ship,
-and under fire it is under 10 now). A ship that blows up is not given up for another that steams between: her fire stands high over
+second in one battle. A ship that blows up is not given up for another that steams between: her fire stands high over
 any. And where a sinking ship swings across the
 wind, so that her oil burns on the camera's side of her, the picture ends.
+
+**Her sunlit side.** `Lit` only keeps the camera out of the sun's own quarter: with that alone a ship's dark side filled 45
+seconds of 100 of the shots at one ship. So every way round her is weighed by the light on what he would see of her. `Sunny` asks
+which side the sun is on: from her bridge, past her guns and in the low broadside there is none on her dark side at all (it filled
+a third of the picture like a wall), but one: a black outline in front of a low sun's own light, the best pictures of the lot
+(`Glows`). `Bright` asks how squarely it falls on her side and on her end, as much of each as shows: a sun that only grazes a hull
+leaves it as black as one behind it, so then she is seen from ahead or astern, where it does fall on her. Black hulls on
+grey were 16 seconds of 100 with `Sunny` alone, and are 8 now, over twelve battles (none in the pictures of ships that sink); what is
+left is mostly seen from behind an aircraft on its way in, which the light does not choose. Two pictures that nothing asks for just
+then, under her bow and rising over the fleets, are laid aside where she is black.
+
+**From her bridge** he stands a tenth of her length behind the second of her forward turrets, by where they stand on her model
+(`Seen::Great`, `AAirStage::Turrets`): with one share for every ship he stood level with that turret on Yamato, Iowa and Arizona, and had
+an empty foredeck with the ends of its guns at the edge (found by the thread "Playtest sea battles").
+
+### Smoke in the way
+
+Every picture of four battles drawn and looked at showed the camera's other fault: it knew where every hull stood and nothing of the
+smoke. It filmed ships behind the brown cloud of their own salvo, or behind the smoke of a fire to windward, up to ten seconds on end.
+`Battle/SeaVeils.h` tells it, from what the show itself tells: a cloud before the guns for 22 seconds after a salvo, the
+band down the wind of a fire a hit has lit and of a ship afire, a screen being laid, the black column over the oil that burns
+where a ship has gone down, until the battle ends, and a column of water for as long as it stands. A great ship under way has the veil
+of her funnels astern. **A ship that goes down smokes herself**: for certain where she breaks, blows up or burns, one in two of
+the others, and which of them do the stage says (`Seen::Alight`, `AAirStage::FiresOn`; without it each counts for half). Before that was
+known a destroyer's last twelve seconds were filmed through her own black smoke from beginning to end, and no number showed it.
+`Hides` says how much of a line of sight they take, 0 to 1. Of the twenty ways round a ship one is laid aside where more than half
+of her is hidden, now or as far on as the shot is foreseen (for the picture of a hit two thirds, and of an end four fifths: there the
+smoke is the picture), and one that is less hidden is worth more. A shot is left after a second behind smoke that hides nearly all of
+her, unless it shows an end. It is a sketch of the kit's smoke, not a copy: it errs on the side of a picture that is clear. Held against the
+smoke as the kit draws it, puff by puff, over four battles, it misses one second in forty.
+
+The oil beside a sinking ship burns only once her way is off her (`ShipOut::bLies`), so while she still runs on, that side of her
+is as good as the other: she is seen from the sunny one. And a destroyer's going has one picture and her last another; before
+that the same one could be shown three times while others went down unseen (`Ended`).
+
+**A salvo that is called off.** A camera that waits for her guns waits for a salvo the scene has promised (`Ahead`); the battle
+can still call it off, when her aim has gone down or she has turned away. It used to wait on to the end of its time beside silent
+guns. Now it leaves her as soon as the promise is gone (`Take::bOff`), and where a ship's last is about to begin, goes to that
+a little early rather than wait for it there.
 
 Six of the scene's fourteen columns of water are kept for what falls within 900 m of a camera that waits beside a ship under
 fire (`SeaShow::ColumnRoom::Kept`); otherwise far destroyers' small shells used them all up and the great ones fell unseen.
@@ -45,7 +82,8 @@ seconds before her shells do, so by then the fight elsewhere had often taken all
 Before the first shot the battle hurries at eight times its pace (`SeaAdmiral::Desk`, `Rush`), and at eight times a
 battleship close by goes past like a speedboat. So while the film camera is rolling there, the ships move at their true pace
 (`SeaLive::Action::Stroll`), and the time owed is made good all at once at the cut from one shot to the next
-(`Action::RunOn`, `ASeaBattle::RunOnTo`; 90 battle seconds a leap at most). First contact comes no later than before, within
+(`Action::RunOn`, `ASeaBattle::RunOnTo`; 90 battle seconds a leap at most, and what is owed beyond that is left for the next
+cut: while it was forgiven, a cut to a bow that is about to strike a sea, where nothing can leap, cost him up to five seconds more). First contact comes no later than before, within
 one shot's length. Nothing leaps inside a shot. As soon as he takes the camera himself the hurry is the old one.
 
 N (straight to the first gun) ends the film while it runs, so nothing is strolled or owed then; at the first gun the film is back

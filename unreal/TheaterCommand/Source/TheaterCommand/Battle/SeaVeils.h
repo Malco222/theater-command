@@ -4,9 +4,11 @@
 #include "Battle/SeaDeluge.h"
 #include "Battle/SeaShow.h"
 #include "Battle/SeaSplashRows.h"
+#include "Battle/ShipEnd.h"
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <vector>
 
 /**
@@ -56,9 +58,31 @@ namespace SeaVeils
 			}
 		}
 
-		/** Once a frame, after Note: where on her each new fire burns. */
-		void Settle(const SeaShow::Show& Show)
+		/**
+		 * Once a frame, after Note: where on her each new fire burns, the oil that burns on the water where a ship goes down, and
+		 * whether she burns as she goes. Alight, where the scene can say it: whether a ship of that key has a fire aboard now.
+		 */
+		void Settle(const SeaShow::Show& Show, double T, const std::function<bool(int Key)>& Alight = nullptr)
 		{
+			Ends.clear();
+			for (const SeaShow::ShipOut& Ship : Show.Ships())
+			{
+				if (Ship.Doing != SeaShow::Fate::Sinking || Ship.Down >= 0.9 || Ship.Class == "ss") continue;
+				// (one that breaks, blows up or burns end to end smokes for certain; of the others one in two is set alight as she
+				// begins to go, AAirStage::Sink, and the scene may light her a frame after the show says so)
+				const bool bCertain = Ship.How == "break" || Ship.How == "explode" || Ship.How == "burn";
+				const double Burns = bCertain || (Alight && Alight(Ship.Key)) ? 1.0 : !Alight || Ship.Down < 0.02 ? 0.5 : 0.0;
+				Ends.push_back({ Ship.Key, Burns });
+			}
+			Oils.erase(std::remove_if(Oils.begin(), Oils.end(), [T](const Oil& O) { return T < O.T - 1.0; }), Oils.end());
+			for (const SeaShow::ShipOut& Ship : Show.Ships())
+			{
+				// (as the stage lights it, AAirStage::BurnOil: once her way is off her, beside her on the lee side, until the battle ends)
+				if (!Ship.bLies || Ship.Doing != SeaShow::Fate::Sinking || Ship.Class == "ss" || Oils.size() >= MostOils) continue;
+				if (std::any_of(Oils.begin(), Oils.end(), [&Ship](const Oil& O) { return O.Key == Ship.Key; })) continue;
+				const double H = Ship.Heading * Rad, Wide = 0.6 * Ship.Long, Off = ShipEnd::OilSide(H, Show.WindFrom()) * ShipEnd::OilOff(Ship.Beam, Ship.Long, 0.2 * Wide);
+				Oils.push_back({ Ship.Key, T, Ship.At.X + std::cos(H) * Off, Ship.At.Y - std::sin(H) * Off, Wide });
+			}
 			for (Fire& F : Fires)
 			{
 				if (F.bAboard) continue;
@@ -87,12 +111,24 @@ namespace SeaVeils
 				for (int I = -1; I < 2; ++I)
 					Out.push_back({ Vec{ C.X + C.WayX * Off + Wind.X * Age + I * Half * std::sin(H), C.Y + C.WayY * Off + Wind.Y * Age + I * Half * std::cos(H), 0.45 * Reach + 8.0 }, Reach, Thick });
 			}
+			// (burning oil: a fat black column that stands up off the slick and bends over down the wind)
+			for (const Oil& O : Oils)
+				for (const double Age : { 0.0, 1.5, 3.0, 5.0, 8.0, 12.0, 17.0, 24.0, 34.0 })
+				{
+					if (Age > T + Ahead - O.T) break;
+					const double Up = std::pow(Age, 0.85);
+					Out.push_back({ Vec{ O.X + Wind.X * Age, O.Y + Wind.Y * Age, 8.0 + 8.0 * Up }, 0.35 * O.Wide + 2.5 * Up, 0.95 * std::clamp((52.0 - Age) / 30.0, 0.0, 1.0) });
+				}
 			for (const SeaShow::ShipOut& Ship : Show.Ships())
 			{
 				if (!Ship.bShown || Ship.Doing == SeaShow::Fate::Gone || Ship.Class == "ss") continue;
 				if (Ship.bBurning || Ship.bScreen) Band(Ship, 0.05 * Ship.Long, Ahead, Ship.bScreen ? 0.95 : 0.9, Wind, Out);
+				// (going down she burns where she broke, or over her engines)
+				const auto End = std::find_if(Ends.begin(), Ends.end(), [&Ship](const Dying& D) { return D.Key == Ship.Key; });
+				if (End != Ends.end()) Band(Ship, 0.0, Ahead, 0.9 * End->Burns, Wind, Out);
+				else if (!Ship.bBurning && Ship.Speed > 2.0 && Ship.Long > 150.0) Plume(Ship, Ahead, Wind, Out);
 				for (const Fire& F : Fires)
-					if (F.Key == Ship.Key && F.bAboard && !Ship.bBurning) Band(Ship, F.X, Ahead, F.Lights * std::clamp((FireLasts - T - Ahead + F.T) / 20.0, 0.0, 1.0), Wind, Out);
+					if (F.Key == Ship.Key && F.bAboard && !Ship.bBurning) Band(Ship, F.X, Ahead, std::max(F.Lights, End != Ends.end() ? 0.4 + 0.4 * End->Burns : 0.0) * std::clamp((FireLasts - T - Ahead + F.T) / 20.0, 0.0, 1.0), Wind, Out);
 			}
 		}
 
@@ -123,7 +159,7 @@ namespace SeaVeils
 		/** Seconds a battleship's cloud is more than a haze (naval_heavy: thick 3 s, gone after 45), a fire set by a hit burns (a
 		 * minute or three), and a column stands and falls. */
 		static constexpr double CloudLasts = 22.0, FireLasts = 130.0, SpoutLasts = 8.0;
-		static constexpr size_t Most = 96;
+		static constexpr size_t Most = 96, MostOils = 8; // (AAirStage::MostOilFires)
 
 		/** The smoke of a fire so far ahead of her middle: she leaves it astern and the wind takes it, and it rises and spreads. */
 		static void Band(const SeaShow::ShipOut& Ship, double Along, double Ahead, double Thick, const Vec& Wind, std::vector<Puff>& Out)
@@ -134,8 +170,16 @@ namespace SeaVeils
 			for (const double Age : { 0.7, 2.0, 3.6, 5.6, 8.0, 11.0, 15.0, 20.0, 27.0, 36.0 })
 			{
 				const double Up = std::pow(Age, 0.9);
-				Out.push_back({ Vec{ X + (Wind.X - S * Ship.Speed) * Age, Y + (Wind.Y - C * Ship.Speed) * Age, 0.4 * Ship.Beam + 4.0 + 4.0 * Up }, 0.3 * Ship.Beam + 2.0 + 2.6 * Up, Thick * std::clamp((48.0 - Age) / 30.0, 0.0, 1.0) });
+				Out.push_back({ Vec{ X + (Wind.X - S * Ship.Speed) * Age, Y + (Wind.Y - C * Ship.Speed) * Age, 0.4 * Ship.Beam + 4.0 + 4.0 * Up }, 0.3 * Ship.Beam + 3.5 + 3.0 * Up, Thick * std::clamp((48.0 - Age) / 30.0, 0.0, 1.0) });
 			}
+		}
+
+		/** What a great ship's funnels leave: a veil at first over her masts, and down on the sea once it has spread. */
+		static void Plume(const SeaShow::ShipOut& Ship, double Ahead, const Vec& Wind, std::vector<Puff>& Out)
+		{
+			const double H = Ship.Heading * Rad, S = std::sin(H), C = std::cos(H), X = Ship.At.X + S * Ship.Speed * Ahead, Y = Ship.At.Y + C * Ship.Speed * Ahead;
+			for (const double Age : { 5.0, 9.0, 14.0, 20.0, 28.0 })
+				Out.push_back({ Vec{ X + (Wind.X - S * Ship.Speed) * Age, Y + (Wind.Y - C * Ship.Speed) * Age, 0.14 * Ship.Long }, 5.0 + 1.5 * Age, 0.55 * std::clamp((44.0 - Age) / 24.0, 0.0, 1.0) });
 		}
 
 		struct Cloud
@@ -150,12 +194,26 @@ namespace SeaVeils
 			double T = 0.0, X = 0.0, Y = 0.0, Lights = 0.0;
 			bool bAboard = false;
 		};
+		/** Burning oil on the water: whose, since when, its middle and how far it reaches. */
+		struct Oil
+		{
+			int Key = -1;
+			double T = 0.0, X = 0.0, Y = 0.0, Wide = 0.0;
+		};
 		struct Spout
 		{
 			double T = 0.0, X = 0.0, Y = 0.0, High = 0.0;
 		};
+		/** A ship going down, and how likely it is that she burns, 0 to 1. */
+		struct Dying
+		{
+			int Key = -1;
+			double Burns = 0.0;
+		};
+		std::vector<Dying> Ends;
 		std::vector<Cloud> Clouds;
 		std::vector<Fire> Fires;
 		std::vector<Spout> Spouts;
+		std::vector<Oil> Oils;
 	};
 }
