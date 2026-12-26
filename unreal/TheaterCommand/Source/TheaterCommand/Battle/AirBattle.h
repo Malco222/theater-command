@@ -1955,6 +1955,8 @@ private:
 	void FightViewRead();
 	void FightViewLook(double Real, const AirShow::Vec& Focus, double Away, double& Heading, double& Down);
 	void FightViewTaken();
+	/** The look (the show's metres), moved so far that the fighter held stays in the picture; the row off, as it is. */
+	AirShow::Vec FightViewKeep(double Real, const AirShow::Vec& Look, double Away, double Heading, double Down);
 	/** (Release 2, the row "flyRoughAir", AirBattleRough.cpp) The rough air: the row read as the battle opens; a frame's step,
 	 * after the show's and before its effects are played; where an aircraft is drawn and how she stands; and where an effect
 	 * that belongs to one is played. Off, each as the show has it. */

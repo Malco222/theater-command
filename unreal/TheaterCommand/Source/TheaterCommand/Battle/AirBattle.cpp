@@ -12747,8 +12747,9 @@ void AAirBattle::AimEye(double Real)
 	{
 		// (flying smooth: carried with the aircraft it is on and eased on to the rest, AirDesk::Overview::Look; in the
 		// show's metres, Wanted being World(Focus) here)
-		const AirShow::Vec LookWas(LookAt.Y / U, LookAt.X / U, LookAt.Z / U);
-		const AirShow::Vec LookNow = S.Over.Look(LookWas, Focus, Real);
+		// (row flyFightView: less what it was moved by for the fighter held, and moved for her anew; off, as it was)
+		const AirShow::Vec LookWas = AirShow::Vec(LookAt.Y / U, LookAt.X / U, LookAt.Z / U) - S.View.Kept();
+		const AirShow::Vec LookNow = FightViewKeep(Real, S.Over.Look(LookWas, Focus, Real), Away, Heading, Down);
 		LookAt = World(LookNow.X, LookNow.Y, LookNow.Z);
 	}
 	else if (bLookSet && !bOnShip && !bOnGuns && !bOnChutes)
@@ -12763,6 +12764,12 @@ void AAirBattle::AimEye(double Real)
 	else
 	{
 		LookAt = Wanted;
+		S.View.KeepNone(); // (a ship's, the guns' or the parachutes' picture, or a cut)
+		if (S.bFightView && !bOnShip && !bOnGuns && !bOnChutes && S.Show.Smooth() && S.bSteadyEye)
+		{
+			const AirShow::Vec LookNow = FightViewKeep(Real, Focus, Away, Heading, Down);
+			LookAt = World(LookNow.X, LookNow.Y, LookNow.Z);
+		}
 	}
 	LookWanted = Wanted;
 	bLookSet = true;

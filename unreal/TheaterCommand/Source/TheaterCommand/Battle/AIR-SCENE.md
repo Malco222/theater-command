@@ -5364,6 +5364,9 @@ with what they send (nothing of it is in any recording today, so every golden st
    going far round costs a little. It starts there at a cut, then drifts with what it looks at (3 degrees a second at the most) and goes round (9 at the most) only where another side has shown 1.6 times as much for 4 seconds, not again for
    15; sooner where all but nothing is behind her. Which of the squadron it holds (AirHold) counts by the same: the one with the battle behind her.
    His hand on the camera, a drag or letting go of a locked aircraft, ends it until the next squadron is picked. A bomber group is seen as before, from behind along its trails (but for where item 212 begins on one); so are the films' own shots, the ships', the guns' and the parachutes'.
+   And the fighter held stays in the picture (AirView::Keep, 26 December 2026, the film critic's sheet of that day, find A14: "the nearest fighter slides behind the caption and out of the picture"). The look is on the middle of her and those about her,
+   and she herself, who turns hardest, was out of the picture 6 to 16 % of the time over eleven recorded raids and out of it or at its edge 12 to 29 %. Past the inner half of it the look now goes along with her, softly: 0 to 2 % and 1 to 7 %, and at four and ten
+   times the pace a third to a half of what it was. Over to another of her squadron it goes at a walk; whole at once on a cut. Nothing of it over a formation.
    Off: -TheaterAirNoFightView; for a run: -TheaterAirFightView. With the row off AirHold's sums are the same to the byte. TC_REBUILD: nothing.
    The log: "Air battle: "The camera looks into the fight" (flyFightView) on: ..."; each going round at Verbose.
    Measured over thirteen recorded raids, a fighter squadron followed from start to end: the middle count of aircraft twelve pixels or larger in the picture went from 2 to 10 over Bremen, 4 to 25 in a raid of a hundred, 8 to 42 over London; the share
