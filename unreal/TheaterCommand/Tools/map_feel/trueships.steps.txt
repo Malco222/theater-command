@@ -1,0 +1,32 @@
+# The sea battles' own warships in the campaign map's fleets (release 2, row "trueships"). How to run it, what to time and what
+# keeps the row off: NOTES-trueships.md beside this. Played with -TheaterTrueShips, and with -TheaterTrueShips=0 for the pictures
+# "before". Each step's picture is step-NNN.png.
+
+# 001-003: Britain, September 1939. By 003 the ships' files are read: no plain ship with a cream deck is left
+start	UK 1939-09 seed 1
+key	space
+close
+# 004: the Dover Fleet on patrol in the Channel, close to. Must show: warships like those of the sea battles: guns, bridge and
+# masts can be told apart, dull brown decks, grey paint, shaded under the turrets and round the bridge, no rust; white water at
+# the bows; behind them torn white foam with the sea in its holes. No ship high out of the water or sunk to her deck, none
+# sideways or backwards, no aircraft beside or above a deck, no smoke that starts beside a funnel
+look-at	Cotentin near
+# 005: the same from the height he plays at: battleship, cruiser and destroyer can still be told apart, flag and number as before
+look-at	Cotentin middle
+# 006: from high up: the fleets are as easy to find as "before"
+look-at	Cotentin far
+# 007: the Home Fleet in hand
+select-unit	Home Fleet
+# 008: a second after the order, on her way: the foam lies in a curve on the water she has crossed and stays where it is, while she
+# runs away from it. It must not slide after her, stretch, or shine as one white strip
+order-sea	Norwegian Sea	does
+# 009: come to rest in the Norwegian Sea
+look-at	Trondheim far
+# 010: the Mediterranean Fleet: a second navy station, over a warmer sea
+look-at	Malta middle
+# 011: German and Danish harbours: ships at their berths, theirs in their own grey, foam only where one moves
+look-at	Schleswig-Holstein near
+# 012-014: ten seconds each of moving and zooming, for the frame rate, with the Dover Fleet in the middle of it
+pan-zoom	Cotentin near
+pan-zoom	Cotentin middle
+pan-zoom	Cotentin far

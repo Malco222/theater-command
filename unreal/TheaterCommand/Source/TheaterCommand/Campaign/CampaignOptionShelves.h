@@ -121,9 +121,11 @@ namespace OptionShelves
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") }, { TEXT("rivalrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
 			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") }, { TEXT("secondfrontrule"), TEXT("rivals") }, { TEXT("ownarmyrule"), TEXT("rivals") }, { TEXT("hitbackrule"), TEXT("rivals") }, { TEXT("colonyhelprule"), TEXT("rivals") }, { TEXT("sidewarrule"), TEXT("rivals") }, { TEXT("shipsoutrule"), TEXT("rivals") },
-			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") },
+			{ TEXT("isleguardrule"), TEXT("rivals") }, { TEXT("nextwarrule"), TEXT("rivals") }, { TEXT("fleetfrontrule"), TEXT("rivals") }, { TEXT("islekeeprule"), TEXT("rivals") }, { TEXT("farquayrule"), TEXT("rivals") },
 			// (how the units look, on their cards and in battle)
 			{ TEXT("r2:ownmachines"), TEXT("armies") }, { TEXT("r2:cardpaint"), TEXT("armies") },
+			// ---- THE AIR (THE CAMPAIGN MAP would have grown to 41 rows on 26 December 2026, with the real warships: how a raid looks on the map stands with the raids)
+			{ TEXT("r2:trueraid"), TEXT("air") }, { TEXT("r2:nightraid"), TEXT("air") }, { TEXT("r2:flakring"), TEXT("air") },
 			// ---- THE SEA (how the ships themselves look)
 			{ TEXT("r2:shipplates"), TEXT("sea") },
 			// ---- SOUND AND FILM (a battle's own sounds, which stood with its effects until that heading had 28 rows, 25 December 2026)
