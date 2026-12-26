@@ -244,7 +244,7 @@ import { REPAIR_BACK } from '../../../src/campaign/repairs';
 import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch, planMarch, planSeaMarch, roomAtGoal } from '../../../src/campaign/marches';
 import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
-import { homeFreed, homeLost, markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
+import { homeFreed, homeLost, markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, toSentence, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
 import { laidUp, layUp } from '../../../src/campaign/laidup';
 import { screenBound, screenBoundLine, screenComing, screenNeed } from '../../../src/campaign/screenorder';
@@ -6253,7 +6253,7 @@ function endMonth() {
     }
   }
   // The newsreel: the month's few great stories, each with the place to show while it is told. A quiet month has none.
-  const short = (t: string, most = 230): string => (t.length <= most ? t : `${t.slice(0, t.lastIndexOf('.', most) + 1) || `${t.slice(0, most)}...`}`);
+  const short = (x: string): string => toSentence(x, 230);
   const capitalOf = (nat: string | null): number => (nat ? s.regions.find((r) => r.cap && r.owner === nat)?.id ?? -1 : -1);
   const reel: { nat: string; title: string; text: string; region: number }[] = [];
   // (Release 2, annexasks.ts) The cabinet's questions are no story of the newsreel: they are asked of him, not told to

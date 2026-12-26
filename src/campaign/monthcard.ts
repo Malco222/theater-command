@@ -673,6 +673,17 @@ interface Ranked {
 }
 
 /**
+ * A text cut for a small card at the end of a sentence, and never at the point of a figure: Britain's newsreel of
+ * August 1944 closed on "The bombing stopped 2% of Paris's output for a month: 0." (0.4% of German production).
+ */
+export function toSentence(text: string, most: number): string {
+  if (text.length <= most) return text;
+  let end = 0;
+  for (const m of text.slice(0, most + 1).matchAll(/(?<!\bSt)\.(?= )/g)) end = m.index + 1;
+  return end ? text.slice(0, end) : `${text.slice(0, most)}...`;
+}
+
+/**
  * An item's date in the card's words (the design director's ruling 102, on a June card that said "July, week 4").
  * In the card's own month it is the week. News of the month that has just turned is another country's move, made
  * before the player's own month opens: its week counts that country's month, not his calendar, so the card says only
@@ -1151,9 +1162,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.region = byRank(ids)[0];
       // (Its date is its last fight's: "as July opens" where the front moved in the days after the month turned. Where
       // nobody fought, the month the last of its provinces changed hands, which the game keeps: Region.since.)
+      // (The provinces a beaten country gives up keep the date they had: Britain's card of August 1944, Japan out of the
+      // war, was led by "THE FRONT, AS FEBRUARY OPENS". Nothing on a month's card is older than its month.)
       const latest = ids.map((i) => menAt.get(i)).reduce<{ turn: number; week: number } | undefined>((best, x) => (x && (!best || x.turn > best.turn || (x.turn === best.turn && x.week > best.week)) ? x : best), undefined);
       if (latest) { row.week = latest.week; Object.assign(row, dated(latest.turn)); }
-      else Object.assign(row, dated(Math.max(...ids.map((i) => R[i].since))));
+      else Object.assign(row, dated(Math.max(mark.turn, ...ids.map((i) => R[i].since))));
       // It weighs what its provinces came to and what the fights for them cost both sides: so it stands against the sea and the air as any row does.
       const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0);
       ranked.push({ row, sub: GROUND_FRONT, weight: moved + group.reduce((sum, i) => sum + (menAt.get(i)?.ours ?? 0) + (menAt.get(i)?.theirs ?? 0), 0), moved });
