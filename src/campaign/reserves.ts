@@ -125,9 +125,12 @@ export interface Reserves {
   behind: FrontPlace[];
   close: number;
   ready: number;
+  /** Where neither has room for all of them: the border of a country at peace with him that one of his open campaigns asks him to fight (`FrontPlace.war` false), the places with room there. And the waiting corps that stand on it already, as many as each place wants (`held` counts them). */
+  border: FrontPlace[];
+  there: Corps[];
   /** The corps left where they are, by the reason and the place. */
   stays: StayPut[];
-  /** No enemy stands beside his side's ground where his corps could march: the places are the border of a country he is at peace with (`FrontPlace.war` false). */
+  /** No enemy stands beside his side's ground where his corps could march: all the places are the border of a country he is at peace with (`FrontPlace.war` false). */
   eve: boolean;
   /** Troops beside a capital with an enemy two marches off, who guard it as well from the capital itself or from a place at the front beside it: they go there (`near`) and nowhere else. */
   hearth?: { corps: Set<Corps>; near: Set<number> };
@@ -564,7 +567,24 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   const behind = near && (places < waiting.length || fronts.some(hardPressed)) ? behindOf(g, me, fronts, bound, waiting).filter((b) => near[b.region]) : [];
   let close = 0, at = 0;
   for (const b of behind) { const here = waiting.filter((c) => c.reg === b.region).length, spare = spareBehind(b); at += Math.min(here, spare); close += Math.max(0, spare - here); }
-  return { waiting, fronts, room: room.sort(thin), places, behind, close, ready: Math.max(0, Math.min(at, waiting.length - places)), stays, eve, ...(homePressed ? { home: true } : {}), ...(hearth.size ? { hearth: { corps: hearth, near: new Set(hearthPlaces.map((f) => f.region)) } } : {}) };
+  // (The newcomer's night, 26 December 2026: Germany of June 1941, France beaten, Spain an ally, and its long campaign asks for the
+  // Soviet Union, at peace. 57 corps in Germany and France "find no place: the front is full", for Gibraltar beside Spain was a front with
+  // room for one corps, and with a front the border was never looked at.) Those left over go to that border, after every place in the war he has.
+  let aimed: FrontPlace[] = [];
+  const there: Corps[] = [];
+  if (!eve && near && probe && places + close + at < waiting.length) {
+    const next = aimedAt(g, me), line = new Set(fronts.map((f) => f.region)), waits = new Set(waiting);
+    for (const f of next.size ? frontsOf(g, me, seen, bound, next) : []) {
+      if (line.has(f.region) || !near[f.region]) continue;
+      // (Of those that wait there a place nobody is seen beside wants a guard only: the others may go on.)
+      const here = f.held.filter((c) => waits.has(c)), guard = f.held.filter((c) => !waits.has(c) && fights(c)).length + f.coming.length;
+      const keep = f.weight > 0 ? here : here.slice(0, Math.max(0, (f.dark ? RESERVE_DARK : RESERVE_QUIET) - guard));
+      there.push(...keep);
+      aimed.push({ ...f, held: f.held.filter((c) => !waits.has(c) || keep.includes(c)) });
+    }
+    aimed = open(aimed).sort(thin);
+  }
+  return { waiting, fronts, room: room.sort(thin), places, behind, close, border: aimed, there, ready: Math.max(0, Math.min(at, waiting.length - places)), stays, eve, ...(homePressed ? { home: true } : {}), ...(hearth.size ? { hearth: { corps: hearth, near: new Set(hearthPlaces.map((f) => f.region)) } } : {}) };
 }
 
 /**
@@ -595,6 +615,9 @@ export interface ReservePlan {
   /** Where those go that the front has no room for: the provinces just behind it (`front.behind`). And those that stand there already. */
   close: ReserveGoal[];
   ready: Corps[];
+  /** Where those go that find no place there either: the border his campaign asks for (Reserves.border). And those of them that stand on it already. */
+  border: ReserveGoal[];
+  there: Corps[];
   /** Waiting corps the plan has no place for: every place full, or none within RESERVE_FAR months. */
   full: Corps[];
   far: Corps[];
@@ -750,7 +773,10 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
   const cut = cutsOf([...plan.cut, ...back.cut.filter((x) => !placed.has(x.c))].filter((x) => !jam.includes(x.c))), said = new Set([...jam, ...cut.flatMap((x) => x.corps)]);
   const but = (cs: Corps[]): Corps[] => [...new Set(cs)].filter((c) => !said.has(c) && !placed.has(c)), full = but([...back.full, ...back.off.filter((c) => !plan.far.includes(c)), ...[...plan.full, ...plan.far].filter(athome)]);
   const late = but(back.late).filter((c) => !plan.far.includes(c) && !full.includes(c));
-  const out: ReservePlan = { now, goals: plan.goals, close: back.goals, ready: back.ready, full, far: but([...plan.far, ...back.far]).filter((c) => !full.includes(c) && !late.includes(c)), jam, cut, lone, late };
+  // (Never by ship: a border at peace is no place to take the ships for.)
+  const there = now.there.filter((c) => full.includes(c)), free = now.border.length ? full.filter((c) => !athome(c) && !there.includes(c)) : [], border = free.length ? shareOut(g, free, now.border).goals : [];
+  const gone = new Set([...there, ...border.flatMap((x) => x.send.map((w) => w.c))]);
+  const out: ReservePlan = { now, goals: plan.goals, close: back.goals, ready: back.ready, border, there, full: full.filter((c) => !gone.has(c)), far: but([...plan.far, ...back.far]).filter((c) => !full.includes(c) && !late.includes(c)), jam, cut, lone, late };
   byShip(g, out);
   if (jam.length) out.block = blockOf(g, out);
   keptPlan.set(now, out);
@@ -855,10 +881,12 @@ function closeUp(g: Game, pool: Corps[], now: Reserves, pressed: readonly FrontP
   return { goals, ready, full: out.full, far: out.far, jam: out.jam, cut: out.cut, off: rest.filter((c) => !road[c.reg]), late };
 }
 
+/** The waiting corps that the war he has finds no place for by road: those with none at all, those too far away, behind a full province, and those the plan puts on the border of a country at peace. */
+export const idleOf = (p: ReservePlan): Corps[] => [...p.full, ...p.far, ...p.jam, ...p.there, ...p.border.flatMap((x) => x.send.map((w) => w.c))];
 /** Orders the plan, or the part of it for one place: each corps a march by the order a click on the map gives, by ship where the plan says so (`ships` false: all by road). What came of it: who set out or arrived, and who could not. */
 export function sendReserves(g: Game, plan: ReservePlan, only = -1, ships = true): { went: ReserveWay[]; goals: ReserveGoal[]; stayed: { c: Corps; why: string }[] } {
   const went: ReserveWay[] = [], stayed: { c: Corps; why: string }[] = [], goals: ReserveGoal[] = [];
-  for (const goal of [...plan.goals, ...plan.close]) {
+  for (const goal of [...plan.goals, ...plan.close, ...plan.border]) {
     if (only >= 0 && goal.front.region !== only) continue;
     const send: ReserveWay[] = [];
     for (const x of goal.send) {

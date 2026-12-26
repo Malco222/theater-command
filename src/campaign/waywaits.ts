@@ -48,7 +48,7 @@ const take = <G extends { send: { c: Corps }[] }>(goals: readonly G[], quay: Rea
  */
 function plans(g: Game, quay: ReadonlySet<Corps>): { land: ReservePlan | null; sea: SeaReserves | null } {
   const land = planReserves(g), sea = planSea(g, land), own = take((sea?.goals ?? []).filter((x) => x.own && !x.gather), quay);
-  return { land: land && !land.now.eve ? { ...land, goals: take(land.goals, quay), close: [] } : null, sea: sea ? { ...sea, goals: own } : null };
+  return { land: land && !land.now.eve ? { ...land, goals: take(land.goals, quay), close: [], border: [] } : null, sea: sea ? { ...sea, goals: own } : null };
 }
 
 /** Where the corps that wait on the quay are wanted now; null for a landing that can sail, or with nobody to want them. */
