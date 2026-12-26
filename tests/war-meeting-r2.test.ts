@@ -21,7 +21,7 @@ import { attacksOwed, openPledges, pledgesDue, troopsOwed } from '../src/campaig
 import { quietRowMark, quietRowSigns } from '../src/campaign/quiet';
 import type { Corps, Game, Pledge, PledgeTerm } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { brokenWords, promises, tableAct, tableRow, tableView, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
+import { brokenWords, promises, tableAct, tableRow, tableRows, tableView, type TableButton, type TableView } from '../unreal/TheaterCommand/Rules/war-table';
 
 const up = (g: Game): void => { for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g); beginHuman(g); };
 const month = (g: Game): void => { endHuman(g); up(g); };
@@ -1110,6 +1110,8 @@ describe('War meetings: the table as the 3D game draws it', () => {
     const missed = clone(g);
     missed.council!.pledges.find((x) => x.id === 95)!.late = 1;
     expect(tableRow(missed)!.tip).toBe('You promised it 500 in money a month, and your treasury holds 300. Nothing goes if it is still short when the month ends. You missed a month already: a second breaks your word.');
+    // (Then the row is amber, and the list draws it above its plain rows; before a first miss it is plain.)
+    expect([tableRow(missed)!.tone, tableRow(g)!.tone]).toEqual([1, undefined]);
     // (His promises are paid in the order he gave them: the one that goes short is named, with what the others leave it.)
     B.pledges.push({ ...base, id: 97, deal: 98, to: 'CAN', amt: 2 });
     g.nations.UK.pp = 6;
@@ -1128,9 +1130,25 @@ describe('War meetings: the table as the 3D game draws it', () => {
     const letter = clone(g);
     letter.council!.letters = [{ id: 70, nat: 'FRA', turn: letter.turn, until: letter.turn + 1, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [yes(letter)] }];
     expect(tableRow(letter)!.t).toBe('FRANCE WRITES TO YOU');
+    // (A pretend Germany, 26 December 2026: Romania's letter lay on its table in the month its treasury was short for
+    // Italy, the list said "ROMANIA WRITES TO YOU" and nothing of the money, and the month closed on "Nothing went to
+    // Italy this month".) The list carries both: the letter, and under it the money. Alone, the money is said once.
+    expect(tableRows(letter).map((r) => r.t)).toEqual(['FRANCE WRITES TO YOU', 'YOU CANNOT PAY CANADA THIS MONTH']);
+    expect(tableRows(letter)[1]).toEqual(tableRow(g));
+    expect(tableRows(g)).toEqual([tableRow(g)]);
+    // (So does a run of quiet months: each line stops it the month it comes, and neither a second time.)
+    expect(quietRowSigns(tableRows(letter), [], (w) => w === 'france' || w === 'canada').map((x) => x.why)).toEqual(['France writes to you.', 'You cannot pay Canada this month.']);
+    expect(quietRowSigns(tableRows(letter), tableRows(letter).map(quietRowMark), name)).toEqual([]);
+    // (With the money there the letter stands alone, and with nothing to say the list has no row of the table's.)
+    letter.nations.UK.pp = 7;
+    expect(tableRows(letter).map((r) => r.t)).toEqual(['FRANCE WRITES TO YOU']);
+    g.nations.UK.pp = 7;
+    expect(tableRows(g)).toEqual([]);
+    g.nations.UK.pp = 6;
     const off = clone(g);
     off.flags.warmeeting = 0;
     expect(tableRow(off)).toBeNull();
+    expect(tableRows(off)).toEqual([]);
   });
 
   it('what is said at the table reads as the news does, with a country\'s article', () => {
@@ -1182,6 +1200,18 @@ describe('War meetings: the 3D game', () => {
     const off = TC.act('warmeetingrule:off');
     expect(off.ok).toBe(true);
     expect(TC.view().warmeeting).toBe(false);
+  }, 60_000);
+
+  it('the chief\'s list carries an ally\'s letter and the money he cannot pay in the same month', () => {
+    const g = war(true, true);
+    M.council(g).pledges.push({ id: 95, deal: 96, by: 'UK', to: 'CAN', kind: 'goods', good: 'pp', amt: 5, months: 3, sent: 0, made: g.turn, first: g.turn, last: g.turn + 4 });
+    g.council!.letters = [{ id: 70, nat: 'FRA', turn: g.turn, until: g.turn + 1, asks: [{ kind: 'goods', good: 'pp', amt: 5, months: 3 }], gives: [yes(g)] }];
+    g.nations.UK.pp = 3;
+    const B = globalThis as unknown as { TC: { load(text: string): unknown; view(): { warmeeting?: boolean; todo: { k: string; t: string }[] } } };
+    B.TC.load(saveGame(g));
+    expect(B.TC.view().warmeeting).toBe(true);
+    const rows = B.TC.view().todo.filter((r) => r.k.startsWith('page:table:')).map((r) => r.t);
+    expect(rows).toEqual(['FRANCE WRITES TO YOU', 'YOU CANNOT PAY CANADA THIS MONTH']);
   }, 60_000);
 
   it('the bridge has an overtaken letter rewritten as his month opens, before it reads the month\'s news', () => {

@@ -142,7 +142,7 @@ import { goodNameHelp, nameOn, setGoodName, warName } from '../../../src/campaig
 import { peaceName } from '../../../src/campaign/ownroad';
 import { joinHelp, joinersOf, setJoin } from '../../../src/campaign/joinwar';
 import { meetingNow } from '../../../src/campaign/meetingtable';
-import { brokenWords, tableAct, tableRow } from './war-table';
+import { brokenWords, tableAct, tableRows } from './war-table';
 import { secondFrontHelp, secondFrontOn, setSecondFront } from '../../../src/campaign/secondfront';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
@@ -8460,8 +8460,9 @@ function todoRows(s: Game): TodoRow[] {
   // (The third playtest of the same day, find 1: half of Germany's march orders took a rear corps to the front, one army at
   // a time.) Where the front has room for them the row leads to the page that sends them all, MOVE THE ARMY; the older row
   // stands only where it has none.
-  // (Release 2, war-table.ts) An ally's letter waits for an answer, or ground he promised is his to hand over.
-  try { const row = tableRow(s); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (Release 2, war-table.ts) An ally's letter waits for an answer, ground he promised is his to hand over, or money he
+  // promised an ally is not in his treasury.
+  try { out.push(...tableRows(s)); } catch { /* the list stands without the rows */ }
   try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s))) ?? rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }

@@ -636,8 +636,9 @@ function pressed(g: Game, act: string, up: boolean): TableView {
   return say('');
 }
 
+type ListRow = { k: string; t: string; tip: string; /** 1 amber: the list draws it above its plain rows. */ tone?: number };
 /** The row on the to-do list: an ally's letter waits for an answer this month, a place he promised is his to hand over, or money he promised is not in his treasury. */
-export function tableRow(g: Game): { k: string; t: string; tip: string } | null {
+export function tableRow(g: Game): ListRow | null {
   if (!M.meetingOn(g) || g.human === null) return null;
   const l = M.lettersNow(g)[0], m = T.meetingNow(g);
   if (m) return { k: 'page:table:meet', t: 'YOUR ALLIES ARE AT THE TABLE', tip: 'You left the meeting before anybody shook hands. They wait until the month ends.' };
@@ -645,18 +646,35 @@ export function tableRow(g: Game): { k: string; t: string; tip: string } | null 
   if (l) return { k: 'page:table:book', t: `${bare(g, l.nat).toUpperCase()} WRITES TO YOU`, tip: `"${M.letterWords(g, l)}" A press opens the letter.` };
   const v = M.openPledges(g, g.human).find((x) => x.kind === 'ground' && g.regions[x.at!].ctrl === g.human);
   if (v) return { k: 'page:table:book', t: `YOU OWE ${bare(g, v.to).toUpperCase()} ${at(g, v.at!).toUpperCase()}`, tip: `You promised it. Hand it over by ${M.monthName(v.last)}, or your word is broken.` };
-  // (Money he promised an ally a month, and his treasury does not hold this month's: nothing goes as the month closes, and
-  // the first he heard of it was the news a month on, "Nothing went to France this month: the treasury did not have it."
-  // His promises are paid in the order he gave them, each from what the ones before it leave. One that waits for the
-  // ally's part, or whose way is shut, takes nothing this month.)
+  return payRow(g);
+}
+/**
+ * Money he promised an ally a month, and his treasury does not hold this month's: nothing goes as the month closes, and
+ * the first he heard of it was the news a month on, "Nothing went to France this month: the treasury did not have it."
+ * His promises are paid in the order he gave them, each from what the ones before it leave. One that waits for the
+ * ally's part, or whose way is shut, takes nothing this month. After a month missed the row is amber: the next one
+ * breaks his word.
+ */
+function payRow(g: Game): ListRow | null {
+  if (!M.meetingOn(g) || g.human === null) return null;
   const had = g.nations[g.human].pp;
   let left = had;
   for (const x of M.openPledges(g, g.human)) {
     if (x.kind !== 'goods' || x.good !== 'pp' || x.then || !M.wayOpen(g, g.human, x.to)) continue;
-    if (left < x.amt!) return { k: 'page:table:book', t: `YOU CANNOT PAY ${bare(g, x.to).toUpperCase()} THIS MONTH`, tip: `You promised it ${M.goodsWords('pp', x.amt!)} a month, and your treasury holds ${M.goodsWords('pp', Math.max(0, left)).replace(' in money', '')}${left < had ? ' after your other promises' : ''}. Nothing goes if it is still short when the month ends. ${x.late ? 'You missed a month already: a second breaks your word.' : 'Miss it twice and your word is broken.'}` };
+    if (left < x.amt!) return { k: 'page:table:book', t: `YOU CANNOT PAY ${bare(g, x.to).toUpperCase()} THIS MONTH`, tip: `You promised it ${M.goodsWords('pp', x.amt!)} a month, and your treasury holds ${M.goodsWords('pp', Math.max(0, left)).replace(' in money', '')}${left < had ? ' after your other promises' : ''}. Nothing goes if it is still short when the month ends. ${x.late ? 'You missed a month already: a second breaks your word.' : 'Miss it twice and your word is broken.'}`, ...(x.late ? { tone: 1 } : {}) };
     left -= x.amt!;
   }
   return null;
+}
+/**
+ * The rows on the to-do list, as the bridge lays them: the one above, and under a letter, a meeting or ground he owes, the
+ * money he cannot pay as well. (A pretend Germany, 26 December 2026: Romania's letter lay on the table in the month its
+ * treasury was short for Italy, the list said "ROMANIA WRITES TO YOU" and nothing of the money, and the month closed on
+ * "Nothing went to Italy this month".)
+ */
+export function tableRows(g: Game): ListRow[] {
+  const first = tableRow(g), pay = first ? payRow(g) : null;
+  return first ? (pay && pay.t !== first.t ? [first, pay] : [first]) : [];
 }
 
 /**
