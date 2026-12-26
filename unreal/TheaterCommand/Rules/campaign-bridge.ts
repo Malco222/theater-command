@@ -9762,6 +9762,11 @@ function todoRows(s: Game): TodoRow[] {
   // so, and what it would pay for: in the place of the row below, never beside it.
   let lies: TodoRow | null = null;
   try { lies = idleRow(s, me); } catch { lies = null; }
+  // (The second night of whole campaigns, 26 December 2026: Ireland and Afghanistan read "NO MEN LEFT FOR A NEW CORPS" and
+  // "1 DIVISION SHORT OF YOUR GOAL ... Open BUILD to raise more" in one list, for months.) While the reserve has no men for
+  // a division, the divisions his goal lacks are named by the row that says why none can be raised.
+  const lacks = noMen ? out.find((r) => r.cls === 'divs') : undefined;
+  if (noMen && lacks) { out.splice(out.indexOf(lacks), 1); noMen.tip = `${noMen.tip} The ${lacks.n === 1 ? 'division your goal still asks for waits' : `${inWords(lacks.n ?? 0)} divisions your goal still asks for wait`} for men too.`; }
   if (noMen) out.push(noMen);
   if (lies) out.push(lies);
   // (What he was saving for on the BUILD screen can be had; and while he saves, nothing on order is what he wants.)
