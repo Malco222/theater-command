@@ -3,8 +3,10 @@
 #include "Battle/SeaLiveEye.h"
 #include "Battle/SeaPlunge.h"
 #include "Battle/SeaShow.h"
+#include "Battle/SeaVeils.h"
 #include "Battle/ShipEnd.h"
 
+#include <array>
 #include <map>
 #include <utility>
 #include <vector>
@@ -241,6 +243,8 @@ namespace SeaDirector
 			 * moment; the moment (battle time, below 0 none) and the real seconds since. */
 			double T = 0.0, For = 6.0, Least = 3.0, Most = 11.0, After = 2.8, Due = -1.0, Past = 0.0;
 			double Worth = 0.0;
+			/** Her guns' moment will not come after all. */
+			bool bOff = false;
 			/** From what it shows toward the camera: the way (radians, clockwise from north) and its swing; metres off; metres up. */
 			double Bear = 0.0, Swing = 0.0, Off0 = 300.0, Off1 = 300.0, Up0 = 15.0, Up1 = 15.0;
 			/** Degrees across. */
@@ -301,6 +305,8 @@ namespace SeaDirector
 		/** Clear water for a shot's camera and nothing between it and her as the ships go on: 2 all the way, 1 all but the end,
 		 * 0 not. */
 		int Clears(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
+		/** How much of her smoke hides in a shot's first seconds, 0 to 1 (1 too where a column comes down on the camera). */
+		double Smothered(const SeaLiveEye::Seen& In, const Take& Of, const SeaShow::ShipOut& Ship) const;
 		/** Where a shot's camera stands and looks, U of the way through it, with what it shows at Ship. */
 		static void Lay(const Take& Of, double U, const Vec& Ship, double Heading, const Vec& Other, Vec& Eye, Vec& At);
 		SeaLiveEye::Shot Picture(const SeaLiveEye::Seen& In, double Dt);
@@ -315,6 +321,12 @@ namespace SeaDirector
 		/** A battleship's broadside has been filmed. */
 		bool bGreatGuns = false;
 		SeaLiveEye::Hulls Floor;
+		/** Where smoke and falling water stand, and that smoke so many seconds of film from now, for judging a shot before it is
+		 * taken; the battle's clock this frame, and how long smoke has hidden what is shown. */
+		static constexpr std::array<double, 2> HazeAt{ 0.9, 3.6 };
+		SeaVeils::Air Smoke;
+		std::array<std::vector<SeaVeils::Puff>, 2> Hazes;
+		double Clock = 0.0, SmokedFor = 0.0;
 		std::vector<Mark> Marks;
 		/** What it shows, where it was last frame and how it went (metres a real second): when a torpedo has struck or an
 		 * aircraft is gone the picture goes on the way it went and comes to rest. */

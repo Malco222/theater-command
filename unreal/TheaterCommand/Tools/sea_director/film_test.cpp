@@ -61,6 +61,8 @@ namespace
 		int Frames = 0, Fired = 0, Splashes = 0, Hits = 0;
 		double Turned = 0.0, Clear = 180.0, Manned = 0.0, Muzzle = 0.0; // (at a gun: how far round it is when the picture opens; the least its barrel points past the camera, degrees; seconds its men, and its muzzle, are in the picture)
 		double Black = 0.0; // (seconds of it with the light behind her)
+		double Due = -1.0;  // (when her guns are to fire, as the shot opens; seconds of it after that was called off)
+		double Idle = 0.0;
 		double Shade = 0.0; // (and with her side in the shade toward us)
 		double Took = 0.0, Rose = 0.0, Lay = 0.0, Sank = 0.0; // (a ship's last: her end's own seconds as the picture opens and as it closes; the most she stands up or lies over in it, degrees; how deep she is at its end, metres)
 		std::string How;
@@ -171,6 +173,14 @@ int main(int Argc, char** Argv)
 			const SeaShow::ShipOut* Ship = S.Show->Ship(Key);
 			const AboardBench::Hull* Hull = Ship && Ship->bShown && Ship->How != "break" ? HullOf(*Ship) : nullptr;
 			if (!Hull || Hull->Men.Posts.empty()) return false;
+			// (a ship in two, or gone under, has no deck to stand on: AAirStage::AboardOf. One that is going lies as her end has it)
+			ShipEnd::Hers Ending;
+			ShipEnd::Pose Goes;
+			if (double Since = 0.0, Its = 1.0; Dying.All.count(Key))
+			{
+				if (!Dying.Goes(Key, S.T, Ending, Since, Its) || Ending.bTorn || Ending.How == "break") return false;
+				Goes = ShipEnd::Lies(Ending, Since);
+			}
 			Out.Decks = &Hull->Decks;
 			Out.Men = &Hull->Men;
 			Out.Guns = &Hull->Guns;
@@ -226,13 +236,13 @@ int main(int Argc, char** Argv)
 					return Hers->Foresee(1, Every, Many, GongIn, Then);
 				};
 			}
-			const double H = Ship->Heading * 3.14159265 / 180.0, L = Ship->Heel * 3.14159265 / 180.0, B = Ship->Pitch * 3.14159265 / 180.0;
+			const double H = Ship->Heading * 3.14159265 / 180.0, L = (Ship->Heel - Goes.Roll) * 3.14159265 / 180.0, B = (Ship->Pitch - Goes.Pitch) * 3.14159265 / 180.0;
 			const Vec Fore{ std::sin(H), std::cos(H), 0.0 }, Right{ std::cos(H), -std::sin(H), 0.0 }, Top{ 0.0, 0.0, 1.0 };
 			Out.Lies.Ahead = Fore * std::cos(B) + Top * std::sin(B);
 			const Vec Keel = Top * std::cos(B) - Fore * std::sin(B);
 			Out.Lies.Starboard = Right * std::cos(L) - Keel * std::sin(L);
 			Out.Lies.Up = Keel * std::cos(L) + Right * std::sin(L);
-			Out.Lies.At = Vec{ Ship->At.X, Ship->At.Y, Ship->At.Z + Ship->Heave };
+			Out.Lies.At = Vec{ Ship->At.X, Ship->At.Y, Ship->At.Z + Ship->Heave - Goes.Depth };
 			return true;
 		};
 		Film.Men = &Aboard;
@@ -480,6 +490,7 @@ int main(int Argc, char** Argv)
 			New.With = Film.With();
 			New.Whom = On ? On->Nation + " " + On->Class : "?";
 			New.At = S.T;
+			New.Due = On ? On->NextSalvo : -1.0;
 			Shots.push_back(New);
 			Steady = 0;
 			bPictured = false;
@@ -502,6 +513,7 @@ int main(int Argc, char** Argv)
 		}
 		Now.For += Dt;
 		++Now.Frames;
+		if (On && Now.Due >= 0.0 && Now.Fired == 0 && (Now.Idle > 0.0 || (S.T < Now.Due - 0.1 && (On->NextSalvo < 0.0 || On->NextSalvo > Now.Due + 2.0)))) Now.Idle += Dt;
 		if (!P.Eye.Finite() || !P.Look.Finite() || !(P.Lens > 5.0) || P.Lens > 90.0) { ++Bad; BadAt = static_cast<int>(Shots.size()); }
 		LeastUp = std::min(LeastUp, P.Eye.Z);
 		int Key = -1;
@@ -731,7 +743,7 @@ int main(int Argc, char** Argv)
 	double Total = 0.0, Kick = 0.0, Lost = 0.0;
 	int Plunges = 0, Threw = 0, Drenches = 0, Drenched = 0, Fouled = 0;
 	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0, Dim = 0, Dull = 0;
-	int Short = 0, Long = 0, Twice = 0, Wide = 0, WideHit = 0, Under = 0, UnderHit = 0;
+	int Short = 0, Long = 0, Twice = 0, Wide = 0, WideHit = 0, Under = 0, UnderHit = 0, CalledOff = 0, Lingers = 0;
 	std::string KickIn;
 	for (size_t I = 0; I < Shots.size(); ++I)
 	{
@@ -747,7 +759,14 @@ int main(int Argc, char** Argv)
 		if (I > 0 && Shots[I - 1].What == T.What && Shots[I - 1].On == T.On) ++Twice;
 		// (the last picture may be cut short by the battle's end)
 		const bool bCutShort = bEpic && &T == &Shots.back() && T.For < 2.9;
-		if (!bCutShort && (T.What == SeaDirector::Kind::Broadside || T.What == SeaDirector::Kind::Bridge || T.What == SeaDirector::Kind::LowSide || T.What == SeaDirector::Kind::Shoulder)) { ++Wide; WideHit += T.Fired > 0; }
+		if (!bCutShort && (T.What == SeaDirector::Kind::Broadside || T.What == SeaDirector::Kind::Bridge || T.What == SeaDirector::Kind::LowSide || T.What == SeaDirector::Kind::Shoulder))
+		{
+			// (a salvo that the battle calls off is no fault of the film's, if it goes on to something else)
+			const bool bCalledOff = bGrand && T.Fired == 0 && T.Idle > 0.0;
+			++(bCalledOff ? CalledOff : Wide);
+			WideHit += T.Fired > 0;
+			Lingers += bCalledOff && T.Idle > 3.3 ? 1 : 0;
+		}
 		if (T.What == SeaDirector::Kind::UnderFire || T.What == SeaDirector::Kind::NearMiss || T.What == SeaDirector::Kind::Bracket) { ++Under; UnderHit += T.Splashes + T.Hits > 0; }
 		if (T.Kick > Kick) { Kick = T.Kick; KickIn = std::string(SeaDirector::NameOf(T.What)) + " (shot " + std::to_string(I + 1) + ")"; }
 		if (std::getenv("SEA_DIRECTOR_WORDS"))
@@ -805,6 +824,7 @@ int main(int Argc, char** Argv)
 	Is(UnderHit * 4 >= Under * 3, Said("a ship under fire has shells falling round her: %.0f of %.0f", UnderHit, Under));
 	if (bGrand)
 	{
+		Is(Lingers == 0, Said("a ship whose salvo is called off is left: %.0f of %.0f are not", Lingers, CalledOff));
 		Is(NearestWater > 20.0, Said("down on the water no sea nearer than 20 m is in the picture: %.1f m", NearestWater));
 		Is(MostRoll > 0.3 && MostRoll < 12.0, Said("the picture leans with the boat and the ship: %.1f degrees at most", MostRoll));
 		// (felt when something goes off near, and still between: a picture that never stands still says nothing)

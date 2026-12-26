@@ -136,6 +136,7 @@ namespace SeaDirector
 	{
 		Beats.erase(std::remove_if(Beats.begin(), Beats.end(), [BattleT](const Beat& B) { return BattleT > B.Due + B.Late || BattleT < B.Due - 1.0; }), Beats.end());
 		Wets.erase(std::remove_if(Wets.begin(), Wets.end(), [BattleT](const Wet& W) { return BattleT > W.T + Rising || BattleT < W.T - 1.0; }), Wets.end());
+		if (bGrand) Smoke.Note(Effects, BattleT);
 		for (const SeaShow::Fx& E : Effects)
 		{
 			Beat B;
@@ -860,6 +861,8 @@ namespace SeaDirector
 			// deck and the fire beyond them. Weighed the same whichever way round it is asked for: there is one such place)
 			const double Aim = Turned(Enemy - H), Side = Aim > 0.0 ? 1.0 : -1.0, Off = std::fabs(Aim);
 			if (Off < 16.0 * Rad || Off > 126.0 * Rad) return 0.0;
+			// (the steel beside him is a third of the picture: a black wall where the sun is on her other side)
+			if (bSun && SunUp > 6.0 && Sunny(H - Side * 0.5 * Pi) < -0.5) return 0.0;
 			const bool bBig = Ship.Class == "bb", bSmall = Ship.Class != "bb" && Ship.Class != "ca";
 			Out.For = 6.5;
 			Out.After = 3.6;
@@ -871,10 +874,14 @@ namespace SeaDirector
 			Out.Down = 9.0;
 			Out.Lens0 = 64.0;
 			Out.Lens1 = 62.0;
-			return 1.0;
+			// (nor where a fire on her forecastle blows back over him)
+			return Smothered(In, Out, Ship) > 0.4 ? 0.0 : 1.0;
 		}
 		case Kind::LowSide:
 			// (from down on the water on the side the enemy is not on: she is dark against her own fire)
+			// (and only where she is lit there, or lies black on a low sun's own light: on grey clouds she is a hole in the picture,
+			// and the shot from her other side is the better one)
+			if (bSun && SunUp > 6.0 && Sunny(Bear) < -0.4 && (SunUp > 24.0 || Near(Bear + Pi, SunFrom * Rad, 0.9) < 0.6)) return 0.0;
 			Out.For = 6.5;
 			Out.After = 3.8;
 			Out.Off0 = Away(1.0);
@@ -914,7 +921,7 @@ namespace SeaDirector
 			Out.Toward = std::clamp(2200.0 / std::max(EnemyFar, 1.0), 0.0, 0.6);
 			Out.Lens0 = 48.0;
 			Out.Lens1 = 52.0;
-			Good += 1.5 * Near(Bear, Enemy + Pi, 0.9);
+			Good += 1.5 * Near(Bear, Enemy + Pi, 0.9) + (bGrand ? 0.6 * Sunny(Bear) : 0.0);
 			if (bGrand)
 			{
 				// (up from the water beside her, slowly, to where both fleets lie in one picture: as many of them as one can have)
@@ -925,6 +932,22 @@ namespace SeaDirector
 				Out.Up0 = 6.0;
 				Out.Lens0 = 52.0;
 				Out.Lens1 = 56.0;
+				// (it turns toward the enemy as it rises, no farther than she stays in the picture)
+				for (int More = 0; More < 12; ++More, Out.Toward = More < 12 ? 0.75 * Out.Toward : 0.0)
+				{
+					bool bStays = true;
+					for (const double U : { 0.6, 1.0 })
+					{
+						Vec Eye, At;
+						const Vec Here{ Ship.At.X, Ship.At.Y, 0.0 };
+						Lay(Out, U, Here, H, Other ? Vec{ Other->At.X, Other->At.Y, 0.0 } : Here, Eye, At);
+						const double Half = 0.5 * Mix(Out.Lens0, Out.Lens1, U) * Rad, Tall = std::atan(std::tan(Half) / std::max(In.Aspect, 1.0));
+						const double Aside = std::fabs(Turned(std::atan2(Here.X - Eye.X, Here.Y - Eye.Y) - std::atan2(At.X - Eye.X, At.Y - Eye.Y)));
+						const double Under = std::atan2(Eye.Z, std::hypot(Here.X - Eye.X, Here.Y - Eye.Y)) - std::atan2(Eye.Z - At.Z, std::hypot(At.X - Eye.X, At.Y - Eye.Y));
+						bStays = bStays && Aside < 0.66 * Half && Under < 0.7 * Tall;
+					}
+					if (bStays) break;
+				}
 				Good += Fleets(In, Out, Ship);
 			}
 			break;
@@ -956,7 +979,7 @@ namespace SeaDirector
 			Out.Lens1 = 0.94 * Out.Lens0;
 			// (the sea is the lower third of it)
 			Out.LookUp0 = Out.LookUp1 = Out.Up0 + 0.36 * std::tan(0.5 * Out.Lens0 * Rad) / std::max(In.Aspect, 1.0) * Out.Off0;
-			Good += 0.9 * std::fabs(std::sin(Bow)) + 0.6 * std::max(Near(Bear, Enemy + Pi, 1.0), 0.7 * Near(Bear, Enemy, 0.7)) + 1.6 * Lit(Bear) - Beside(In, Out, Ship);
+			Good += 0.9 * std::fabs(std::sin(Bow)) + 0.6 * std::max(Near(Bear, Enemy + Pi, 1.0), 0.7 * Near(Bear, Enemy, 0.7)) + 1.6 * Lit(Bear) + 1.2 * Sunny(Bear) - Beside(In, Out, Ship);
 			break;
 		}
 		case Kind::Shoulder:
@@ -985,8 +1008,8 @@ namespace SeaDirector
 			Out.Toward0 = Out.Toward = std::clamp(Along, 0.0, 0.9);
 			Out.LookUp0 = Out.LookUp1 = Out.Up0 + 0.25 * Half / std::max(In.Aspect, 1.0) * (Back + Out.Toward * EnemyFar);
 			// (against the light she and he are two black shapes on grey: another picture of that salvo, then. A low sun's sky is worth it)
-			if (bSun && SunUp > 6.0 && Lit(Out.Bear) < 0.12) return 0.0;
-			Good += 1.0 + 0.8 * Lit(Out.Bear) - 0.6 * Beside(In, Out, Ship);
+			if (bSun && SunUp > 6.0 && (Lit(Out.Bear) < 0.12 || Sunny(Out.Bear) < -0.5)) return 0.0;
+			Good += 1.0 + 0.8 * Lit(Out.Bear) + 0.4 * Sunny(Out.Bear) - 0.6 * Beside(In, Out, Ship);
 			break;
 		}
 		case Kind::Blast:
@@ -1069,7 +1092,7 @@ namespace SeaDirector
 			auto Over = [&](double Up, double Lens) { return Up + 0.34 * std::tan(0.5 * Lens * Rad) / std::max(In.Aspect, 1.0) * Off; };
 			Out.LookUp0 = Over(Out.Up0, Out.Lens0);
 			Out.LookUp1 = Over(Out.Up1, Out.Lens1);
-			Good += 1.0 * People(In, Vec{ Out.StillX, Out.StillY, 0.0 }, Vec{ Ship.At.X, Ship.At.Y, 0.0 }, Out.Lens0) + 1.2 * Lit(Bear);
+			Good += 1.0 * People(In, Vec{ Out.StillX, Out.StillY, 0.0 }, Vec{ Ship.At.X, Ship.At.Y, 0.0 }, Out.Lens0) + 1.2 * Lit(Bear) + (From.bRolls ? 0.0 : 0.6 * Sunny(Bear));
 			// (off the end that rises, where her screws or her stem stand over the sea; a ship that rolls over, from the side her
 			// masts come down on, or from the other, where her bottom comes up; one in two, from abeam)
 			if (From.Rises != 0.0) Good += 1.1 * Near(std::fabs(Bow), From.Rises > 0.0 ? 52.0 * Rad : 128.0 * Rad, 0.8);
@@ -1157,11 +1180,62 @@ namespace SeaDirector
 		// (with the light on her side, the pictures that are of her and not of her shape)
 		if (bEpic && (From.What == Kind::Alongside || From.What == Kind::Broadside || From.What == Kind::UnderFire || From.What == Kind::NearMiss || From.What == Kind::Struck || From.What == Kind::Sinking || From.What == Kind::Passing || From.What == Kind::Bow))
 			Good += 0.8 * Lit(Bear) + 0.8 * Sunny(Bear);
+		// (her side in the shade is a black wall, whatever the picture is of, but before a low sun's own light, where it is an outline)
+		if (bGrand && bSun && SunUp > 6.0 && From.What != Kind::Column && From.What != Kind::LastOf)
+		{
+			const double Seen_ = From.What == Kind::Plunge || From.What == Kind::Shoulder ? Out.Bear : Bear;
+			const double Glows = SunUp < 24.0 ? std::min(1.0, 1.7 * Near(Seen_ + Pi, SunFrom * Rad, 0.9)) : 0.0;
+			Good -= 1.5 * std::max(-Sunny(Seen_), 0.0) * (1.0 - Glows);
+		}
 		// (toward a low sun: the line, and her broadside, black on the light)
 		if (bGrand && bSun && SunUp < 24.0 && (From.What == Kind::Column || From.What == Kind::LowSide))
 			Good += 0.9 * Near(Bear + Pi, SunFrom * Rad, 1.0) * (1.0 - SunUp / 30.0);
-
+		// (and not of a ship that smoke hides, nor from under a falling column. Her end is another matter: smoke is what it looks like)
+		if (bGrand && From.What != Kind::Blast)
+		{
+			const double Hidden = Smothered(In, Out, Ship);
+			if (Hidden > (GoingDown(From.What) || From.What == Kind::Struck ? 0.9 : 0.5)) return 0.0;
+			Good -= 2.0 * Hidden;
+		}
 		return Good;
+	}
+
+	double Director::Smothered(const Seen& In, const Take& Of, const ShipOut& Ship) const
+	{
+		const double Pace = PaceOf(Of.What, In.Pace), H = Ship.Heading * Rad, Long = LongOf(In, Ship);
+		const ShipOut* Other = Afloat(In, Of.With);
+		const Vec Theirs = Other ? Vec{ Other->At.X, Other->At.Y, 0.0 } : Vec{ Ship.At.X, Ship.At.Y, 0.0 };
+		const auto Place = [&](double Secs, Vec& Eye, Vec& At)
+		{
+			const double On = Ship.Speed * Secs * Pace;
+			const Vec Here{ Ship.At.X + std::sin(H) * On, Ship.At.Y + std::cos(H) * On, 0.0 };
+			Lay(Of, Secs / std::max(Of.For, 1.0), Here, H, Theirs, Eye, At);
+			return Here;
+		};
+		Vec Eye, At;
+		// (the first seconds: a column that comes down later has been seen to rise)
+		for (const double Secs : { 0.0, 0.8, 1.6 })
+		{
+			Place(Secs, Eye, At);
+			if (Smoke.Drowns(Clock, Secs * Pace, Eye)) return 1.0;
+		}
+		double Most = 0.0;
+		for (size_t I = 0; I < HazeAt.size(); ++I)
+		{
+			const Vec Here = Place(HazeAt[I], Eye, At);
+			double Sum = 0.0;
+			if (Of.What == Kind::Bridge)
+			{
+				// (what he looks out over: her forward guns, her stem, and the sea to either side of them)
+				const Vec Out_{ At.X - Eye.X, At.Y - Eye.Y, 0.0 };
+				for (const double Ahead : { 0.3, 0.46 }) Sum += SeaVeils::Air::Hides(Hazes[I], Eye, Here + Vec{ std::sin(H) * Ahead * Long, std::cos(H) * Ahead * Long, 0.05 * Long });
+				for (const double Aside : { -0.4, 0.0, 0.4 }) Sum += SeaVeils::Air::Hides(Hazes[I], Eye, Vec{ Eye.X + Out_.X + Aside * Out_.Y, Eye.Y + Out_.Y - Aside * Out_.X, 6.0 });
+			}
+			else
+				for (const double Ahead : { -0.4, -0.2, 0.0, 0.2, 0.4 }) Sum += SeaVeils::Air::Hides(Hazes[I], Eye, Here + Vec{ std::sin(H) * Ahead * Long, std::cos(H) * Ahead * Long, 0.05 * Long });
+			Most = std::max(Most, Sum / 5.0);
+		}
+		return Most;
 	}
 
 	double Director::Fleets(const Seen& In, const Take& Of, const ShipOut& Ship) const
@@ -1400,6 +1474,8 @@ namespace SeaDirector
 		{
 			// (the ways round her, begun from another each time: two shots of one kind are not one shot)
 			const double First = std::fmod(0.61803398875 * ++Turn, 1.0) * 2.0 * Pi;
+			if (bGrand)
+				for (size_t I = 0; I < HazeAt.size(); ++I) Smoke.Stands(*In.Show, Clock, HazeAt[I] * PaceOf(From.What, In.Pace), Hazes[I]);
 			const int Ways = From.What == Kind::Column ? 48 : From.What == Kind::Bridge || From.What == Kind::Sweep ? 1 : 20;
 			std::vector<std::pair<double, Take>> Tries(static_cast<size_t>(Ways));
 			for (int I = 0; I < Ways; ++I)
@@ -1425,7 +1501,7 @@ namespace SeaDirector
 		if (Fires(Now.What) && Ship->Class == "bb") bGreatGuns = true;
 		bRiding = Now.Rides >= 0;
 		Going = Vec{};
-		HiddenFor = 0.0;
+		HiddenFor = SmokedFor = 0.0;
 		Shown.emplace_back(Now.What, Now.On);
 		if (Shown.size() > 6) Shown.erase(Shown.begin());
 		if (Now.What == Kind::Rise || Now.What == Kind::Sweep) RoseAt = Film;
@@ -1637,6 +1713,16 @@ namespace SeaDirector
 			bHidden = Between && Key != Now.On && Gap < 2.0 && Mix(Last.Eye.Z, 8.0, S) < Mast(LongOf(In, *Between));
 		}
 		HiddenFor = bHidden ? HiddenFor + Dt : 0.0;
+		// (nor smoke, once the picture has stood its least: a ship's end is the exception)
+		if (bGrand && !GoingDown(Now.What) && Now.T >= Now.Least)
+		{
+			Smoke.Stands(*In.Show, Clock, 0.0, Hazes[0]);
+			double Sum = 0.0;
+			const double H = Ship->Heading * Rad, Long = LongOf(In, *Ship);
+			for (const double Ahead : { -0.4, -0.2, 0.0, 0.2, 0.4 }) Sum += SeaVeils::Air::Hides(Hazes[0], Last.Eye, Vec{ Ship->At.X + std::sin(H) * Ahead * Long, Ship->At.Y + std::cos(H) * Ahead * Long, 0.05 * Long });
+			SmokedFor = Sum > 3.9 ? SmokedFor + Dt : 0.0;
+			if (SmokedFor > 1.0) return true;
+		}
 		// (but the fire of a ship that blew up stands high over any other)
 		return HiddenFor > 0.8 && Now.What != Kind::Blast;
 	}
@@ -1653,6 +1739,8 @@ namespace SeaDirector
 			return Frame(Slow, BattleT);
 		}
 		Floor.Take(In);
+		Clock = BattleT;
+		if (bGrand) Smoke.Settle(*In.Show);
 		// (held: the picture still creeps on, and nothing is cut to)
 		const bool bHeld = In.Pace <= 0.0;
 		const double Pace = std::max(In.Pace, 0.25), Run = bHeld ? 0.25 * Dt : Dt;
@@ -1679,8 +1767,10 @@ namespace SeaDirector
 		}
 
 		const bool bLost = bRolling && Lost(In, Dt);
-		const bool bMomentToCome = bRolling && Timed(Now.What) && Now.Past <= 0.0 && (Now.Due - BattleT) / Pace < 3.0;
-		const bool bInIt = bRolling && Timed(Now.What) && Now.Past > 0.0 && Now.Past < Now.After;
+		// (her salvo is called off: she lost him in the smoke, or turns away. Nobody waits for it)
+		if (const ShipOut* Hers = bGrand && bRolling && Fires(Now.What) && BattleT < Now.Due - 0.05 ? Afloat(In, Now.On) : nullptr; Hers && (Hers->NextSalvo < 0.0 || Hers->NextSalvo > Now.Due + 1.5 * Pace)) Now.bOff = true;
+		const bool bMomentToCome = bRolling && Timed(Now.What) && Now.Past <= 0.0 && !Now.bOff && (Now.Due - BattleT) / Pace < 3.0;
+		const bool bInIt = bRolling && Timed(Now.What) && Now.Past > 0.0 && Now.Past < Now.After && !Now.bOff;
 		const bool bDone = !bRolling || bLost || Now.T >= Now.Most || (Now.T >= Now.Least && (Timed(Now.What) ? Now.Past >= Now.After || (!bMomentToCome && !bInIt) : Now.T >= Now.For || Silent > Pause));
 		// (a ship blows up: from whatever it shows it cuts to that, but not from a picture that has only just opened, and where she
 		// is the one it shows the flash itself is seen first)
