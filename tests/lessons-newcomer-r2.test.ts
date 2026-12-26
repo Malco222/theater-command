@@ -4,14 +4,17 @@
 // src/campaign/lessons.ts, data/campaign/lessons.json, Rules/moves-attacks.ts, Rules/campaign-bridge.ts.
 // @ts-nocheck
 import { readFileSync } from 'node:fs';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  CLOSING, LESSONS, MORE, STANDS_MOST, TIPS, WORDS_MOST, WORDS_MOST_RAID, cameIn, currentLesson, currentMore, keepCame, lessonWords, namedWords, placeThe, readNotebook, withNames, wordCount,
+  CLOSING, LESSONS, MORE, STANDS_MOST, TIPS, WORDS_MOST, WORDS_MOST_RAID, cameIn, currentLesson, currentMore, keepCame, lessonWords, namedWords, placeThe, readNotebook, winterHere, withNames, wordCount,
 } from '../src/campaign/lessons';
 import { GOALS } from '../src/campaign/goals';
 import { cutThroughGuns } from '../src/campaign/rails';
 import { loadGame, saveGame } from '../src/campaign/save';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+// (The BUILD door's words are lent to the notes as the rules load.)
+vi.hoisted(() => { (globalThis as any).TC_BUILD_DOOR = 1; });
 
 const TC = () => (globalThis as any).TC;
 const read = (path: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${path}`, import.meta.url), 'utf8');
@@ -197,6 +200,50 @@ describe('a player who follows the staff\'s buttons and no note', () => {
     TC().endMonth();
     expect(note()?.id).not.toBe('goals');
   }, 60000);
+});
+
+describe('lesson 10, on winter', () => {
+  it('comes before the notes on towns, agents and reports, and after the one on goals, once the raid has had its months', () => {
+    // (Its player neither raids nor builds: the second playtest, seeds 12 and 13, where it came in September 1940.)
+    const none = { raid: 0, build: 0, goals: 0, town: 0, agent: 0, report: 0 } as Record<string, number>;
+    month(3, TEN.filter((id) => id !== 'raid' && id !== 'build'));
+    const came: string[] = [], at: Record<string, string> = {};
+    for (let k = 0; k < 10; k++) {
+      const n = note();
+      if (n && !(n.id in at)) { at[n.id] = TC().view().date; came.push(n.id); }
+      TC().endMonth();
+    }
+    expect(came.every((id) => id in none), came.join()).toBe(true);
+    expect(came[0], JSON.stringify(at)).toBe('raid');
+    expect(came.indexOf('build')).toBeLessThan(came.indexOf('town'));
+    expect(came.indexOf('goals')).toBeLessThan(came.indexOf('town'));
+    expect(at.goals).toMatch(/^(January|February) 1940$/);
+    expect(at.build).toMatch(/^(January|February|March) 1940$/);
+  }, 90000);
+
+  it('leaves a later note that is up already where it stands', () => {
+    month(5, TEN.filter((id) => id !== 'build').concat(CLOSING.id, 'goals'));
+    TC().lessonAct('again:town');
+    expect(note()?.id).toBe('town');
+    TC().lessonAct('later');
+    expect(note()?.id).toBe('build');
+  });
+
+  it('speaks of winter from November to March, and nowhere in the south', () => {
+    month(0, []);
+    const g = game(), build = lesson('build'), said = (turn: number): string => { g.turn = turn; return lessonWords(g, build, 'unreal').text; };
+    // (Month 1 is September 1939.)
+    const winters = Array.from({ length: 12 }, (_, k) => k + 1).filter((t) => /Winter is for building: open BUILD and place one order\./.test(said(t)));
+    expect(winters).toEqual([3, 4, 5, 6, 7]);
+    for (const t of [1, 2, 8, 12]) expect(said(t)).toBe('An army that stands a whole month rests and mends. While it rests, open BUILD and place one order. Guns round a rail junction guard it against bombers.');
+    g.turn = 12;
+    expect(lessonWords(g, build, 'browser', ' under STAFF').text).toContain('While it rests, place one order in BUILD under STAFF.');
+    g.turn = 5;
+    expect(winterHere(g)).toBe(true);
+    const south = Object.keys(g.nations).filter((n) => { g.human = n; return !winterHere(g); });
+    expect(south).toEqual(expect.arrayContaining(['ARG', 'BRA']));
+    for (const n of ['GER', 'FIN', 'USA', 'JAP', 'ITA']) expect(south, n).not.toContain(n);
+  });
 });
 
 describe('lesson 9, the raid', () => {

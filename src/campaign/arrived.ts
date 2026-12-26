@@ -27,6 +27,7 @@ import { threatTo } from './alarms';
 import { allied, assess, chanceOn, fights, limitAttackers } from './game';
 import { sightOf } from './intel';
 import { armyOf } from './joint';
+import { flagNames } from './look';
 import { besieged, fieldCtrl } from './siege';
 import { humanUp, onEve } from './turn';
 import type { Corps, Game, Region } from './types';
@@ -136,7 +137,7 @@ export function arrivals(g: Game, seen?: Uint8Array): Arrival[] {
     const told = stands ? chance !== null && (chance >= STANDS_CHANCE || (r.vp >= STANDS_DEAR && chance >= ARRIVED_CHANCE && weight >= troops)) : chance === null || chance >= ARRIVED_CHANCE;
     if (told) out.push({ region: r.id, from, by: there[0].nat, weight, held, chance, ...(stands ? { stands } : {}), ...(held >= 0.1 && troops < 0.1 ? { guns: true as const } : {}) });
   };
-  for (const k of Object.keys(g.flags)) {
+  for (const k of flagNames(g)) {
     if (!k.startsWith(CAME) || Math.floor(g.flags[k] / 100000) !== g.turn) continue;
     const r = g.regions[Number(k.slice(CAME.length))];
     if (r) tell(r, g.flags[k] % 100000);

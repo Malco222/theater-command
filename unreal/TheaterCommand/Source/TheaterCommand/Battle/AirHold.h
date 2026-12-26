@@ -50,6 +50,10 @@ public:
 	/** The same with a fighter squadron followed: its aircraft are strewn wide, each with a fight of its own, and he looks
 	 * for one pilot's fight, not a tour of them. */
 	static constexpr double OwnBetterS = 8.0, OwnHeldS = 30.0;
+	/** With the row "flyFightView": what an aircraft of any kind counts for behind one of the squadron he follows, by how
+	 * large it would be in a picture of her (from DeepLeast to DeepFull pixels of 1920, the eye DeepAway metres off her), on
+	 * the side of her where there is most of it; looked at every so many real seconds. */
+	static constexpr double Deep = 0.6, DeepLeast = 8.0, DeepFull = 60.0, DeepAway = 350.0, DeepS = 0.25;
 	/** Real seconds since his hand was last on the camera before it may leave what it holds for something better. */
 	static constexpr double QuietS = 6.0;
 	/** A change to something farther off than this is a cut, not a sweep across empty sky (metres). */
@@ -72,6 +76,9 @@ public:
 		 * up. */
 		double Heading = 0.0, Pitch = -12.0;
 		bool bCut = false;       // the strategy camera starts afresh (the battle's start, or a shot of the game's own is over)
+		/** (The row "flyFightView", AirView) Of the squadron he follows, the aircraft with the most of the battle about it
+		 * is worth more, not only the one with the most others at arm's length. False: as it was. */
+		bool bDeep = false;
 	};
 	struct Aim
 	{
@@ -100,6 +107,10 @@ private:
 	Find Held;
 	std::set<int> Mates; // (those about her that were looked at in the last frame: let go of only a good way farther out)
 	double HeldFor = 0.0, BetterFor = 0.0;
+	/** (bDeep) What there is to see behind each of the squadron he follows, by its key, and how long till it is looked at again. */
+	std::map<int, double> Behind;
+	double DeepIn = 0.0;
+	void Look(const std::vector<const AirShow::PlaneOut*>& Up, const Told& Now);
 	Find Best(const std::vector<const AirShow::PlaneOut*>& Up, const std::map<int, AirShow::Group>& Groups, const Told& Now, Find& OutHeld) const;
 	double Fit(const std::vector<const AirShow::PlaneOut*>& In, const Told& Now) const;
 };

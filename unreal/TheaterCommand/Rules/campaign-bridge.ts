@@ -104,6 +104,7 @@ import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign
 import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
 import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
+import { flagNames, looking, whatIf } from '../../../src/campaign/look';
 import { MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { NO_RIFLES, arsenalTop, noRifles } from '../../../src/campaign/rifles';
@@ -147,6 +148,7 @@ import { ownArmyHelp, ownArmyOn, setOwnArmy } from '../../../src/campaign/ownarm
 import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitback';
 import { colonyHelpHelp, colonyHelpOn, setColonyHelp } from '../../../src/campaign/colonyhelp';
 import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
+import { setShipsOut, shipsOutHelp, shipsOutOn } from '../../../src/campaign/shipsout';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
@@ -160,7 +162,7 @@ import { closeLine, escapeOn, escapeView, lineCost, lineOpen, lineText, openLine
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
-import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
+import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll, canShip } from '../../../src/campaign/navy';
 import { gateBars, gateSpot, gateViews } from '../../../src/campaign/gates';
 import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
@@ -476,7 +478,7 @@ function chartOf(s: Game): { seas: number[]; old: { zone: number; nat: string; m
       if (months >= 1 && s.seas[at % 1000]) old.push({ zone: at % 1000, nat: f.nat, months });
     }
     // (a fleet that is no more, or no longer an enemy's, leaves no sighting)
-    for (const key of Object.keys(s.flags)) if (key.startsWith('sight:') && !live.has(key)) delete s.flags[key];
+    for (const key of flagNames(s)) if (key.startsWith('sight:') && !live.has(key)) delete s.flags[key];
   } catch { /* a chart that cannot be drawn is left blank */ }
   return { seas, old };
 }
@@ -780,7 +782,8 @@ const worthNow = (s: Game, works: boolean): ReturnType<typeof townsWorth> => {
 /** A page read as a picture is: what several of its parts ask of the same books is worked out once. */
 function asPicture<T>(work: () => T): T {
   pictureDepth++;
-  try { return work(); } finally { if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; } }
+  // (Speed, 26 December 2026: and what its parts ask of the same books in the rules themselves, look.ts.)
+  try { return g ? looking(g, work) : work(); } finally { if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; } }
 }
 const pictureWorth = (s: Game): ReturnType<typeof townsWorth> => inPicture(s, 'worth', () => worthNow(s, true));
 /**
@@ -820,7 +823,7 @@ function view(step = false) {
   if (pictureDepth === 0 && g) ensureSupply(g);
   pictureDepth++;
   try {
-    return drawView(step);
+    return g ? looking(g, () => drawView(step)) : drawView(step);
   } finally {
     if (--pictureDepth === 0) { pictureTradeKept = null; pictureCommandKept = null; pictureBriefKept = null; pictureKept = null; }
   }
@@ -1347,7 +1350,7 @@ function drawView(step = false) {
     civic: (() => {
       const LINES = ['market', 'farm', 'school', 'camp', 'hospital', 'hall'];
       const seen = new Map<string, [number, number, number, number]>();
-      for (const k of Object.keys(s.flags)) {
+      for (const k of flagNames(s)) {
         if (!k.startsWith('cv:')) continue;
         const [, line, reg] = k.split(':');
         const i = LINES.indexOf(line), lv = s.flags[k];
@@ -1629,6 +1632,7 @@ function drawView(step = false) {
     hitback: hitBackOn(s), // (release 2, hitback.ts: armies under attack hit back)
     colonyhelp: colonyHelpOn(s), // (release 2, colonyhelp.ts: help for threatened colonies)
     sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
+    shipsout: shipsOutOn(s), // (release 2, shipsout.ts: armies overseas set out)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
     nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
@@ -2630,7 +2634,7 @@ function wrecksOf(s: Game): { zone: number; nat: string; cls: string; turn: numb
   const out: { zone: number; nat: string; cls: string; turn: number; seed: number }[] = [];
   try {
     const nats = Object.keys(s.nations);
-    for (const key of Object.keys(s.flags)) {
+    for (const key of flagNames(s)) {
       if (!key.startsWith('wreck:')) continue;
       // (A ship's wreck is 'wreck:<raid>:<n>'. 'wreck:<region>', one part, is an airfield saboteurs wrecked this
       // month (airversion.ts, ruling 151(b), switched on for release 2): not a ship, and never drawn as one.)
@@ -5332,6 +5336,9 @@ function lateMark(s: Game): MonthMark | null {
   try { return s.turn === 1 ? markOfRules(s) : markBackTo(s, s.turn); } catch { return null; }
 }
 
+/** (Speed, 26 December 2026.) The finished texts, so many of them at most: they turn on the text and the places' names alone, and a page looked at again says nearly all of them again. */
+const SAID_MOST = 6000;
+let saidKept: { regions: Region[]; said: Map<string, string> } | null = null;
 /**
  * What the month and the chief's list tell him, with every place as English says it: "in Lorraine", "on the Riviera"
  * (towns.ts placesSaid), and "the Danzig Corridor" where a desk's line named it bare (game.ts theWords). A name that
@@ -5339,8 +5346,14 @@ function lateMark(s: Game): MonthMark | null {
  */
 function wellSaid<T>(s: Game, x: T): T {
   if (typeof x === 'string') {
-    const said = nameSaid(theWords(x));
-    return placesSaid(s, said.startsWith('The ') && !x.startsWith('The ') ? said.slice(4) : said) as T;
+    if (x.length < 3) return x; // (The shortest place is Kra.)
+    if (saidKept?.regions !== s.regions || saidKept.said.size > SAID_MOST) saidKept = { regions: s.regions, said: new Map() };
+    let said = saidKept.said.get(x);
+    if (said === undefined) {
+      const named = nameSaid(theWords(x));
+      saidKept.said.set(x, (said = placesSaid(s, named.startsWith('The ') && !x.startsWith('The ') ? named.slice(4) : named)));
+    }
+    return said as T;
   }
   if (Array.isArray(x)) return x.map((y) => wellSaid(s, y)) as T;
   return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, k === 'k' || k === 'key' ? y : wellSaid(s, y)])) as T : x;
@@ -5704,7 +5717,7 @@ function quietSigns(s: Game): QuietSign[] {
 function needsYou() {
   const s = game();
   let signs: QuietSign[];
-  try { signs = quietOrder(quietSigns(s)); } catch { signs = [{ key: 'list', why: 'The staff could not read this month for you: look at it yourself.' }]; }
+  try { signs = quietOrder(asPicture(() => quietSigns(s))); } catch { signs = [{ key: 'list', why: 'The staff could not read this month for you: look at it yourself.' }]; }
   const months = quietRun ? quietRun.months : 0;
   return { stop: signs.length > 0, why: signs.length ? signs[0].why : '', key: signs.length ? signs[0].key : '', reasons: signs.slice(0, 8), months, most: QUIET_MOST, full: months >= QUIET_MOST, known: QUIET_REASONS.length };
 }
@@ -6317,7 +6330,7 @@ function seaReach(ids: number[]) {
   if (humanUp(s) && !onEve(s)) seaReading(s, () => {
     const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review: the garrison beside the field army stays in its town)
     const able: number[] = [];
-    for (const c of cs) for (const r of s.regions) if ((r.port || beachOpen(s, c.nat, r)) && r.id !== c.reg && whyNotShip(s, c, r) === null) { ports.add(r.id); if (able[able.length - 1] !== c.id) able.push(c.id); }
+    for (const c of cs) for (const r of s.regions) if ((r.port || beachOpen(s, c.nat, r)) && r.id !== c.reg && canShip(s, c, r)) { ports.add(r.id); if (able[able.length - 1] !== c.id) able.push(c.id); }
     beaches = landingTargets(s, cs).map((r) => r.id);
     // (The same playtest, J29 and J43: "its port list silently leaves out every small island"; "the reason is told only if
     // you aim at the island". The islands left out for their room alone, toobig.ts: named at the tray's foot, and listed
@@ -12337,7 +12350,7 @@ function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?:
 function netGainBy(s: Game, nat: string, change: () => () => void, before = ledgerOf(s, nat).net): number {
   const undo = change();
   let after = before;
-  try { after = ledgerOf(s, nat).net; } finally { undo(); }
+  try { after = whatIf(() => ledgerOf(s, nat)).net; } finally { undo(); }
   return Math.round((after - before) * BUDGET.scale);
 }
 /** One more level of a line of town building in a province, as a change netGainBy makes and undoes. */
@@ -12581,7 +12594,7 @@ function waysToEarn(s: Game, nat: string, money: number, net: number, before: nu
       // (a rough order first, the town's own takings with the level added, so that only the likeliest are priced in full)
       const undo = civicTry(s, o.line, r.id)();
       let after = 0;
-      try { after = townMoney(s, r, nat); } finally { undo(); }
+      try { after = whatIf(() => townMoney(s, r, nat)); } finally { undo(); }
       found[o.line].push({ r, town: t.town, o, rough: after - townMoney(s, r, nat) });
     }
   }
@@ -12952,24 +12965,31 @@ function raidSort(s: Game, kind: string, target: number): string {
  * every air group as a seat with its aircraft and its readiness, and the forecast as numbers for bars. All of it is
  * the rules' own preview of the raid: nothing is reckoned here. (Morale comes when the rules have it.)
  */
-/** What sending every fighter group that can still go along with a raid's bombers would do: the card's own two forecasts, and the press that adds them. */
+/**
+ * What sending every fighter group that can still go along with a raid's bombers would do: the card's own two forecasts, and
+ * the press that adds them. A fight for the sky too (the air battle tester, 26 December 2026): the staff proposes the nearest
+ * airfield alone, and in 22 of 77 such fights more were in reach (Wuhu, November 1943: 22% as proposed, 99% with all).
+ */
 function raidEscortOf(s: Game, k: RaidKind, target: number, p: RaidPlan, carry: number[], link: (t: number, list: number[]) => string) {
-  if (p.why || p.bombers < 1 || k === 'night' || k === 'recon' || k === 'superiority') return null;
+  const sky = k === 'superiority';
+  if (p.why || (sky ? p.fighters : p.bombers) < 1 || k === 'night' || k === 'recon') return null;
   const more = p.seats.filter((x) => x.kind === 'ftr' && !x.why && !x.picked && x.aircraft >= 1);
   if (!more.length) return null;
   const q = weighRaid(s, k, target, [...carry, ...more.map((x) => x.id)]);
   if (q.why) return null;
   const share = (n: number): string => `${Math.round(n * 100)}%`, count = (n: number): string => Math.round(n).toLocaleString('en-US');
   const saved = Math.round(p.bomberLossN) - Math.round(q.bomberLossN), better = Math.round(q.success * 100) - Math.round(p.success * 100);
-  if (better < 0 || (better < 1 && saved < 1)) return null;
+  // (Too few to hold a sky, and enough with the rest: the reason to send them, whatever the chance.)
+  const holds = sky && !!p.tooFew && !q.tooFew;
+  if (better < 0 || (better < 1 && saved < 1 && !holds)) return null;
   const ftr = count(q.fighters - p.fighters), alone = p.fighters < 1;
   const chance = better >= 1 ? `the chance goes from ${share(p.success)} to ${share(q.success)}` : '';
   const lost = saved >= 1 ? `about ${count(q.bomberLossN)} bombers are lost, not ${count(p.bomberLossN)}` : '';
   return {
     label: alone ? 'SEND FIGHTERS TOO' : 'SEND MORE FIGHTERS',
-    head: alone ? 'Your bombers fly without fighters.' : `${ftr} more fighters could go with your bombers.`,
-    words: `${alone ? `With your ${ftr} fighters in reach` : 'With them'} ${[chance, lost].filter(Boolean).join(', and ')}.`,
-    tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the bombers and ${more.length === 1 ? 'leaves its patrol' : 'leave their patrols'} at home for the rest of the month.`,
+    head: alone ? 'Your bombers fly without fighters.' : `${ftr} more fighters could go with your ${sky ? 'fighters' : 'bombers'}.`,
+    words: `${alone ? `With your ${ftr} fighters in reach` : 'With them'} ${[holds ? 'there are enough to hold this sky' : '', chance, lost].filter(Boolean).join(', and ')}.`,
+    tip: `${more.length === 1 ? `The ${more[0].name} goes` : `${more.length} fighter groups go`} with the ${sky ? 'others' : 'bombers'} and ${more.length === 1 ? 'leaves its patrol' : 'leave their patrols'} at home for the rest of the month.`,
     act: link(target, [...carry, ...more.map((x) => x.id)]),
   };
 }
@@ -13554,13 +13574,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const every = part[2] === 'every', up = humanUp(s) && !onEve(s);
       if (up && (every || part[2] === 'stop')) keepTowns(s, 'plan', every);
       if (up && part[2] === 'stop') return { ok: true, note: 'From next month your towns build what you order. What is going up goes on.', fly, flies, open, view: view() };
-      const pick = every ? { list: up ? planPart(s, pictureSpare(s).list) : [] } : staffPlan(s)?.budgets.find((b) => b.share === Number(part[2]));
+      const pick = asPicture(() => (every ? { list: up ? planPart(s, pictureSpare(s).list) : [] } : staffPlan(s)?.budgets.find((b) => b.share === Number(part[2]))));
       const put = (pick?.list ?? []).filter((o) => orderBuilding(s, o.region, o.line) !== null);
       ok = put.length > 0;
       if (ok) planMonth = { nat: s.human!, turn: s.turn };
       note = ok ? `${put.length} buildings ordered in ${planTowns(put)} for ${planCost(put).toLocaleString('en-US')}: ${planNames(put)}. ${inHand(s.nations[s.human!].pp).toLocaleString('en-US')} is left in the treasury. Any of them can be taken back this month.`
         : !up ? 'It is not your month.' : 'The staff has nothing to order for that now.';
-      if (up && every) { ok = true; note = `From now on your towns are built up as each month opens, with up to half of what you can spare. ${put.length ? note.replace(/^1 buildings/, '1 building') : nothingNow(pictureSpare(s), pictureWorth(s).all)}`; }
+      if (up && every) { ok = true; note = `From now on your towns are built up as each month opens, with up to half of what you can spare. ${put.length ? note.replace(/^1 buildings/, '1 building') : asPicture(() => nothingNow(pictureSpare(s), pictureWorth(s).all))}`; }
     } else if (part[1] === 'again') {
       const plan = againPlan(s);
       const placed: string[] = [], out = plan ? plan.out.slice() : [];
@@ -15052,6 +15072,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = colonyHelpHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'shipsoutrule') {
+    // (Release 2, shipsout.ts: no enemy on a far island keeps computer America's whole army at home, nor a full harbour its
+    // next corps on the quay. The computer opponent thread's find of 26 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setShipsOut(s, on);
+    note = shipsOutHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'sidewarrule') {
     // (Release 2, sidewar.ts: a computer country's army across the sea fights its own front whatever the main army does,
     // and comes home when its war is won. The computer opponent thread's find of 25 December 2026.) In any month.
@@ -16218,6 +16246,7 @@ try {
   if (buildDoorOn()) {
     for (const pair of [
       ['Winter is for building: open the ARSENAL and place one order.', 'Winter is for building: open BUILD and place one order.'],
+      ['While it rests, open the ARSENAL and place one order.', 'While it rests, open BUILD and place one order.'],
       ['in the ARSENAL', 'in BUILD'],
     ] as [string, string][]) if (!have.some(([was]) => was === pair[0])) have.push(pair);
   }
@@ -16325,10 +16354,13 @@ function lessonNow(moment: LessonMoment = {}) {
       lessonCuts = now;
     }
     const l = currentLesson(s, lessonBook, m, lessonStood);
-    // (After the ten and their closing note, or once their months have gone by: one of the four, a month at a time. It goes
-    // before a lesson once the first that is due has had its months on the desk, and then has its own.)
+    // (After the ten and their closing note, or once their months have gone by: one of the four, a month at a time. GOALS
+    // goes before a lesson once the first that is due has had its months on the desk, since it names a month that ends the
+    // campaign; the other three wait until every lesson that is due has had its own. So lesson 10, on winter, comes in the
+    // winter and not after them, in September: the newcomer's second playtest, 26 December 2026.)
     const next = l?.due === 'card' ? null : currentMore(s, lessonBook, (due) => moreStands(s, due), moreLast, lessonStood);
-    const more = next && (!l || (!lessonStood(next.id) && (lessonSince[next.id] !== undefined || lessonStood(currentLesson(s, lessonBook, m)!.id)))) ? next : null;
+    const before = (id: string): boolean => lessonSince[id] !== undefined || lessonStood((id === 'goals' ? currentLesson(s, lessonBook, m) : l)!.id);
+    const more = next && (!l || (!lessonStood(next.id) && before(next.id))) ? next : null;
     if (lessonTip && !(lessonTip.acts < 1 && lessonTip.turn === s.turn)) lessonTip = null;
     // (A lesson that comes only with the month card goes before a tip, which waits until the card is put down.)
     if (lessonTip && !(l?.due === 'card' && m.card)) {
@@ -16837,6 +16869,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   hitbackrule: (s) => setHitBack(s, true),
   // (Release 2, colonyhelp.ts: help for threatened colonies; switched in any month.)
   colonyhelprule: (s) => setColonyHelp(s, true),
+  // (Release 2, shipsout.ts: armies overseas set out; switched in any month.)
+  shipsoutrule: (s) => setShipsOut(s, true),
   // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
   sidewarrule: (s) => setSideWar(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
@@ -17004,6 +17038,12 @@ function r2Ship(ids: string[]) {
     const fn = table[name] as ((...x: unknown[]) => Out) | undefined;
     if (typeof fn === 'function') table[name] = (...x: unknown[]) => { const out = fn(...x); return out && typeof out === 'object' && g ? say(g, out) : out; };
   };
+  // (Speed, 26 December 2026.) A screen that is looked at is worked out as a picture is, whatever its parts: what several of
+  // them ask of the same books is asked once. Questions alone stand here, never an order.
+  for (const name of ['page', 'ledger', 'diplomacy', 'research', 'buildBoard', 'raiseBoard', 'arsenal', 'offers', 'homeFront', 'bargainsLook', 'generals', 'openingCard', 'fleetInHand', 'force', 'roll']) {
+    const fn = table[name] as ((...x: unknown[]) => unknown) | undefined;
+    if (typeof fn === 'function') table[name] = (...x: unknown[]) => asPicture(() => fn(...x));
+  }
   heard('page', (s, out) => (out.id === 'moves' ? wellSaid(s, out) : pageSaid(s, out)));
   for (const name of ['province', 'previewAttack', 'marchPlan', 'landingPlan', 'takeOutlook', 'stormLook', 'sallyLook', 'railTip', 'railShow', 'warPlan', 'generals', 'arsenal', 'roll']) heard(name, (s, out) => pageSaid(s, out));
   for (const name of ['act', 'attack', 'move', 'rail', 'ship', 'landOn', 'force', 'forceOrder', 'walkIn']) heard(name, (s, out) => { if (typeof out.note === 'string') out.note = wellSaid(s, out.note); return out; });

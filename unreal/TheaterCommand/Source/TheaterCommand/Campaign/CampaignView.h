@@ -1845,6 +1845,8 @@ struct FCampaignView
 	bool bColonyHelp = false;
 	/** (Release 2, sidewar.ts) 'Every front has a commander': a computer country's army across the sea fights its own front whatever the main army does, and comes home when its war is won. */
 	bool bSideWar = false;
+	/** (Release 2, shipsout.ts) 'Armies overseas set out': an enemy on a far island no longer keeps computer America's whole army at home, nor a full harbour across the Atlantic its next corps on the quay. */
+	bool bShipsOut = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
 	/** (Release 2, isleguard.ts) 'Island countries guard their home': a computer-run country surrounded by sea raises an army for its home islands and keeps it there. */

@@ -201,7 +201,8 @@ namespace AirDesk
 	/** The after card, from TC.battleEnd().after (or the recording's), with his side first. */
 	struct Card
 	{
-		std::string Kicker, Title, Level, Reckoning;
+		/** Level: the verdict as booked; Stamp: what the card prints in its place, where the rules send it (AirFeed::After). */
+		std::string Kicker, Title, Level, Stamp, Reckoning;
 		std::vector<std::string> Lines;
 		struct Row { std::string Name, Words; bool bMine = false; bool bFighter = true; int Lost = 0; };
 		std::vector<Row> Rows;

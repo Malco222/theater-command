@@ -99,7 +99,7 @@ describe('the paddy\'s single blades only near the eye', () => {
     expect(lean).toContain('const LandField::BaseMesh LeanShape = bFlatLeaves ? LandLeavesNear::Lean(Shape) : LandBladesNear::Lean(Shape);');
     expect(lean).toContain('LeanMesh = LeanShape.Near.Tris() < Shape.Near.Tris() ? LandParts::ThingMesh(this, FName(*(Name + TEXT("_LeanMesh"))), LeanShape, Tint, Paint, Leaves, U, Further, bOnBark) : nullptr;');
     // (the whole mesh is made by the line it was always made by, with the same words after its name)
-    expect(layThings).toContain('UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further, bOnBark);');
+    expect(layThings).toContain('UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further, bOnBark, bQuick ? &Filled[Kind * Shades + Shade] : nullptr);');
     // (chosen before the instanced mesh is set up, which then takes it as it takes any mesh: one SetStaticMesh, the same
     // paints, and everything after it, the wind, the shadows' word, the end distance, by the same lines as today)
     expect(inOrder(layThings, ['UStaticMesh* Mesh = LandParts::ThingMesh(', 'UStaticMesh* LeanMesh = nullptr;', 'ThingMeshes.Add(LeanMesh);',

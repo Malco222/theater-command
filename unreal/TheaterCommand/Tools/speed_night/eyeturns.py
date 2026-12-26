@@ -165,11 +165,20 @@ def tell(run):
             else:
                 line += "; no base window beside it"
             print(line)
-            if f["chip"] and not (kinds and most == 0):
+            # (several settings that hide, speed-tornbill-pro: each told by its own kinds, and by what the probe found of them)
+            own = sets.get(f["name"], "")
+            mine_kinds, mine_most = kinds, most
+            if own.count("tc.Speed.ProbeHide=") and sum("tc.Speed.ProbeHide=" in v for v in sets.values()) > 1:
+                mine_kinds = own.split("tc.Speed.ProbeHide=", 1)[1].split(",")[0]
+                mine_most = max((h["parts"] for h in e["hid"] if h["kinds"] == mine_kinds), default=0)
+                if mine_most == 0:
+                    print(f'      NOTHING OF {mine_kinds} WAS HIDDEN (the probe found no part of that name in the world): no reading of it')
+            elif own and "tc.Speed.ProbeHide=" not in own:
+                mine_kinds, mine_most = "", 0  # (a switch of the game's own between settings that hide)
+            if f["chip"] and not (mine_kinds and mine_most == 0):
                 give = f", give or take {f['err']:.2f}" if f["err"] == f["err"] else " (one pair: no error to give)"
                 fgive = f", give or take {f['ferr']:.1f}" if f["ferr"] == f["ferr"] else ""
-                what = f'what tc.Speed.ProbeHide "{short(kinds)}" hides ({most} parts at the most)' if kinds else f'what "{f["name"]}" leaves out'
-                own = sets.get(f["name"], "")
+                what = f'what tc.Speed.ProbeHide "{short(mine_kinds)}" hides ({mine_most} parts at the most)' if mine_kinds else f'what "{f["name"]}" leaves out'
                 costs, it = "costs", "it"
                 if "tc.Speed.ProbeNoShade=" in own and "tc.Speed.ProbeHide=" not in own:
                     took = max((h["parts"] for h in e["shaded"]), default=0)

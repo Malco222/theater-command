@@ -353,11 +353,20 @@ namespace FieldNotes
 			return false;
 		}
 		const bool bHide = !F.bGeneral || F.bBusy;
+		if (Shown.bShown && F.bLed)
+		{
+			// (his own looking round is read from where the battle's first shot leaves his view)
+			At.LookX = F.LookX;
+			At.LookY = F.LookY;
+			At.Heading = F.Heading;
+			At.Zoom = F.Zoom;
+			At.bTopView = F.bTopView;
+		}
 		if (Shown.bShown)
 		{
 			if (bHide)
 			{
-				// (held out of sight: the after card, a question, the film; the time it is hidden is not reading time)
+				// (held out of sight: the after card, a question, the film, the battle's first shot; the time it is hidden is not reading time)
 				if (bHidden)
 				{
 					HiddenFor += std::max(0.0, F.Real - Was);

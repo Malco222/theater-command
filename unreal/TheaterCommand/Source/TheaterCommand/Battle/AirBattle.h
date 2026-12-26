@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "Battle/AirRough.h"
 #include "Battle/AirTurret.h"
 #include "Effects/BattleEffects.h"
 #include "GameFramework/Actor.h"
@@ -1907,6 +1908,19 @@ private:
 	 * was. bLookSet comes back false where it has gone over to something far off: a cut. */
 	void HoldRead();
 	bool HoldAim(double Real, FVector& OutFocus, double& OutSpan, double& OutAway);
+	/** (Release 2, the row "flyFightView", AirBattleView.cpp) Which way the strategy camera looks at a fighter it holds: the
+	 * row read as the battle opens; each frame of the strategy camera, the turn and the tilt laid over his own; and his
+	 * hand on the camera, which takes them into his own and ends it until the picture is next cut. */
+	void FightViewRead();
+	void FightViewLook(double Real, const AirShow::Vec& Focus, double Away, double& Heading, double& Down);
+	void FightViewTaken();
+	/** (Release 2, the row "flyRoughAir", AirBattleRough.cpp) The rough air: the row read as the battle opens; a frame's step,
+	 * after the show's and before its effects are played; where an aircraft is drawn and how she stands; and where an effect
+	 * that belongs to one is played. Off, each as the show has it. */
+	void RoughRead();
+	void RoughStep();
+	AirRough::Pose RoughLaid(const AirShow::PlaneOut& P) const;
+	AirShow::Vec RoughAt(const AirShow::Fx& E) const;
 	/** (its eye on last frame; the strategy camera's distance, turn and tilt as it took the eye, a drag or the wheel since
 	 * giving it up (and the hand it took the eye with: FAirBattleState::BombEyeHand); its facing, eased) */
 	bool bBombEyeOn = false;

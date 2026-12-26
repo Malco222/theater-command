@@ -8,6 +8,7 @@
 
 #include "Battle/AirStage.h"
 #include "Battle/LandJson.h"
+#include "Battle/ScreenRestRule.h"
 #include "Battle/SeaAboard.h"
 #include "Battle/SeaAdmiral.h"
 #include "Battle/SeaAdmiralScreen.h"
@@ -168,6 +169,7 @@ bool ASeaBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 		return false;
 	}
 	L.Action.Desk().OpensOnFilm(bSeaOpening);
+	L.Action.Desk().StepsAside(ScreenRest::RuleOn());
 	return true;
 }
 
@@ -526,6 +528,11 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	else
 	{
 		L.Film.Leave();
+	}
+	if (SeaFreeEye::HandsMove(L.Hands))
+	{
+		// (the row `stepback`: a hand on the camera is a hand on the screen)
+		Desk.Touched();
 	}
 	L.Seen = L.Camera.Frame(In, Desk, L.Hands, bFilm ? &Filmed : nullptr);
 	if (GrandBody)

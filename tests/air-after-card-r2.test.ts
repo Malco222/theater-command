@@ -1,0 +1,103 @@
+// The air battle's words after a raid and at its start, as the air battle tester found them on 26 December 2026
+// (/mnt/project-files/playtest/air-battles-1226/FINDINGS.md): a raid that came through stamped a defeat with no reason
+// (find 2), odds the raid card never showed (6), what the enemy's controllers do told to the raider (8), an ally's
+// squadron under the wrong country (9), and bombers that never took off said to have jettisoned their bombs (11).
+import { describe, expect, it } from 'vitest';
+import { afterCard, bombsDid, LITTLE, reckoned, type FoughtAir } from '../src/campaign/airfought';
+import { planRaid, raidTargets } from '../src/campaign/airwar';
+import { loadGame } from '../src/campaign/save';
+import type { AirReport, Game } from '../src/campaign/types';
+import { airRules } from '../src/battle/air/rules';
+import { AirSim } from '../src/battle/air/sim';
+import { airTicket, foughtAir } from '../src/battle/air/ticket';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const TC = (globalThis as Record<string, unknown>).TC as any;
+const RESULT = "The bombing stopped 8% of Vitebsk's output for a month: 0.1% of Soviet production.";
+const rep = (over: Partial<AirReport> = {}): AirReport => ({
+  id: 1, turn: 45, mission: 'bomb', region: 0, zone: -1, place: 'Vitebsk', attNat: 'GER', defNat: 'SOV',
+  att: [{ id: 7, fleet: 'KG 4', nat: 'GER', ftr: 0, bmr: 700, lostFtr: 0, lostBmr: 12 } as AirReport['att'][number]], def: [],
+  lines: [], odds: 9, level: 'Decisive defeat', won: false, sky: false, hold: 0, result: RESULT, dropped: 688, ...over,
+});
+const game = { human: 'GER', nations: { GER: { adj: 'German' }, SOV: { adj: 'Soviet' } } } as unknown as Game;
+const fought = (over: Partial<FoughtAir> = {}): FoughtAir => ({ lost: { 7: { ftr: 0, bmr: 12, back: 0 } }, dropped: 688, lostBefore: 12, flew: { 7: { ftr: 0, bmr: 700 } }, chance: 0.15, ...over });
+
+describe('what the bombs did, on the after card', () => {
+  it('a raid that came through and is booked a defeat says what its bombs did and why, and is not stamped a defeat', () => {
+    const c = afterCard(game, rep(), fought());
+    expect(c.lines).toEqual([
+      '688 of your 700 bombers dropped their bombs on Vitebsk; 12 were lost before the target.',
+      RESULT,
+      'There was little there to hit: the staff counts the damage as worth less than the 12 aircraft it cost you.',
+      'The raid cost you 12 bombers, and the Soviets lost none.',
+    ]);
+    expect(c.stamp).toBe(LITTLE.stamp);
+    expect(c.level).toBe('Decisive defeat'); // (what was booked)
+  });
+
+  it('a raid that lost its bombers, or turned back, or won keeps its stamp; and only a raid on a province has the line', () => {
+    const did = (over: Partial<AirReport>, w: Partial<{ bombers: number; dropped: number; flew: number; lost: number }> = {}, me: 'att' | 'def' = 'att') =>
+      bombsDid(rep(over), me, { bombers: 700, dropped: 688, flew: 700, lost: 12, ...w });
+    expect(did({}, { lost: 80, dropped: 640 })).toEqual({ lines: [RESULT] });
+    expect(did({ result: `${RESULT} Vitebsk took 7% more damage and is now 9% in ruins: its factories and its pay are down by as much until it is repaired.` }, { lost: 80 }).lines).toEqual([`${RESULT} Vitebsk took 7% more damage and is now 9% in ruins.`]);
+    expect(did({}, { dropped: 300 })).toEqual({ lines: [RESULT] });
+    expect(did({ won: true })).toEqual({ lines: [RESULT] });
+    expect(did({}, {}, 'def')).toEqual({ lines: [RESULT] });
+    expect(did({}, { dropped: 0 })).toEqual({ lines: [] });
+    expect(did({ mission: 'superiority' })).toEqual({ lines: [] });
+    expect(did({ mission: 'ground' })).toEqual({ lines: [] });
+    expect(did({}, { lost: 1 }).lines[1]).toBe('There was little there to hit: the staff counts the damage as worth less than the one aircraft it cost you.');
+  });
+
+  it('bombers left on a crowded airfield did not jettison anything', () => {
+    const c = afterCard(game, rep({ dropped: 335 }), fought({ dropped: 335, lost: { 7: { ftr: 0, bmr: 7, back: 0 } }, lostBefore: 7, flew: { 7: { ftr: 0, bmr: 342 } } }));
+    expect(c.lines[0]).toBe('335 of your 342 bombers dropped their bombs on Vitebsk; 7 were lost before the target.');
+  });
+
+  it('the reckoning is held to what the raid card said, where that was a guess', () => {
+    expect(afterCard(game, rep({ won: true, level: 'Close victory' }), fought({ chance: 0.86, told: 0 })).reckoning).toBe(reckoned(true, 0));
+    expect(afterCard(game, rep(), fought({ chance: 0.15 })).reckoning).toBe(reckoned(false, 0.15));
+  });
+});
+
+describe('what each side is told in the battle', () => {
+  TC.start({ view: 'grand', human: 'GER', from: 33, seed: 11 });
+  const g = loadGame(TC.save().text)!;
+  const tickets = raidTargets(g, 'bomb', 'GER').map((t) => ({ t, p: planRaid(g, 'bomb', t.id, undefined, 'GER') })).filter(({ p }) => !p.why && p.bombers > 0)
+    .map(({ t, p }) => airTicket(g, 'bomb', t.id, p.picked, 'GER').ticket).filter((x) => !!x && x.def.forces.length > 0).slice(0, 8) as NonNullable<ReturnType<typeof airTicket>['ticket']>[];
+
+  it('how the enemy\'s controllers or escort are doing is told to their own side alone, and the battle is the same', () => {
+    const was = { ...airRules() };
+    airRules({ day: true });
+    let own = 0;
+    for (const tk of tickets) {
+      const run = (me: 'att' | 'def') => {
+        const s = new AirSim({ ...tk, att: { ...tk.att, human: me === 'att' }, def: { ...tk.def, human: me === 'def' } }, { show: false });
+        const said: { side?: string; how: unknown; day: unknown }[] = [];
+        while (!s.over && s.t < 1500) { s.step(); for (const e of s.view().events) if (e.what === 'air:day' && e.extra?.hold !== undefined) said.push({ side: e.side, how: e.extra.how, day: e.extra.day }); }
+        return said;
+      };
+      for (const me of ['att', 'def'] as const) { const said = run(me); expect(said.every((x) => x.side === me)).toBe(true); own += said.length; }
+    }
+    airRules(was);
+    expect(tickets.length).toBeGreaterThan(0);
+    expect(own).toBeGreaterThan(0);
+  });
+
+  it('an ally\'s squadron carries its own country\'s word, and its side\'s own squadrons none in the ticket', () => {
+    const tk = tickets[0], f = tk.def.forces[0];
+    expect(tk.def.forces.filter((x) => x.nat === tk.def.nat).every((x) => x.adj === undefined)).toBe(true);
+    const s = new AirSim({ ...tk, def: { ...tk.def, human: false, forces: [{ ...f, name: 'VMF-211', nat: 'USA', adj: 'American' }, ...tk.def.forces.slice(1)] } });
+    const u = s.units.find((x) => x.corps === f.corps)!;
+    expect(s.called(u)).toBe(`American ${u.name}`);
+    const other = s.units.find((x) => x.side === 'def' && x.corps !== f.corps);
+    if (other) expect(s.called(other).startsWith('American ')).toBe(false);
+  });
+
+  it('a raid\'s bombers that flew come back with the battle', () => {
+    const s = new AirSim(tickets[0]);
+    expect(foughtAir(s.outcome()).chance).toBe(tickets[0].place.chance);
+    expect(foughtAir(s.outcome()).told).toBe(tickets[0].place.told);
+  });
+});

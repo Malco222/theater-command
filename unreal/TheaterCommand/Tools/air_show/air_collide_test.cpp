@@ -15,7 +15,10 @@
 //  - what she loses is what was struck (Brian, the same day, of the first film of it: "when the bomber hits the other bomber
 //    it should have ripped off the wing not the tail", "use the physics to make it realistic", "that german fighter should
 //    have ripped through the middle of the bomber in half"): out on a wing, that wing goes, and on that side; a fighter into
-//    her fuselage ahead of her tail cuts her in two; and two bombers do not go down inside one another;
+//    her fuselage ahead of her tail cuts her in two; and two bombers do not go down inside one another, nor side by side
+//    as one: they are thrown well clear of each other;
+//  - and where two bombers tear at one another it is told, some times a second for as long as they do, there where they
+//    touch (FxKind::Tear, the scene's torn metal, dust and petrol), and never else;
 //  - no way down is bent harder than an aircraft out of control may slew: MeetPullMost for a bomber, MeetPullFtr for a
 //    fighter, 1.6 times that at the very worst;
 //  - a bomber getting out of the way flies as a heavy bomber can: she never rolls faster than RollMost, never banks past
@@ -48,7 +51,8 @@ namespace
 	constexpr double RollMost = 60.0; // degrees a second, a bomber in her box
 	constexpr double BankMost = 60.0; // degrees
 	constexpr double ClearIn = 2.0;   // air seconds after a blow, by when two bombers are out of one another
-	constexpr double ClearBy = 6.0;   // metres, middle to middle
+	constexpr double ClearBy = 28.0;  // metres, middle to middle (before 26 December, 25 to 45 over sixteen runs of one raid; since, 32 to 52)
+	constexpr double TearNear = 24.0; // metres off her middle: her wing's tip and a little
 	constexpr double OutOnWing = 5.0; // metres off her middle: well out of a bomber's fuselage
 	constexpr double LeapLeast = 0.8, StayLeast = 1.3; // air seconds before a blow and after it that nobody jumps in
 	constexpr double InHerBody = 1.6; // metres off her middle: in it
@@ -74,6 +78,8 @@ namespace
 		int Men = 0, Hurried = 0; // (of the two that met: seen to jump; and too near the blow)
 		double Soonest = 1e9;
 		double Inside = 1e9; // two bombers' middles, the nearest from ClearIn after the blow on
+		int Tears = 0, Silent = 0; // (their tearing, told; and two bombers' meetings of which nothing was)
+		double TearOff = 0.0;      // (the farthest of it off the middle of the one it is torn from)
 	};
 
 	bool Fly(const std::string& Path, bool bOn, bool bTell, Told& All)
@@ -116,6 +122,7 @@ namespace
 		int DodgesWas = 0;
 		std::map<std::pair<int, int>, double> Out; // (each man, by his aircraft and which of them he is: when he left her)
 		std::vector<double> MetAt;
+		std::map<int, int> TornOf; // (how often each one's tearing was told)
 		const double End = Rec.Views.back().Head.T;
 		for (double T = Rec.Views.front().Head.T; T < End; T += Frame / Scale)
 		{
@@ -128,6 +135,15 @@ namespace
 			Show.Advance(T);
 			std::map<int, AirShow::PlaneOut> Now;
 			for (const AirShow::PlaneOut& P : Show.Planes()) Now[P.Key] = P;
+			for (const AirShow::Fx& E : Show.Effects) if (E.Kind == AirShow::FxKind::Tear)
+			{
+				++All.Tears;
+				++TornOf[E.Key];
+				const auto Her = Now.find(E.Key);
+				if (Her == Now.end()) continue; // (gone to pieces of it)
+				const Vec D = E.At - Her->second.At;
+				All.TearOff = std::max(All.TearOff, std::sqrt(D.Dot(D)));
+			}
 			for (const auto& Pair : Now)
 			{
 				const AirShow::PlaneOut& P = Pair.second;
@@ -186,6 +202,7 @@ namespace
 			if (After >= 0.0) All.Soonest = std::min(All.Soonest, After);
 			if (bTell) std::printf("  man %d of %d (%s) leaves %.2f s after the blow\n", Man.first.second, Man.first.first, Man.first.first == B.By ? (B.bFighter ? "a fighter, strikes" : "a bomber, strikes") : B.Lost == "cut" ? "cut in two" : "struck", After);
 		}
+		for (const auto& B : K.Blows) if (!B.bPiece && !B.bFighter && TornOf[B.Her] < 3) ++All.Silent;
 		All.Met += K.MeetingsMet;
 		All.ByFighters += K.MeetingsByFighters;
 		All.Unmet += K.StruckUnmet;
@@ -220,13 +237,17 @@ static int Source(const std::string& Root)
 		for (size_t At = In.find(What); At != std::string::npos; At = In.find(What, At + 1)) ++N;
 		return N;
 	};
-	const std::string Air = Read("Battle/AirBattle.cpp"), Rules = Read("Battle/LandLive.cpp"), Ship = Read("Release2Ship.cpp");
+	const std::string Air = Read("Battle/AirBattle.cpp"), Rules = Read("Battle/LandLive.cpp"), Ship = Read("Release2Ship.cpp"), Fx = Read("Effects/TheaterFxCore.cpp");
 	Judge(Count(Rules, "{ TEXT(\"flyCrashes\"), TEXT(\"Falling planes can hit others\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoCrashes\"), false, TEXT(\"TheaterAirCrashes\") }") == 1
 	      && Count(Ship, "{ TEXT(\"flyCrashes\"), EKind::LandRule") == 1, "its row stands on the Battle rules card, off there, and in the ship list");
 	Judge(Count(Air, "\\\"crash\\\":%s}]") == 1 && Count(Air, "CrashesOn() ? TEXT(\"true\")") == 1, "the rules are told of it before a battle opens");
 	const size_t First = Air.find("AirFeed::Apply(S.Board, S.Show);"), Second = Air.find("AirFeed::Apply(S.Board, S.Show);", First + 1);
 	const size_t One = Air.find("CrashesRead(S.Show);"), Two = Air.find("CrashesRead(S.Show);", One + 1);
 	Judge(Count(Air, "CrashesRead(S.Show);") == 2 && First < One && One < Second && Second < Two && Two != std::string::npos, "and the show reads it both ways a battle opens, with the board in it");
+	const size_t Row = Air.find("if (S.Show.Crashes())"), Laid = Air.find("Kit.LayOver(TEXT(\"battle-fx-air-tear.json\"));"), Played = Air.find("case AirShow::FxKind::Tear:");
+	Judge(Row != std::string::npos && Laid != std::string::npos && Row < Laid && Laid - Row < 80 && Played != std::string::npos && Air.find("TEXT(\"tear\")", Played) < Air.find("break;", Played),
+	      "what they tear out of one another has its recipe, laid with the row alone, and is played");
+	Judge(Count(Fx, "std::strcmp(Kind, \"tear\") == 0") == 1 && Read("../../Content/Effects/battle-fx-air-tear.json").find("\"tear\"") != std::string::npos, "and the effects know it by that name");
 	return Failed ? 1 : 0;
 }
 
@@ -248,12 +269,13 @@ int main(int Argc, char** Argv)
 	if (On.OnWing) Judge(On.WingOff == On.OnWing, Say("one that comes down on her wing takes that wing off: %.0f of %.0f", On.WingOff, On.OnWing));
 	if (On.IntoBody) Judge(On.CutUp == On.IntoBody, Say("a fighter into the middle of her cuts her in two: %.0f of %.0f", On.CutUp, On.IntoBody));
 	if (On.Inside < 1e8) Judge(On.Inside >= ClearBy, Say("and two bombers come clear of one another: their middles %.1f m apart at the least, %.1f s on", On.Inside, ClearIn));
+	Judge(On.Silent == 0 && On.TearOff <= TearNear && (On.Tears > 0 || On.Met == 0), Say("and where they tear at one another it is told: %.0f times, %.1f m off her middle at the most, %.0f of two bombers' meetings without", On.Tears, On.TearOff, On.Silent));
 	if (On.Men) Judge(On.Hurried == 0, Say("nobody jumps into it, nor out of its fire: %.0f men, %.0f too near the blow", On.Men, On.Hurried));
 	Judge(On.Pull <= 1.6 * 30.0, Say("no way down is bent harder than %.1f m/s2", On.Pull));
 	if (bAll) Judge(On.Dodges > 2 * On.Met, Say("the others get out of the way: %.0f broke away, %.0f of them too late", On.Dodges, On.Late));
 	Judge(On.Roll <= RollMost && On.Bank <= BankMost, Say("as heavy bombers fly: never rolling faster than %.0f degrees a second, never banked past %.0f", On.Roll, On.Bank));
 	Judge(On.Jump <= 25.0, Say("and never jumping: %.1f m/s over their own speed at the most", On.Jump));
-	if (!bOnly) Judge(Off.Met + Off.Dodges + Off.Laid + Off.Unmet == 0, "with the row off nobody meets and nobody dodges");
+	if (!bOnly) Judge(Off.Met + Off.Dodges + Off.Laid + Off.Unmet + Off.Tears == 0, "with the row off nobody meets, nobody dodges and nothing is torn");
 	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
 	return Failed ? 1 : 0;
 }

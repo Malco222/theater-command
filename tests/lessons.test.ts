@@ -48,7 +48,7 @@ describe('the list', () => {
   it('keeps every note to 30 words, the raid to 36, in each game\'s own words', () => {
     for (const game of ['shared', 'browser', 'unreal']) {
       for (const l of LESSONS) {
-        for (const text of [l.text, ...(l.there ? [l.there] : [])]) {
+        for (const text of [l.text, ...(l.there ? [l.there] : []), ...(l.warm ? [l.warm] : [])]) {
           const n = wordCount(namedWords(text, game, game === 'browser' ? ' under STAFF' : ''));
           expect(n, `${l.id} in ${game}`).toBeLessThanOrEqual(l.id === 'raid' ? WORDS_MOST_RAID : WORDS_MOST);
         }
@@ -67,7 +67,7 @@ describe('the list', () => {
   });
 
   it('swaps in the browser game\'s own words for its controls, and every swap is used', () => {
-    const all = [...LESSONS.flatMap((l) => [l.text, l.deed]), CLOSING.text].join('\n');
+    const all = [...LESSONS.flatMap((l) => [l.text, l.warm ?? '', l.deed]), CLOSING.text].join('\n');
     for (const game of ['browser', 'unreal']) for (const [from] of LESSON_NAMES[game]) expect(all.includes(from), `${game}: ${from}`).toBe(true);
     // The 3D game's own words (ruling b425): YOUR STAFF, the aircraft on the map, the card's pins.
     expect(namedWords(LESSONS.find((l) => l.id === 'raid')!.text, 'unreal')).toContain('Click your aircraft on the map: choose bombers, a raid and a target.');
