@@ -22799,10 +22799,11 @@ namespace
 			{
 				const float Toward = Entry.Opinion * Mine;
 				const FLinearColor Dot = Mine == 0.0f || FMath::Abs(Entry.Opinion) < 8 ? Cream : Toward > 0.0f ? Gain : Alarm;
+				// (Two lines: in one, "Leaning Allies · trades with you" ran on over the divisions beside it.)
 				FString Under = Entry.Label;
 				if (Entry.bTrades)
 				{
-					Under += TEXT("  \u00B7  trades with you");
+					Under += TEXT("\nTrades with you");
 				}
 				TSharedRef<SVerticalBox> Words = SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()
