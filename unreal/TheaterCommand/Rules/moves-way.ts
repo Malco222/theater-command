@@ -31,7 +31,7 @@ function where(s: Game, w: WayOver): string {
   const foe = s.nations[w.foe], cap = at(s, foe.capital), q = s.regions[w.quay], me = s.human!;
   const whose = q.ctrl === me ? 'your harbour' : `the harbour ${s.nations[q.ctrl]?.name ?? 'an ally'} lends you`;
   const seas = `${count(w.path.length, 'sea')} from ${at(s, w.quay)}, ${whose}`;
-  if (w.kind === 'step') return `No harbour of your side has ${foe.name}'s home shores in reach. ${at(s, w.beach)} is the nearest step, ${seas}: from there those shores are ${count(w.hops, 'sea')} off.`;
+  if (w.kind === 'step') return `No harbour of your side has ${foe.name}'s home shores in reach. ${cap(at(s, w.beach))} is the nearest step, ${seas}: from there those shores are ${count(w.hops, 'sea')} off.`;
   return w.hops === 0 ? `${at(s, w.beach)} is ${foe.name}'s capital, ${seas}.`
     : `From ${at(s, w.beach)} a road leads to ${cap}, ${count(w.hops, 'march', 'marches')} on. It is ${seas}, and the crossing your ships can make most safely.`;
 }
