@@ -174,11 +174,14 @@ namespace LandTree
 
 	/**
 	 * One of these trees as it stands past the reach its crown is drawn to, a kilometre off and more, where it is a few
-	 * points of the picture: some 20 triangles and no picture, the outline and the light of its CrownCards by thirds of
-	 * their height, a post under it where it stands clear of the ground (a palm). Drawn with none past there, a wood ended
-	 * in a line and left its floor's stain. Empty for a thing whose furthest level is not boughs.
+	 * points of the picture. Drawn with none past there, a wood ended in a line and left its floor's stain. With Boughs: its
+	 * trunk, a spike of three faces, and in Boughs three whole cards that cross in its middle, each a crown of the boughs'
+	 * picture as high, as wide and as light as its CrownCards by thirds of their height (9 triangles in all). A palm has no
+	 * such cell: eight solid blades and a post (38), and Boughs stays empty. Without Boughs every tree is solid, 25 to 50
+	 * triangles and no picture, as the game drew them first (balloons in summer, agaves in snow: kept to price the two on
+	 * the Mac, "-TheaterLandFarSolids"). Empty for a thing whose furthest level is not boughs.
 	 */
-	LandField::Mesh FarCrown(const LandField::BaseMesh& Of);
+	LandField::Mesh FarCrown(const LandField::BaseMesh& Of, LandField::Mesh* Boughs = nullptr);
 
 	/**
 	 * A region's kit tree grown again by its name ("Spruce", "OliveTree", "CoconutPalm" ...), as high and as wide as the
