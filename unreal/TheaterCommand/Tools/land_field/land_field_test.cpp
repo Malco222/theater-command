@@ -5671,7 +5671,7 @@ int main(int Argc, char** Argv)
 		};
 		long Points = 0, Edges = 0, Tris = 0;
 		int WorstEdge = 0;
-		double EdgeOff = 0.0;
+		double EdgeOff = 0.0, WorstX = 0.0, WorstY = 0.0;
 		std::vector<double> Over, Lit;
 		// (the edge and the band no more alike than the band and the pressed strip: a feathered edge, not a stripe)
 		double EdgeBand = 0.0, BandPress = 0.0;
@@ -5702,7 +5702,7 @@ int main(int Argc, char** Argv)
 					{
 						const int D = Diff(M.Colours[I], G.ColourAt(Px, Py));
 						EdgeOff += D;
-						WorstEdge = std::max(WorstEdge, D);
+						if (D > WorstEdge) { WorstEdge = D; WorstX = Px; WorstY = Py; }
 						++Edges;
 					}
 					else if (K == 1 || K == Across - 2)
@@ -5772,7 +5772,7 @@ int main(int Argc, char** Argv)
 		else
 		Check(R.Pieces() > 2000 && (bCornStands ? ByKind[2] > 100 : ByKind[2] == 0) && ByKind[1] > 100, "tanks driven across the field leave their marks in corn and on grass",
 			Fmt("%.0f pieces, %.0f in corn, %.0f on grass", R.Pieces(), ByKind[2], ByKind[1]));
-		Check(EdgeOff / std::max(1L, Edges) < 0.5 && WorstEdge <= 3, "a track mark's edge is the ground's own colour", Fmt("off by %.2f, worst %.0f", EdgeOff / std::max(1L, Edges), WorstEdge));
+		Check(EdgeOff / std::max(1L, Edges) < 0.5 && WorstEdge <= 3, "a track mark's edge is the ground's own colour", Fmt("off by %.2f, worst %.0f", EdgeOff / std::max(1L, Edges), WorstEdge) + (WorstEdge > 3 ? Fmt(" at %.2f, %.2f", WorstX, WorstY) : ""));
 		const double Eb = EdgeBand / std::max(1L, Bands), Bp = BandPress / std::max(1L, Bands);
 		std::printf("  track marks feathered and lit: edge to band %.1f, band to pressed %.1f summed RGB steps; normals off the drawn ground's by median %.2f, 95%% %.2f, worst %.2f degrees (%zu points)\n",
 			Eb, Bp, Pctl(Lit, 0.5), Pctl(Lit, 0.95), Pctl(Lit, 1.0), Lit.size());
