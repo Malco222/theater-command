@@ -1169,6 +1169,13 @@ public:
 	void PressPage(const FString& Action);
 	/** The press before this one has only just laid its page or board anew, and another button lies where he pressed: the second half of a doubled click, which nothing takes. Asked by a page's buttons (the red ones wait longer) and by a town's BUILD cards. */
 	bool IsDoubledPress(const FString& Act, bool bRed = false) const;
+	/**
+	 * (26 December 2026, the tester who breaks things on purpose.) The second half of a doubled click where a press takes back
+	 * what the one before it did: a door of the bar, which opens and shuts, and the orders on an army's card (HOLD THIS LINE,
+	 * GARRISON and TAKE THE FIELD). What names the door, the same where the bar is laid a second time over an open room, or the
+	 * whole card. True, and the press does nothing.
+	 */
+	bool IsSecondClick(const FString& What);
 	/** The rooms open to the player now, for the buttons that lead to them: ids and labels, in step. */
 	void GetPageLinks(TArray<FString>& OutIds, TArray<FString>& OutLabels) const;
 	/**
@@ -1472,6 +1479,12 @@ public:
 	 * the viewport's pixels, for a step; null for the real pointer.
 	 */
 	bool TakeTrackpad(ETableFingers Kind, const FVector2D& Delta, bool bAlt, const FVector2D* At = nullptr);
+	/**
+	 * (26 December 2026, the tester who breaks things on purpose.) A press of the left button as Slate has it, before any
+	 * panel or the table; bSecond: the second half of a doubled click. A panel stops a press, but not that second half: it
+	 * went through the card to the ground beneath, where it picked a province, or sent the fleet in hand to sea.
+	 */
+	void NotePress(bool bSecond);
 	/** (tc.Map.Trackpad) Wheel notches (+ out, as ACampaignCameraPawn::ZoomBy) toward the table under the pointer: At in the viewport's pixels for a step, null for the real pointer. */
 	void WheelAt(float Notches, const FVector2D* At = nullptr);
 	/** (A step.) A double click at a point of the viewport, its two clicks judged as the left button's are. True where the view glided; else OutWhy says why not. */
@@ -2691,6 +2704,8 @@ private:
 	FOfficePage Page;
 	double PressedAt = 0.0; // since when the page or the town's BUILD board lies as the last press laid it, and what that press was: see IsDoubledPress
 	FString PressedLast;
+	double SwitchedAt = 0.0; // his last press on a switch, and which one: see IsSecondClick
+	FString SwitchedLast;
 	bool bPageOpen = false;
 	// (Release 2, THE HOME FRONT) The board's own state, kept while it stands: the list shown, the town unfolded, and the
 	// towns built in since it was opened.
@@ -2971,6 +2986,7 @@ private:
 	double LastClickAt = 0.0;
 	bool bPointerOverPanel = false; // the pointer is on one of the screen's panels, not on the map
 	bool bButtonDown = false; // the mouse was down at the last look
+	bool bPairNew = false, bPairOnTable = false, bSecondHalf = false; // the last press of the left button: not yet looked at; the first half fell on the table; it is a second half (NotePress)
 	// (The UI director's 84.3 check, item 3.) Nothing silent under a panel.
 	TArray<FBox2D> FrameOnScreen; // the panels, in the viewport's pixels
 	int32 FrameReachFor = INDEX_NONE; // an army just picked up, whose reach is to be framed clear of the panels once the view is still
