@@ -211,6 +211,12 @@
 #                            paint, the light and the lens, each by itself; then what of each is the sea's, the land's and the models',
 #                            hidden in turns, and what grows with the picture's size. Stopped by its own .stop file once the engine's table is
 #                            written. The bill slows the game, so its frames a second are no reading. Flies on any game with the probe
+#                            In a game with the graphics thread's tc.Speed.PlainLand (84caeb780 on claude/project-thread-rwqi9j, 0 as it
+#                            comes: the land's paint, the heaviest of the game, without the parts that never show) both launches begin with
+#                            it at 1 and the bill is of today's paint (0) all the same: two turns more give the leaner one as played (plain)
+#                            and at the window's full size (bigplain), and plainland.py says what it saves, beside the land not drawn at
+#                            all; IT PAYS from 0.3 ms on. 7 minutes each then. Its three paints must have been made on the Mac
+#                            (Tools/build_content.sh does, for each that is missing), else it says NO READING and is not marked.
 #   speed-mapbill-top 5 min  BY NAME ONLY (26 Dec)  THE SAME FROM THE VERY TOP, where most of the picture is sea
 #   speed-mapbill-oldsea 5 min BY NAME ONLY (26 Dec) THE SAME FROM THE TOP WITHOUT THE ROW truesea (the map graphics thread's new sea, 508 sums a dot
 #                            for 307), set beside speed-mapbill-top: fly it right after that one. Leaves itself out in a game without the row
@@ -1741,11 +1747,16 @@ mapmesh() { local n="$1" look="$2" c b r runs="" more="" rounds=8; b="$(dirname 
 # low). gputurns.py --bill reads both. "Sea" is also the start of Seats and Searchlights, small things. THE END is speed-tornbill's: the engine writes its table once its
 # 10,000 frames are reached, some four rounds, and tornstop then stops the launch. Its name first, the view, more words after
 MAPBILLTURNS="base|nosea:tc.Speed.ProbeHide=WorldSea+Sea+SheetSea|base|noland:tc.Speed.ProbeHide=Terrain+LandTile|base|nomodels:tc.Speed.ProbeHide=$MAPFIVE+Body+Hull|base|big:size=100"
-mapbill() { local n="$1" look="$2" c b r="" wp beside=() G; shift 2; mkdir -p "$O/gpu"
-  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=10000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
-  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
-  tornstop "$n" & wp=$!
-  price "$n" -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 "-TheaterLook=$look" -TheaterTimeRounds=8 "-TheaterTime=$MAPBILLTURNS" "$@"; c=$?
+# (26 Dec) the land's leaner paint (tc.Speed.PlainLand, read for every picture) takes its turns first, so that a table that ends within a round has them. The launch
+# begins with it at 1, for then the new paints are read while the map loads and no window is spoiled by their first reading; every other turn says 0 by name, so that
+# the bill and all shares are of today's paint
+landturns() { local all="tc.Speed.PlainLand=0"; echo "base:$all|plain:tc.Speed.PlainLand=1|base:$all|bigplain:size=100,tc.Speed.PlainLand=1|$(echo "$MAPBILLTURNS" | tr '|' '\n' | sed -e "/:/s/\$/,$all/" -e "/:/!s/\$/:$all/" | paste -s -d '|' -)"; }
+mapbill() { local n="$1" look="$2" c b s r="" l="" wp frames=10000 cap="${TORNCAP:-480}" turns="$MAPBILLTURNS" land=() beside=() G; shift 2; mkdir -p "$O/gpu"
+  if [ "$n" != speed-mapbill-oldsea ] && has "tc.Speed.PlainLand" Campaign/TheaterSpeed.cpp; then turns="$(landturns)"; land=(-TheaterSet=tc.Speed.PlainLand=1); frames=15000; cap="${TORNCAP:-600}"; fi
+  G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=$frames "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
+  b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"; s="$(dirname "$0")/plainland.py"; [ -e "$s" ] || s="$D/tool/plainland.py"
+  TORNCAP="$cap" tornstop "$n" & wp=$!
+  price "$n" ${land[@]+"${land[@]}"} -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped -TheaterScreenSize=medium -TheaterGrand=GER,0 "-TheaterLook=$look" -TheaterTimeRounds=8 "-TheaterTime=$turns" "$@"; c=$?
   kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; rm -f "$O/gpu/$n.log-began"
   [ -e "$O/gpu/$n.log" ] || return 1; "$D/tool/jpg.sh" "$n" 2>/dev/null
   grep -a -E "Timing: (no such setting|[0-9]+ settings)|The campaign map's sea: " "$O/gpu/$n.log" | clean | cut -c1-160 | sort -u | head -5
@@ -1753,8 +1764,13 @@ mapbill() { local n="$1" look="$2" c b r="" wp beside=() G; shift 2; mkdir -p "$
   if [ "$n" = speed-mapbill-oldsea ]; then
     if [ -e "$O/gpu/speed-mapbill-top.csv" ] && [ -e "$O/gpu/speed-mapbill-top.log" ]; then beside=(--beside "$O/gpu/speed-mapbill-top.csv" "$O/gpu/speed-mapbill-top.log"); else echo "    $n: speed-mapbill-top has not flown in this night: the bill stands alone"; fi
     ! grep -a -q "The campaign map's sea: dark water" "$O/gpu/$n.log" || { echo "    $n: THE NEW SEA WAS DRAWN in the launch that should have the old one (-TheaterR2Without=truesea did not hold)"; c=1; }; fi
-  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then r="$(python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ --bill ${beside[@]+"${beside[@]}"} | cut -c1-150 | head -130)"; echo "$r"; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no table (its 10,000 frames were not reached): no bill"; fi
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then r="$(python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ --bill ${beside[@]+"${beside[@]}"} | cut -c1-150 | head -130)"; echo "$r"; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no table (its frames were not reached): no bill"; fi
   case "$r" in *"== THE BILL of the base windows"*"== nosea: "*) ;; *) echo "    $n: no bill of the map from this launch: not marked, to be flown again once the cause is known"; c=1;; esac
+  if [ ${#land[@]} != 0 ]; then
+    if [ -e "$b" ] && [ -e "$s" ] && [ -e "$(dirname "$s")/airsky.py" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ -v > "$O/gpu/$n.turns.txt" 2>&1; l="$(python3 -I "$s" "$O/gpu/$n.log" "$O/gpu/$n.turns.txt" | cut -c1-400 | head -20)"; echo "$l"
+    else echo "    $n: no plainland.py or airsky.py beside this script or in the night's tools, or no table: the land's leaner paint is not read"; fi
+    case "$l" in *"NO READING"*|"") c=1;; esac # (the land's paint is what the flight stands early in the night for: not marked without it)
+    echo "    $n: to look at: shots/$n/time-base beside time-plain, time-big beside time-bigplain: one picture but for sea, clouds and what moves"; fi
   [ ${#beside[@]} = 0 ] || echo "    $n: the column beside is the new sea's launch; the two launches differ by the Mac's heat too: a pass that has nothing to do with the sea (the upscaler) says by how much"
   echo "    $n: $(grep -a -c 'Timing: round' "$O/gpu/$n.log") windows timed, heat at the end $("$TC/heat/heat" 2>/dev/null). The bill slows the game: its frames a second and its whole frame are no reading of the map"; return $c; }
 # what the ground torn up by shells and tracks costs the chip, PASS BY PASS, late in a fight (26 Dec; the bill the graphics thread asked for beside its far holes). The
@@ -1773,7 +1789,7 @@ tornstop() { local n="$1" f t was=""; while kill -0 $$ 2>/dev/null; do
     while [ -e "$D/logs/$n.log" ]; do kill -0 $$ 2>/dev/null || return
       f=$(find "$P/Saved/Profiling/CSV" "$HOME/Library/Application Support/Epic/UnrealEngine/5.8/Saved/Profiling/CSV" -name "Profile*.csv" -newer "$O/gpu/$n.log-began" 2>/dev/null | sort | tail -1)
       [ -n "$f" ] && [ "$f" != "$was" ] && tail -c 4000 "$f" | grep -a -q "HasHeaderRowAtEnd" && { was="$f"; touch "$W/$n.stop"; }
-      [ $(( $(date +%s) - t )) -ge "${TORNCAP:-480}" ] && [ ! -e "$W/$n.stop" ] && { touch "$W/$n.stop"; echo "    $n: no table after ${TORNCAP:-480} s (its 10,000 frames were not reached): stopped"; }
+      [ $(( $(date +%s) - t )) -ge "${TORNCAP:-480}" ] && [ ! -e "$W/$n.stop" ] && { touch "$W/$n.stop"; echo "    $n: no table after ${TORNCAP:-480} s (its frames were not reached): stopped"; }
       sleep "${TORNPOLL:-2}"; done; done; }
 tornbill() { local n="$1" eyes="$2" c b e r="" h="" wp turns="$TORNTURNS" two=() G; shift 2; mkdir -p "$O/gpu"
   G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=10000 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1")
