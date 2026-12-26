@@ -240,7 +240,7 @@ export function afterWords(w: {
   const foe = w.me === 'att' ? 'def' : 'att', them = peopleOf(w.adj[foe]);
   const what = (b: Bill, s: 'att' | 'def'): string => {
     const f = b[s].ftr, k = b[s].bmr;
-    return [f ? `${f} ${f === 1 ? 'fighter' : 'fighters'}` : '', k ? `${k} ${k === 1 ? 'bomber' : 'bombers'}` : ''].filter(Boolean).join(' and ');
+    return [f ? `${many(f)} ${f === 1 ? 'fighter' : 'fighters'}` : '', k ? `${many(k)} ${k === 1 ? 'bomber' : 'bombers'}` : ''].filter(Boolean).join(' and ');
   };
   const mine0 = w.before ? what(w.before, w.me) || 'none' : '';
   const theirs0 = w.before ? what(w.before, foe) : '';
@@ -258,6 +258,9 @@ export function afterWords(w: {
   ];
 }
 
+/** A number of aircraft as a line writes it: "2,338". */
+const many = (n: number): string => n.toLocaleString('en-US');
+
 /**
  * Whose bombers dropped, and what became of the rest, each bomber counted once (the UI director's newcomer review 5;
  * the design director, b384(a)): "36 of your 48 bombers dropped their bombs on Bremen; 8 jettisoned theirs, and 4 were
@@ -269,10 +272,10 @@ function bombersLine(w: { place: string; target?: string; me: 'att' | 'def'; adj
   const B = w.bombers, dropped = Math.max(0, Math.min(B, w.dropped)), on = w.target ?? placeName(w.place);
   const lost = Math.max(0, Math.min(B - dropped, w.lostBefore ?? 0));
   const jett = Math.max(0, Math.min(B - dropped - lost, w.jettisoned));
-  const whose = w.me === 'att' ? `your ${B}` : `${B} ${w.adj.att}`;
-  const rest = [jett ? `${jett} jettisoned ${jett === 1 ? 'its bombs' : 'theirs'}` : '', lost ? `${lost} ${lost === 1 ? 'was' : 'were'} lost before the target` : ''].filter(Boolean).join(', and ');
+  const whose = w.me === 'att' ? `your ${many(B)}` : `${many(B)} ${w.adj.att}`;
+  const rest = [jett ? `${many(jett)} jettisoned ${jett === 1 ? 'its bombs' : 'theirs'}` : '', lost ? `${many(lost)} ${lost === 1 ? 'was' : 'were'} lost before the target` : ''].filter(Boolean).join(', and ');
   if (!dropped) return `None of ${w.me === 'att' ? whose : `the ${whose}`} bombers dropped their bombs on ${on}${rest ? `: ${rest}` : ''}.`;
-  return `${dropped} of ${whose} bombers dropped their bombs on ${on}${rest ? `; ${rest}` : ''}.`;
+  return `${many(dropped)} of ${whose} bombers dropped their bombs on ${on}${rest ? `; ${rest}` : ''}.`;
 }
 
 /**

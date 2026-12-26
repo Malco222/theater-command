@@ -194,7 +194,7 @@ namespace AirHudWords
 	{
 		Aim Out;
 		Out.Time = RunLine;
-		const std::string Place = Capitals(Board.PlaceName);
+		const std::string Place = Capitals(Board.PlaceSaid());
 		if (ForTheSky(Board.PlaceKind) && Board.bFieldsAlone)
 		{
 			// (bombers alone: they go for the airfields, and no sky is won without a fighter in it)
@@ -388,6 +388,14 @@ namespace AirHudWords
 		{
 			Now = Turned(Now, Pair[0], Pair[1]);
 			if (Now != Name) Offer(Now, false);
+		}
+		// A carrier wing by its fleet alone: "HOME FLEET" twice, the card's sign saying which are the fighters, where "HOME
+		// FLEET C..." stood beside "HOME FLEET S...".
+		const size_t Wing = std::min(Name.find(" carrier "), Name.find(" strike wing"));
+		if (Wing != std::string::npos && Wing > 0)
+		{
+			Offer(Name.substr(0, Wing), true);
+			return Out;
 		}
 		if (!HasDigit(Name))
 		{
