@@ -68,8 +68,9 @@
 import { hashString } from '../core/rng';
 import { garrisonLine } from './armies';
 import { lookAt } from './look';
-import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, manyName, moveCost, placeName, roomForAll } from './game';
-import { blocked, blockedStill, crossingOf, noCrossing, riverName, type Crossing } from './rivers';
+import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, manyName, placeName, roomForAll } from './game';
+import { crossingOf, noCrossing, riverName, type Crossing } from './rivers';
+import { roadsFor } from './roadsteps';
 import { SEA_DANGER, SEA_WAIT, countMonths, seaMarchTo, seaMarchWords, seaShut, type SeaMarch } from './seamarch';
 import { liftLeft } from './navy';
 import { canOrder, humanUp, onEve, orderMove, orderShip, reach, sight, type Reach } from './turn';
@@ -127,28 +128,48 @@ export function farGround(g: Game, c: Corps, shut?: (id: number) => boolean, men
 }
 function farNow(g: Game, c: Corps, shut?: (id: number) => boolean, mended = false): Map<number, { cost: number; prev: number }> {
   // (`shut`: provinces the road may not use, for a march that looks for a way round the ones that are full.)
-  const out = new Map<number, { cost: number; prev: number }>();
-  out.set(c.reg, { cost: 0, prev: -1 });
-  const open = [c.reg], done = new Set<number>();
-  while (open.length && done.size < 900) {
-    let best = 0;
-    for (let i = 1; i < open.length; i++) if (out.get(open[i])!.cost < out.get(open[best])!.cost) best = i;
-    const a = open.splice(best, 1)[0];
-    if (done.has(a)) continue;
-    done.add(a);
-    const ca = out.get(a)!.cost;
-    for (const j of g.regions[a].nb) {
-      if (done.has(j)) continue;
-      const old = out.get(j);
-      if ((old && old.cost <= ca + 1) || !friendlyTo(g, c, j) || shut?.(j)) continue;
-      const r = g.regions[j];
-      if (mended ? blockedStill(g, c, r, a) : blocked(g, c, r, a)) continue;
-      const step = Math.max(1, moveCost(g, c, r, a));
-      if (old && old.cost <= ca + step) continue;
-      out.set(j, { cost: ca + step, prev: a });
-      open.push(j);
+  // (Speed, 26 December 2026: reckoned in plain rows by province, the nearest next from a heap, and written into the map at
+  // the end. Of those equally near the one found first goes on first: which of two roads of one length is taken hangs on it.)
+  const n = g.regions.length, costs = new Float64Array(n).fill(Infinity), prevs = new Int32Array(n), at = new Int32Array(n), done = new Uint8Array(n);
+  const found = [c.reg], heap: number[] = [], dues: number[] = [], steps = roadsFor(g, c, mended);
+  const sooner = (id: number, due: number, k: number): boolean => due < dues[k] || (due === dues[k] && at[id] < at[heap[k]]);
+  const push = (id: number, due: number): void => {
+    let k = heap.length;
+    heap.push(id); dues.push(due);
+    while (k > 0) { const up = (k - 1) >> 1; if (!sooner(id, due, up)) break; heap[k] = heap[up]; dues[k] = dues[up]; k = up; }
+    heap[k] = id; dues[k] = due;
+  };
+  const pop = (): number => {
+    const top = heap[0], id = heap.pop()!, due = dues.pop()!, m = heap.length;
+    if (!m) return top;
+    let k = 0;
+    for (;;) {
+      let l = 2 * k + 1;
+      if (l >= m) break;
+      if (l + 1 < m && sooner(heap[l + 1], dues[l + 1], l)) l++;
+      if (sooner(id, due, l)) break;
+      heap[k] = heap[l]; dues[k] = dues[l]; k = l;
+    }
+    heap[k] = id; dues[k] = due;
+    return top;
+  };
+  costs[c.reg] = 0; prevs[c.reg] = -1;
+  push(c.reg, 0);
+  for (let count = 0; heap.length && count < 900;) {
+    const a = pop();
+    if (done[a]) continue;
+    done[a] = 1; count++;
+    const ca = costs[a], row = steps(a);
+    for (let k = 0; k < row.length; k += 2) {
+      const j = row[k], cost = ca + row[k + 1];
+      if (done[j] || costs[j] <= cost || shut?.(j)) continue;
+      if (costs[j] === Infinity) { at[j] = found.length; found.push(j); }
+      costs[j] = cost; prevs[j] = a;
+      push(j, cost);
     }
   }
+  const out = new Map<number, { cost: number; prev: number }>();
+  for (const id of found) out.set(id, { cost: costs[id], prev: prevs[id] });
   return out;
 }
 
