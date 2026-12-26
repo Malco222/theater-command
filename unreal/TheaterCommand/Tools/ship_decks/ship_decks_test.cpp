@@ -1,9 +1,11 @@
 // Where a ship's decks stand (Battle/ShipDecks), held in the cloud over every ship the game draws: each finer ship's middle
 // form as the game reads it (Battle/ShipFineCore) and each older ship's file. For every place a hit's look may burn on her
-// (Battle/ShipLooks' places along her) a fire's seat stands on her plating, never in the air over it nor beside her; and
-// plain shapes give the numbers worked by hand. Tools/ship_decks/run.sh builds and runs it.
+// (Battle/ShipLooks' places along her) a fire's seat stands on her plating, never in the air over it nor beside her; the
+// water of near misses that breaks aboard (Battle/SeaDeluge) has her decks under it; and plain shapes give the numbers
+// worked by hand. Tools/ship_decks/run.sh builds and runs it.
 //   Usage: ship_decks_test <Content/Models/Ships> [a picture's folder]
 #include "Battle/LandJson.h"
+#include "Battle/SeaDeluge.h"
 #include "Battle/ShipDecks.h"
 #include "Battle/ShipFineCore.h"
 
@@ -136,6 +138,60 @@ namespace
 		}
 		std::sort(Gaps.begin(), Gaps.end());
 		return Gaps[Gaps.size() / 3];
+	}
+
+	/** How much of what stands Across metres wide on her at (X, Y, Z) has no deck of hers within a metre under it: 0 to 1. */
+	double Hangs(const ShipDecks::Grid& Of, double X, double Y, double Z, double Across)
+	{
+		int Under = 0, Whole = 0;
+		const double R = 0.5 * Across;
+		for (double DX = -R; DX <= R; DX += Of.Cell)
+		{
+			for (double DY = -R; DY <= R; DY += Of.Cell)
+			{
+				double Deck = 0.0;
+				if (DX * DX + DY * DY <= R * R)
+				{
+					++Whole;
+					Under += ShipDecks::DeckAt(Of, X + DX, Y + DY, Deck) && Deck > Z - 1.0 ? 1 : 0;
+				}
+			}
+		}
+		return 1.0 - static_cast<double>(Under) / std::max(Whole, 1);
+	}
+
+	/** The falls of water aboard her from near misses all round her, laid as AAirStage::DeckUnder lays them: how many, how
+	 * many of them with more than half of their foot in the air, and how many would if laid at the one point under them. */
+	struct Water
+	{
+		int All = 0, Hung = 0, Were = 0;
+		bool bNear = true; // (none moved farther than the metre and the four it may)
+	};
+	Water Aboard(const ShipDecks::Grid& Of, double Long, double Beam)
+	{
+		Water Out;
+		SeaDeluge::Ship Her; // (her bow along the show's +Y, her right hand along its +X: the grid's -X and -Y)
+		Her.Long = Long;
+		Her.Beam = Beam;
+		for (int Shell = 0; Shell < 160; ++Shell)
+		{
+			const double High = Shell % 3 == 0 ? 20.0 : Shell % 3 == 1 ? 36.0 : 65.0, Hand = Shell % 2 == 0 ? 1.0 : -1.0;
+			const double X = Hand * (0.5 * Beam + 0.5 * High * (Shell * 7 % 16) / 16.0), Y = Long * ((Shell * 37 % 160) / 160.0 - 0.5);
+			for (const SeaDeluge::Fall& F : SeaDeluge::Over(X, Y, High, Her, static_cast<uint64_t>(Shell) + 1))
+			{
+				double Deck = 0.0;
+				ShipDecks::Place P;
+				if (!ShipDecks::DeckAt(Of, -F.Y, -F.X, Deck) || !ShipDecks::Seat(Of, -F.Y, -F.X, F.Across(), 1.0, P))
+				{
+					continue;
+				}
+				++Out.All;
+				Out.Hung += Hangs(Of, P.X, P.Y, P.Z, F.Across()) > 0.5 ? 1 : 0;
+				Out.Were += Hangs(Of, -F.Y, -F.X, Deck, F.Across()) > 0.5 ? 1 : 0;
+				Out.bNear = Out.bNear && std::abs(P.X + F.Y) <= 1.01 && std::abs(P.Y + F.X) <= 4.01;
+			}
+		}
+		return Out;
 	}
 
 	/** Her side drawn dark with each fire's foot as a dot, red where it was, green where it is: the eye's own check. */
@@ -278,6 +334,7 @@ int main(int Argc, char** Argv)
 	}
 	double Slowest = 0.0, SlowestSeat = 0.0, WorstWas = 0.0;
 	int Hung = 0, Buried = 0, All = 0;
+	Water Falls;
 	std::string WorstShip;
 	for (const std::filesystem::path& File : Files)
 	{
@@ -350,6 +407,15 @@ int main(int Argc, char** Argv)
 				Check(bBoth && std::abs(std::abs(Out.Y) - (std::abs(Side.Y) - 0.7)) < 1e-6 && Out.Z == Side.Z, Name + ", " + S.Name + ": a fire out of her side has its foot in her");
 			}
 		}
+		// The water of a near miss that breaks aboard her (submarines get none that is seen: a deck 5 m wide is all edge).
+		if (Beam >= 9.0)
+		{
+			const Water W = Aboard(G, Long, Beam);
+			Check(W.All > 200 && W.bNear && W.Hung * 25 <= W.All, Name + ": water that breaks aboard has her decks under it (" + std::to_string(W.Hung) + " of " + std::to_string(W.All) + " hang)");
+			Falls.All += W.All;
+			Falls.Hung += W.Hung;
+			Falls.Were += W.Were;
+		}
 		std::printf("%-20s%s\n", Name.c_str(), Line.c_str());
 		if (Argc > 2)
 		{
@@ -357,6 +423,7 @@ int main(int Argc, char** Argv)
 		}
 	}
 	std::printf("before: of %d fires %d hung more than 1 m over her (the worst %.1f m, %s) and %d lay 2 m or more under her deck; a ship's grid takes %.0f ms at most, a fire's seat %.2f\n", All, Hung, WorstWas, WorstShip.c_str(), Buried, Slowest, SlowestSeat);
+	std::printf("water aboard: of %d falls %d hang over half of their foot, %d if laid at the one point under them\n", Falls.All, Falls.Hung, Falls.Were);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }

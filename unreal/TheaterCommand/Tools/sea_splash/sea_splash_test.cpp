@@ -431,7 +431,7 @@ namespace
 		const Vec Deck(0.0, 0.0, 7.0), Goes(14.0, 0.0, 0.0);
 		const bool bOff = Off.WaterAboard(0.0, Deck, Goes, 2.0, 5.0), bLaid = On.WaterAboard(0.0, Deck, Goes, 2.0, 5.0);
 		const Battle::View Eye = Looking(Vec(30.0, -150.0, 12.0), Vec(30.0, 0.0, 8.0));
-		bool bBefore = true, bSits = true, bWith = true;
+		bool bBefore = true, bSits = true, bWith = true, bSoft = true;
 		int Frames = 0;
 		for (int Frame = 0; Frame < 600; ++Frame)
 		{
@@ -442,10 +442,12 @@ namespace
 			{
 				++Frames;
 				bSits = bSits && std::fabs(C.Foot().Z - Deck.Z) < 0.6;
+				bSoft = bSoft && C.Film[5] > 0.99f;
 				bWith = bWith && std::fabs(C.Foot().X - 14.0 * Now) < 0.35 * 14.0 * (Now - 2.0) + 0.5;
 			}
 		}
 		Check("water aboard: breaks on her deck when it is down, and goes on with her", !bOff && bLaid && bBefore && bSits && bWith && Frames > 60 && Frames < 360 && On.Draw(12.0, Eye) == 0, std::to_string(Frames) + " frames");
+		Check("water aboard: its foot is lost in its own white, never a line ruled over her deck", bSoft && Frames > 0);
 	}
 
 	/** The sheet off one side of a ship's bow (BowSpray, the row seaspray): when each piece of it is born and how high it gets. */
