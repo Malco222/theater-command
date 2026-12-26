@@ -1692,6 +1692,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("shipsout"), Out.bShipsOut); // (release 2, shipsout.ts: armies overseas set out)
 	Object->TryGetBoolField(TEXT("farquay"), Out.bFarQuay); // (release 2, farquay.ts: conquerors take to the sea)
 	Object->TryGetBoolField(TEXT("farsail"), Out.bFarSail); // (release 2, farquay.ts, its second switch: conquerors keep sailing)
+	Object->TryGetBoolField(TEXT("farrail"), Out.bFarRail); // (release 2, farquay.ts, its third switch: conquerors bring up their armies)
 	Object->TryGetBoolField(TEXT("openfront"), Out.bOpenFront); // (release 2, openfront.ts: fronts that can move)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Out.OrdersArrows.Reset();

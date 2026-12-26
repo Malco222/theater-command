@@ -63,7 +63,7 @@ import { WORLD_FIRST, WORLD_MAP, acrossOcean, attachWorld, beyondEurope, farOn, 
 import { patronOfClient, stationed, tieWar } from './far';
 import { inTheWay, pacificGround, runQuays } from './pacific';
 import { fits, islandOf, roomLeft, roomForDivision } from './islands';
-import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, fights, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, pastStores, theName, weather, worksAgainst, worksFor, placed, roomless } from './game';
+import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, fights, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, pastStores, railReach, theName, weather, worksAgainst, worksFor, placed, roomless } from './game';
 import { openWinter, winterOver } from './winter';
 import { ATOM_STAGE, BREAKUP_STAGE, CARRIERSTRIKE_STAGE, COLUMNS_STAGE, CONVOY_STAGE, DUMPS_STAGE, FLEETATTACK_STAGE, FLEETWHY_STAGE, HEAVYSEAS_STAGE, LORRYSHIFT_STAGE, MARKED_STAGE, NICKNAMES_STAGE, REARBRIDGES_STAGE, REARGUARD_STAGE, SEAMINES_STAGE, SEEKONCE_STAGE, SETTLEDTOWNS_STAGE, SHADOWRELAY_STAGE, SHADOW_STAGE, TASKFORCE_STAGE, TOWNQUEUE_STAGE, TRUEREACH_STAGE, UNITS_STAGE, VOYAGELOG_STAGE, WAGONS_STAGE, WINCHANCE_STAGE, WINGBYDATE_STAGE, AIRNAMES_STAGE, FERRY_STAGE, CITYDEFENCES_STAGE, FLAKGROUND_STAGE, OFFERS_STAGE } from './stage';
 import { FORT_MUL, KIND, MEN_PER_DIV, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
@@ -76,7 +76,7 @@ import { BEATREACH_STAGE } from './stage';
 import { colonyHelpOn, keptAt } from './colonyhelp';
 import { homeFaces, sideWarOn } from './sidewar';
 import { idleKey, ownArmyOn, ownArmyWatch } from './ownarmy';
-import { FARQUAY, conqueredShore, farQuayFor, farSailFor, landWarDone } from './farquay';
+import { FARQUAY, conqueredShore, farQuayFor, farRailFor, farSailFor, landWarDone } from './farquay';
 
 export interface Temper { attackAt: number; persist: number; minOdds: number }
 
@@ -2471,7 +2471,13 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
     // and the shipping desk builds the ships to lift what stands there. Version 83, the test of strength.)
     const more = !!STRENGTH && flag(g, `st:more:${nat}${SLOT[slot]}`) > 0 && g.turn - flag(g, `st:more:${nat}${SLOT[slot]}`) <= 2;
     const most = Math.floor(roomLeft(g, quay, nat, 0, placed(g, quay, nat)));
-    const want = lod?.short ? Math.max(sea.L.force, Math.min(n.sealift, most)) : more ? Math.max(sea.L.force, Math.min(STRENGTH!.wave, most)) : sea.L.force;
+    // (Conquerors bring up their armies, farquay.ts behind its third switch: a harbour the trains named ('abroad',
+    // its mark 'st:quayRail:') gathers the biggest wave the ships carry from the first month, so that the test of
+    // strength is made once, on all the staff could send. Only there: gathered at every harbour taken at home, two
+    // corps more at Surat made a quay of Bandar Abbas three months later, and a late war that had sailed for Perth
+    // sailed for the Persian Gulf. False with that switch off.)
+    const whole = slot === 1 && !!STRENGTH && flag(g, `st:quayRail:${nat}`) === 1 && farRailFor(g, nat) && sailsNow(g, nat);
+    const want = lod?.short ? Math.max(sea.L.force, Math.min(n.sealift, most)) : more ? Math.max(sea.L.force, Math.min(STRENGTH!.wave, most)) : whole ? Math.max(sea.L.force, Math.min(STRENGTH!.wave, n.sealift, most)) : sea.L.force;
     phase.staging = { ...(phase.staging ?? {}), [quay.name]: Math.max(phase.staging?.[quay.name] ?? 0, want) };
   }
   // A war for a strip of frontier (an op with 'near', the Winter War): while it is the staff's only war, only the troops
@@ -3219,6 +3225,14 @@ export function holdsAshore(g: Game, nat: string, at: Region, force: Corps[], fo
   return !R || R.chance >= ask;
 }
 /**
+ * The chance that test gives a force put down at a place of being still ashore, as the staff reckons it (the number
+ * `holdsAshore` holds against what it asks): 1 wherever no test is made.
+ */
+export function chanceAshore(g: Game, nat: string, at: Region, force: Corps[], follow = 0): number {
+  if (strengthAsked(g, nat) === null) return 1;
+  return reckon(g, nat, at, force, follow, undefined, undefined, undefined, staffEye(g, nat, characterOf(g, nat)))?.chance ?? 1;
+}
+/**
  * The main front first (Version 83, the design director's ruling 98(e); open.json, 'descent.strength.first'): for the
  * staffs named there, of the harbours of a front their side holds, those on the home ground named come before every
  * other, a harbour gained by a treaty among them, each in the order it had. Every one is still put to the test of
@@ -3401,7 +3415,7 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   const held = flag(g, mark) === 1 && sailsNow(g, nat) ? FARQUAY.keep : 3;
   if (!lapsed && foe && quay && !kept?.has(quay.id) && !passedOver(g, nat, quay) && g.nations[foe].alive && atWar(g, nat, foe) && allied(g, nat, quay.ctrl) && room(quay) && (g.turn - flag(g, at) < held || lodgment(g, nat, 1)?.short || keeps(quay))) return { foe, quay };
   if (flag(g, none) === g.turn) return null;
-  const drop = (why = ''): null => { delete g.flags[kf]; delete g.flags[kq]; delete g.flags[mark]; g.flags[none] = g.turn; if (why) abroadWatch.tell?.({ turn: g.turn, nat, why }); return null; };
+  const drop = (why = ''): null => { delete g.flags[kf]; delete g.flags[kq]; delete g.flags[mark]; delete g.flags[`st:quayRail:${nat}`]; g.flags[none] = g.turn; if (why) abroadWatch.tell?.({ turn: g.turn, nat, why }); return null; };
   // (The second front by the map, secondfront.ts behind its switch, 'plan.clear' below: the quiet season stood for
   // "no work left on land against him", and with that rule the map says so harbour by harbour. Britain's army of
   // the Nile named no enemy for half a year of a test war because a battalion still skirmished in Ethiopia.)
@@ -3473,6 +3487,58 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   // (Whose fighters hold the sky over a harbour is the same from every quay: asked once a harbour.)
   const skies = new Map<number, boolean>();
   const sky = (s: Region): boolean => { let v = skies.get(s.id); if (v === undefined) { v = skyDenies(g, nat, s.id); skies.set(s.id, v); } return v; };
+  // (Conquerors bring up their armies, farquay.ts behind its third switch; nothing below is read with it off.)
+  // A beach its crossings found too strong within 'sail.barren' months (ai.ts crossSea) is no beach for any quay.
+  const railing = !!taken && farRailFor(g, nat) && sailsNow(g, nat);
+  const strong = (s: Region): boolean => { if (!railing) return false; const t = g.flags[`st:strong:${nat}:${s.id}`]; return t !== undefined && g.turn - t < FARQUAY.sail.barren; };
+  // The working friendly track of the home ground in pieces, found once and only when a quay asks: every province
+  // a train could carry a foot corps to from a place where one stands free.
+  let net: Int32Array | null = null;
+  const rides = (u: Corps): boolean => !u.dead && u.nat === nat && u.kind !== 'fort' && u.kind !== 'eng' && !u.hold && u.town === undefined;
+  // The corps the trains could bring the whole way to this quay from beyond its marches (`d`): those of each place
+  // past the 'rail.stay' it keeps.
+  const riders = (p: Region, d: Int16Array): number => {
+    if (!net) {
+      net = new Int32Array(g.regions.length);
+      let k = 0;
+      for (const id of whole.list) {
+        if (net[id]) continue;
+        const c = g.regions[id].units.find((u) => rides(u) && !KIND[u.kind].mobile);
+        if (!c) continue;
+        net[id] = ++k;
+        for (const j of railReach(g, c.ap >= 4 ? c : { ...c, ap: 4 })) if (!net[j]) net[j] = k;
+      }
+    }
+    const piece = net[p.id];
+    if (!piece) return 0;
+    let n = 0;
+    for (const id of whole.list) {
+      if (net[id] !== piece || d[id] >= 0) continue;
+      const all = g.regions[id].units.filter(rides);
+      n += Math.min((byMap ? all.filter(lands) : all).filter((u) => !KIND[u.kind].mobile).length, Math.max(0, all.length - FARQUAY.rail.stay));
+    }
+    return n;
+  };
+  // The harbours that only the trains could fill, weighed last (below the loop).
+  const byTrain: { p: Region; stands: number }[] = [];
+  /** Weighs a harbour that could gather a force against the best so far: its worth in the beaches its crossings reach. */
+  const weigh = (p: Region, tk: boolean, stands: number): void => {
+    // (Taken harbours: such a quay is weighed on the beaches a crossing from it could reach today at the staff's own
+    // risk, under a sky the enemy's fighters do not hold; with none it is no quay, and nobody waits at it for a lane
+    // to open. Computer Germany, France beaten and Russia not yet its enemy, named Brittany for Britain in a test war
+    // of 1940, where every month's crossing was refused for its risk, sent 16 divisions there and met Russia with
+    // nine divisions fewer at the front.)
+    const from = tk ? seaSearch(g, nat, p, { max: NAVY.landing.range }) : null;
+    const sails = (s: Region): boolean => { if (strong(s)) return false; const path = seaPathTo(from!, s); return !!path && !sky(s) && landingRisk(g, nat, path, s) <= D.risk; };
+    foes.forEach((e, k) => {
+      const w = quayWorth(g, nat, p, from ? shores[k].filter(sails) : railing ? shores[k].filter((s) => !strong(s)) : shores[k], shut);
+      const even = w.worth > 0 && Math.abs(w.worth - bw) <= 1e-9;
+      if (w.worth > bw + 1e-9 || (even && (w.seas < bs || (w.seas === bs && stands > bh)))) { best = { foe: e, quay: p }; bw = w.worth; bs = w.seas; bh = stands; }
+      // Seas between this quay and the nearest of his harbours, by the shortest way round, whoever holds them.
+      const d = shores[k].length && !tk ? seaHops(g, p.seas, shores[k]) : Infinity;
+      if (d < bd) { bd = d; near = { foe: e, quay: p }; }
+    });
+  };
   for (const p of won.length ? [...idle, ...won] : idle) {
     // (A harbour of the conquered ground at home, under Taken harbours; never with that rule off.)
     const tk = !!taken && whole.on[p.id] === 1;
@@ -3494,28 +3560,25 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
       if (d[r.id] >= (tk ? marches : 3)) continue;
       for (const j of r.nb) if (d[j] < 0 && allied(g, nat, g.regions[j].ctrl)) { d[j] = d[r.id] + 1; q.push(j); }
     }
+    // (Conquerors bring up their armies: for a harbour taken at home the corps the trains could bring the whole way
+    // count too. In a late test war 98 free corps stood a train ride from Hamhung, Pusan and Dairen, none within
+    // eight marches, and twenty empty harbours of Japan a crossing away were left alone for six years. Such a harbour
+    // is weighed only when no harbour with a force near it has a beach: weighed with them from the first month, the
+    // trains took the same giant to Japan's islands, which America came back for, before the open shores of the
+    // Indies, India and Madagascar that its armies stood beside, and two late wars of four ended lower for it.)
+    if (spare < D.force && tk && railing) {
+      const all = spare + riders(p, d);
+      if (all >= D.force) { byTrain.push({ p, stands: D.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && (!byMap || lands(u))).length + all : 0 }); continue; }
+    }
     if (spare < D.force) { abroadWatch.tell?.({ turn: g.turn, nat, why: `${p.name}: ${spare} corps within three marches` }); continue; }
     // (Ruling 233(y), open.json `descent.stands`: of two quays equal in worth and in seas the army names the one it
     // stands at, the port with more of its own corps on the quay, then with more of them within the marches. Before,
     // the first port of the list won: in May 1944 America's army, four corps in Cornwall and two in Kent, named Kent;
     // the four were sent elsewhere, and for three months the two were one short of a landing force.)
-    const stands = D.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && (!byMap || lands(u))).length + spare : 0;
-    // (Taken harbours: such a quay is weighed on the beaches a crossing from it could reach today at the staff's own
-    // risk, under a sky the enemy's fighters do not hold; with none it is no quay, and nobody waits at it for a lane
-    // to open. Computer Germany, France beaten and Russia not yet its enemy, named Brittany for Britain in a test war
-    // of 1940, where every month's crossing was refused for its risk, sent 16 divisions there and met Russia with
-    // nine divisions fewer at the front.)
-    const from = tk ? seaSearch(g, nat, p, { max: NAVY.landing.range }) : null;
-    const sails = (s: Region): boolean => { const path = seaPathTo(from!, s); return !!path && !sky(s) && landingRisk(g, nat, path, s) <= D.risk; };
-    foes.forEach((e, k) => {
-      const w = quayWorth(g, nat, p, from ? shores[k].filter(sails) : shores[k], shut);
-      const even = w.worth > 0 && Math.abs(w.worth - bw) <= 1e-9;
-      if (w.worth > bw + 1e-9 || (even && (w.seas < bs || (w.seas === bs && stands > bh)))) { best = { foe: e, quay: p }; bw = w.worth; bs = w.seas; bh = stands; }
-      // Seas between this quay and the nearest of his harbours, by the shortest way round, whoever holds them.
-      const d = shores[k].length && !tk ? seaHops(g, p.seas, shores[k]) : Infinity;
-      if (d < bd) { bd = d; near = { foe: e, quay: p }; }
-    });
+    weigh(p, tk, D.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && (!byMap || lands(u))).length + spare : 0);
   }
+  let trained = false;
+  if (!best) { for (const x of byTrain) weigh(x.p, true, x.stands); trained = !!best; }
   // (Ruling 233(r): with no lane open from any quay the army waits, as the home army does (`seaBase`): at the quay
   // it had, or at the one nearest his harbours by the shortest way round. Its beach is named from there and its own
   // fleets stand on the way to it, which is how a closed sea is opened. Before, the plan was dropped the month the
@@ -3530,6 +3593,9 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   g.flags[kq] = got.quay.id + 1;
   g.flags[at] = g.turn;
   if (taken && whole.on[got.quay.id]) g.flags[mark] = 1; else delete g.flags[mark];
+  // (Conquerors bring up their armies: the mark of a quay only the trains could fill. Its force is sent for by rail
+  // and it gathers the whole wave; no other quay is treated otherwise than before.)
+  if (trained) g.flags[`st:quayRail:${nat}`] = 1; else delete g.flags[`st:quayRail:${nat}`];
   return got;
 }
 
