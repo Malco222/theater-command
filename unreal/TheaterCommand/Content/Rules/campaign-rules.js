@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f7fbdfd94 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 48d347d47 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -92333,7 +92333,15 @@
     }
     let e = row(r.est, turn2);
     if (!e) return e;
-    if (r.watch) {
+    if (r.watch && r.nat === g2.human) {
+      let ftr2 = 0, bmr2 = 0;
+      for (const x of r.est) {
+        if (x[0] > turn2) break;
+        ftr2 = Math.max(ftr2, x[1]);
+        bmr2 = Math.max(bmr2, x[2]);
+      }
+      if (ftr2 !== e[1] || bmr2 !== e[2]) e = [e[0], ftr2, bmr2];
+    } else if (r.watch) {
       let ftr2 = 0, bmr2 = 0;
       for (let k = 1; k < r.est.length && r.est[k][0] <= turn2; k++) {
         if (!g2.flags[`air:stay:${r.name}:${r.est[k][0]}`]) continue;
