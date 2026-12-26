@@ -75,9 +75,15 @@ export function worth(s: Game, at: number, why: Map<number, string> = reasons(s)
     why.get(at) ?? '',
   ].filter(Boolean).join(' ');
 }
-const price = (x: GoodAttack): string => {
+/** "about 8,300 men if it is won, 10,300 if it is thrown back"; one figure where both come to the same; '' where neither is known. */
+export function costWords(x: { won: number | null; lost: number | null }): string {
+  if (x.won !== null && x.lost !== null && men(x.won) === men(x.lost)) return `about ${men(x.won)} men, won or lost`;
   const won = x.won !== null ? `about ${men(x.won)} men if it is won` : '', lost = x.lost !== null ? `${won ? '' : 'about '}${men(x.lost)}${won ? '' : ' men'} if it is thrown back` : '';
-  return won || lost ? `Likely to cost you ${[won, lost].filter(Boolean).join(', ')}.` : x.what === 'storm' ? 'Streets cost more men than open ground.' : '';
+  return [won, lost].filter(Boolean).join(', ');
+}
+const price = (x: GoodAttack): string => {
+  const cost = costWords(x);
+  return cost ? `Likely to cost you ${cost}.` : x.what === 'storm' ? 'Streets cost more men than open ground.' : '';
 };
 const whoseName = (s: Game, nat: string): string => (nat === 'UK' ? 'Britain' : theName(s.nations[nat]));
 /** The attack he promised, once its month has come; '' for any other. */

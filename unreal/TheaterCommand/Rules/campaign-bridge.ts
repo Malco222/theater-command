@@ -4389,6 +4389,9 @@ type Look = NonNullable<ReturnType<typeof attackOutlook>>;
  */
 const chanceWords = (look: Look): string => (look.exact || Math.round(look.chanceLo * 100) === Math.round(look.chanceHi * 100) ? `about ${oddsPct(look.chanceLo)}%`
   : look.wide ? `a best guess of ${oddsPct(look.guess)}%, anywhere from ${oddsPct(look.chanceLo)} to ${oddsPct(look.chanceHi)}%` : `${oddsPct(look.chanceLo)} to ${oddsPct(look.chanceHi)}%`);
+/** The same in the fewest words, for a sentence that weighs two chances: "78\u201389%", or the best guess alone where the band is wide. */
+const chanceShort = (look: Look): string => (look.exact || look.wide || Math.round(look.chanceLo * 100) === Math.round(look.chanceHi * 100) ? `about ${oddsPct(look.wide ? look.guess : look.chanceLo)}%`
+  : `${oddsPct(look.chanceLo)}\u2013${oddsPct(look.chanceHi)}%`);
 /**
  * (The UI director, 17 November, on Version 84.3.) The chance of taking a place, said: at the ends of the scale in
  * words, never "about 100%" or "about 0%". The card's own odds line says it the same way (ChanceTo in the controller).
@@ -4520,16 +4523,18 @@ function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | u
  * (Version 61) Everyone the roads will carry, where more stand in reach than were picked: what the attack could
  * be, said in a sentence, with the corps to pick to make it so.
  */
-function massNote(s: Game, corps: Corps[], to: number, odds: number | null): { note: string; ids: number[] } | null {
+function massNote(s: Game, corps: Corps[], to: number, now: { odds: number; look: Look | null } | null): { note: string; ids: number[] } | null {
   const target = s.regions[to];
   const cands = candidates(s, target);
   const everyone = jointForce(s, limitAttackers(s, jointForce(s, cands, target), target), target);
   const inSet = new Set(corps.map((c) => c.id));
   const extra = everyone.filter((c) => !inSet.has(c.id)).length;
   const massed = extra ? attackOutlook(s, everyone, target) : null;
-  if (!massed || (odds !== null && massed.odds <= odds * 1.02)) return null;
+  if (!massed || (now && massed.odds <= now.odds * 1.02)) return null;
+  // (What changes is said as his chance, the way the card's own line says it, and not as odds to two decimals.)
+  const from = now?.look ? chanceShort(now.look) : '', then = chanceShort(massed);
   return {
-    note: `${extra === 1 ? 'One more corps stands' : `${extra} more corps stand`} within reach. Send everyone the roads will carry, ${everyone.length} corps in all, and the odds ${odds !== null ? `go from ${odds.toFixed(2)} to ${massed.odds.toFixed(2)} to 1` : `are ${massed.odds.toFixed(2)} to 1`}: ${chanceTo(massed, target.name)}.`,
+    note: `${extra === 1 ? 'One more corps stands' : `${extra} more corps stand`} within reach. Send everyone the roads will carry, ${everyone.length} corps in all${from && from !== then ? `, and your chance goes from ${from} to ${then}` : `: ${chanceTo(massed, target.name)}`}.`,
     ids: cands.map((c) => c.id),
   };
 }
@@ -4574,7 +4579,8 @@ function softenRow(s: Game, corps: Corps[], to: number) {
     head: v.works > 0 ? `The defenders stand in fieldworks of ${mo(v.works)}${v.works >= DEFENCE.entrench.months ? ', finished' : ''}.` : 'The defenders are not dug in.',
     done: done ? `${done.name} has probed this line: it found ${listOf(done.found)}${done.none ? `, and no sign of the ${done.none} reported there` : ''}${done.wear > 0 ? `, and their fieldworks are ${mo(done.wear)} the worse` : ''}. It cost ${num(done.lost)} men.${done.was && done.now && done.was !== done.now ? ` Before it the staff gave ${done.was} to take the place; now ${endWords(done.now, true) || `it reads ${done.now}`}.` : ''}` : '',
     probe: { label: `PROBE${v.probe.name ? ` WITH ${buttonName(v.probe.name).toUpperCase()}` : ' THE LINE'}`, text: probeText, ok: !v.probe.why && !!gains, corps: v.probe.corps },
-    bomb: v.bomb ? {
+    // (Where nobody is dug in there is nothing for the bombers to wreck: no dead button under a line that says so.)
+    bomb: v.bomb && (v.works > 0 || !v.bomb.why) ? {
       label: 'BOMB THE LINE', ok: !v.bomb.why,
       // (the raid planner, on this line, with the groups the staff would send)
       open: v.bomb.why ? '' : `plan:line:${to}:${(() => { try { return weighRaid(s, 'line', to).picked.join('.'); } catch { return ''; } })()}`,
@@ -4668,7 +4674,7 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   // it is not said twice. Since Version 61 that is the one "Dug in" line, which carries the works, the day's luck
   // and what the attack takes off them.)
   const saidAlready = [...(look?.lines ?? []), ...a.lines].some((l) => l.label === 'Prepared defence' || (l.label === 'Dug in' && /even chance/.test(l.effect ?? '')));
-  let mass = massNote(s, corps, to, look?.odds ?? a.odds);
+  let mass = massNote(s, corps, to, { odds: look?.odds ?? a.odds, look });
   // (Release 2, seat.ts) The army that holds his capital, which the staff leaves at home where its going would open the
   // city: said where the card says what it brought in, and on the offer to send everyone, which would take it out.
   // (23 December 2026: asked of the corps ON THE CARD, before the front thins them. Asked of those that go in, the
@@ -16128,7 +16134,8 @@ function diplomacy() {
     lead: opts.length ? `${upFirst(theName(s, me.id))} is ${where}. ${foes.length ? `You are at war with ${listOf(foes.map((x) => theName(s, x)))}.` : 'You are at peace.'}${shared ? ` ${causeLine(s, shared)}` : ''} ${small(me.id) ? 'A small country chooses its own path, and nobody chooses it for you: no treaty signs your land away, and no courting moves you.' : 'You go your own way, and nobody chooses for you. WHERE YOU STAND shows how each country sees you.'}` : '',
     options: opts.map((o) => {
       const T = PATH_TEXT[o.id];
-      let text = T.text;
+      // (The line on wars to come is for whoever still weighs the step: not for a member who is at war already.)
+      let text = o.now && foes.length ? T.text.replace(/ You are at war with nobody until .*$/, '') : T.text;
       if (o.id === 'alone' && !o.now && o.ok) text = `Step back to strict neutrality: you stop leaning toward ${at > 0 ? 'the Axis' : 'the Allies'}, and answer to nobody.`;
       if (o.id === 'join' && others.length) text += ` Its members today: ${listOf(others.map((n) => theName(s, n.id)))}.`;
       if (o.id === 'join' && o.now && leagueInvites(s).some((x) => x.ok)) text += ' Every country you invite is one more whose war becomes yours.'; // (find 7: said over the INVITE buttons)

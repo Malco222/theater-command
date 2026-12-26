@@ -9113,7 +9113,9 @@ namespace
 										.Visibility_Lambda([Face]() { const FFaceOff* F = Face(); return F && !F->bResolved && F->bSoften ? EVisibility::Visible : EVisibility::Collapsed; })
 										+ SVerticalBox::Slot().AutoHeight()
 										[
-											SNew(STextBlock).Text(FText::FromString(TEXT("SOFTEN THE LINE FIRST"))).Font(SmallCaps()).ColorAndOpacity(Brass)
+											// (with nobody dug in there is nothing to soften, and what is left is the probe)
+											SNew(STextBlock).Font(SmallCaps()).ColorAndOpacity(Brass)
+											.Text_Lambda([Face]() { const FFaceOff* F = Face(); return FText::FromString(F && F->bBomb ? TEXT("SOFTEN THE LINE FIRST") : TEXT("LOOK CLOSER FIRST")); })
 										]
 										+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
 										[
