@@ -320,7 +320,7 @@ describe('the player\'s seat', () => {
     const g = playing('ESP', 3);
     const h = (): BargainHeld | undefined => heldOf(g, 'esp-wolfram');
     const row = rowById(g, 'esp-wolfram')!;
-    const news = (): string[] => g.headlines.map((x) => x.text).filter((t) => t.includes('Spanish wolfram'));
+    const news = (): string[] => g.headlines.map((x) => x.text).filter((t) => t.includes('Spanish tungsten'));
     // Britain and France may bid, and neither makes a bid worth having: no round, no news, nothing on the map.
     expect(h()?.buyer ?? null).toBeNull();
     g.turn++;
@@ -335,7 +335,7 @@ describe('the player\'s seat', () => {
     g.turn++;
     bargainsMonth(g);
     expect(h()!.round).toBeUndefined();
-    expect(news()).toEqual(['Nobody bids for your Spanish wolfram yet.']);
+    expect(news()).toEqual(['Nobody bids for your Spanish tungsten yet.']);
     g.turn++;
     bargainsMonth(g);
     expect(news()).toHaveLength(1);
@@ -345,7 +345,7 @@ describe('the player\'s seat', () => {
     bargainsMonth(g);
     expect(h()!.round?.opened).toBe(g.turn);
     expect(h()!.round!.bids.GER).toBeGreaterThanOrEqual(BARGAINS.bid.floor);
-    expect(news().at(-1)).toMatch(/^The countries at war are bidding for your Spanish wolfram\. /);
+    expect(news().at(-1)).toMatch(/^The countries at war are bidding for your Spanish tungsten\. /);
     expect(orderSellTo(g, row.id, 'GER')).toBeNull();
     expect(h()!.buyer).toBe('GER');
   });

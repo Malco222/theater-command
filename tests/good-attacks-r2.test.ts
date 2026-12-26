@@ -209,7 +209,7 @@ describe('what the list never touches', () => {
     expect([alone, weak].map(({ x, press }) => [x.sure, x.trap, press.includes('ATTACK MERSA MATRUH')])).toEqual([[true, undefined, true], [true, undefined, true]]);
     expect([strong.x.sure, strong.x.trap, strong.press.some((l) => l.startsWith('ATTACK'))]).toEqual([false, { behind: strong.x.from }, false]);
     expect(strong.x.chance).toBe(weak.x.chance);
-    expect(strong.line).toBe('More than twice their weight of the enemy stands next door to Mersa Matruh, and may drive them out again with nobody left at El Alamein behind them, so it is yours to call.');
+    expect(strong.line).toBe('The enemy next door to Mersa Matruh is more than twice as strong, and may drive them out again with nobody left at El Alamein behind them, so it is yours to call.');
   });
 
   it('a dear win: it stands on the list with its price, for him to call', () => {
@@ -223,7 +223,7 @@ describe('what the list never touches', () => {
     // (A far stronger enemy next door as well: a warning above the reason, since somebody of his is left behind them.)
     const row = attacks(page())!.rows.find((r) => r.title.startsWith('Latvia'))!;
     expect(latvia.trap).toEqual({ behind: [] });
-    expect(row.lines.slice(-2)).toEqual(['More than twice their weight of the enemy stands next door to Latvia, and may drive them out again.', 'It is dear even if it is won, so it is yours to call.']);
+    expect(row.lines.slice(-2)).toEqual(['The enemy next door to Latvia is more than twice as strong, and may drive them out again.', 'It is dear even if it is won, so it is yours to call.']);
     expect(row.tones!.slice(-2)).toEqual(['amber', 'amber']);
     expect(row.tones!.length).toBe(row.lines.length);
   });

@@ -120,7 +120,7 @@ describe('a goal on the research chart', () => {
     expect(told.find((t) => t.startsWith(`Research complete: ${name}. `))).toMatch(/ It was a goal of yours\. A research team is free for new work\.$/);
     expect(told.filter((t) => t.endsWith('A research team is free for new work.'))).toHaveLength(1);
     expect(labGoals({ ...game() })).not.toContain(id);
-    expect(idle()).toBe('A DESIGN TEAM IS IDLE');
+    expect(idle()).toBe('A RESEARCH TEAM IS IDLE');
   }, 240000);
 
   it('takes one more thing while every team is busy: it is next, and the first team that is free takes it up', () => {

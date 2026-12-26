@@ -81,7 +81,7 @@ describe('the switch', () => {
 describe('the ledger line is the door', () => {
   it('names the footing in numbers at peace, and never drops out at war', () => {
     const g = playing('ITA');
-    expect(peaceLine(g, 'ITA')).toBe('At peace: 50 in 100 of industry on war work');
+    expect(peaceLine(g, 'ITA')).toBe('At peace: 50% of industry on war work');
     const ger = ledger(g, 'GER').changes.find((l) => l.key === 'peace');
     expect(ger?.label).toBe('At war: all of industry on war work');
     expect(ger?.amount).toBe(0);
@@ -118,11 +118,11 @@ describe('rearmament', () => {
     expect(income(g, 'ITA')).toBe(before);
     nextMonth(g);
     expect(footShare(g, 'ITA', 0.5)).toBeCloseTo(0.5 + FOOTING.step, 9);
-    expect(peaceLine(g, 'ITA')).toBe('Rearmament: 54 in 100 of industry on war work so far, 75 in 100 in 6 months');
+    expect(peaceLine(g, 'ITA')).toBe('Rearmament: 54% of industry on war work so far, 75% in 6 months');
     for (let k = 0; k < 7; k++) nextMonth(g);
     if (g.nations.ITA.atWar.length) return;
-    expect(peaceLine(g, 'ITA')).toBe('Rearmament: 75 in 100 of industry on war work');
-    expect(said(g, /Rearmament is complete: 75 in 100/)).toBe(true);
+    expect(peaceLine(g, 'ITA')).toBe('Rearmament: 75% of industry on war work');
+    expect(said(g, /Rearmament is complete: 75%/)).toBe(true);
   });
 
   it('is paid for every month it is held, and slips the month there is nothing to pay with', () => {
@@ -154,7 +154,7 @@ describe('rearmament', () => {
     expect(orderFootingTo(g, 'peace')).toBe(true);
     expect(g.nations.ITA.pc).toBe(pc);
     expect(footingId(g, 'ITA')).toBe('peace');
-    expect(peaceLine(g, 'ITA')).toBe('At peace: 50 in 100 of industry on war work');
+    expect(peaceLine(g, 'ITA')).toBe('At peace: 50% of industry on war work');
     expect(whyNotFooting(g, 'ITA', 'rearm')).toBe('Stepped down lately: it cannot be raised again for 6 months.');
     // A new climb starts from where stepping down left it: the peace table.
     g.nations[g.human!].foot!.wait = g.turn;
@@ -177,7 +177,7 @@ describe('rearmament', () => {
     expect(footingId(g, 'USA')).toBe('war');
     expect(g.nations.USA.foot?.step).toBeUndefined();
     expect(warFooting(g, 'USA')).toBeCloseTo(rearmed, 9);
-    expect(footingLine(g, 'USA')).toMatch(/^At war: \d+ in 100 of industry on war work so far, all of it in \d+ months$/);
+    expect(footingLine(g, 'USA')).toMatch(/^At war: \d+% of industry on war work so far, all of it in \d+ months$/);
   });
 });
 
@@ -198,7 +198,7 @@ describe('all-out war', () => {
     expect(orderFootingTo(g, 'allout')).toBe(true);
     expect(g.nations.GER.pc).toBe(30 - FOOTING.allout.cost);
     footingMonth(g);
-    expect(footingLine(g, 'GER')).toBe('All-out war: all of industry on war work, and the second shift adds 4 in 100 so far, 25 in 100 in 6 months');
+    expect(footingLine(g, 'GER')).toBe('All-out war: all of industry on war work, and the second shift adds 4% so far, 25% in 6 months');
     expect(income(g, 'GER')).toBeGreaterThan(before);
     for (let k = 0; k < 6; k++) footingMonth(g);
     expect(footingLine(g, 'GER')).toBe('All-out war: all of industry on war work, on two shifts');

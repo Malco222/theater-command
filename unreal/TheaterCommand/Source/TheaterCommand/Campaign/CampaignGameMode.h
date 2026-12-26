@@ -118,8 +118,11 @@ public:
 	 */
 	void SaveCampaign(bool bAside = false);
 
-	/** A line about the campaign saved on this computer, or empty if there is none. */
+	/** A line about the campaign saved on this computer, or empty if there is none. (Where the save cannot be read, about the one kept before it.) */
 	FString DescribeSavedCampaign();
+
+	/** True once for each save that could not be written, with the sentence that says so, for the map's news line. Asked each frame. */
+	bool TakeSaveTrouble(FString& Out);
 
 	/** (Release 2, tc.Speed.WarSpread) The next LayOutWar lays the war a step a frame (LayNextStep), not all at once. */
 	void LayNextWarInSteps(bool bSteps) { bLayInSteps = bSteps; }
@@ -212,11 +215,22 @@ private:
 	TMap<FString, FString> WarCharts;
 	/** (FitSavedWars) By a map's word: why a war of that map cannot be loaded on this table. */
 	TMap<FString, FString> ChartWhys;
-	/** (tc.Speed.SaveAside) The text onto the disk on a worker thread, after any written before it: a file beside the save, then put in its place. */
+	/** (tc.Speed.SaveAside) The text onto the disk on a worker thread, after any written before it: SaveWork's work. */
 	void WriteSave(FString&& Text);
+	/** Putting this text onto the disk as the war kept by itself (SaveKeeping.h): the work itself, to be done on any thread; true where it was written. */
+	TFunction<bool()> SaveWork(FString&& Text);
+	/** What came of a save: where it failed, SaveTrouble is the sentence that says so. */
+	void NoteSave(bool bWritten);
+	/** Where CONTINUE reads the war from: the save itself, or the one kept before it where the save would not open (DescribeSavedCampaign finds which). */
+	FString KeptFile() const;
+	int32 KeptFrom = 0; // (which of SaveKeeping's tries that is)
+	bool bSaveDamaged = false; // the save itself would not open: the next save puts it aside and leaves the one before it be
+	FString SaveMark, SavedMark; // the war and month of the save asked for last, and of the last one written
+	FString SaveTrouble, KeptNote; // (OtherMapNote) that a save failed; that CONTINUE opens an older one
+	bool bTellSaveTrouble = false;
 	/** Waits for a save still being written, where there is one: before the save is read, or one is written at once. */
 	void WaitForSave();
-	TFuture<void> SaveWriting;
+	TFuture<bool> SaveWriting;
 	/** Each save asked for, counted: a save given aside is written only where none was asked after it. */
 	int32 SavesAsked = 0;
 	static FString SavedWarsFolder();

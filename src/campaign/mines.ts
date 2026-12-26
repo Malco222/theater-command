@@ -153,7 +153,7 @@ export function minesStrike(g: Game, nat: string): void {
       if (f.nat === g.human) headline(g, 'battle', `${cap(fleetName(f))} loses a ${one(c)} to ${aAn(layer)} ${layer} minefield ${where}.`, f.nat);
       else if (m.nat === g.human || (g.human && allied(g, m.nat, g.human) && m.nat !== f.nat)) {
         const whose = m.nat === g.human ? 'Your' : `The ${layer}`;
-        headline(g, 'battle', `${whose} minefield ${where} sinks ${aAn(g.nations[f.nat]?.adj ?? f.nat)} ${g.nations[f.nat]?.adj ?? f.nat} ${one(c)} of ${fleetName(f)}.`, m.nat);
+        headline(g, 'battle', `${whose} minefield ${where} sinks ${aAn(g.nations[f.nat]?.adj ?? f.nat)} ${g.nations[f.nat]?.adj ?? f.nat} ${one(c)}${f.name.startsWith(g.nations[f.nat]?.adj ?? f.nat) ? '' : ` of ${fleetName(f)}`}.`, m.nat);
       }
     }
   }

@@ -863,4 +863,37 @@ namespace LandRiver
 		}
 		return Out;
 	}
+
+	double SayClear(int W, int H, double Metre, std::vector<uint8_t>& Lies)
+	{
+		const size_t Wide = static_cast<size_t>(W), Deep = static_cast<size_t>(H), Row = Wide + 2;
+		// The way from every point to the nearest that holds something, in steps of 12 straight on and 17 aslant: at most 13 of
+		// them to a point's width of the way there as it is. (A rim of points without an end round it all, so that none is asked for.)
+		constexpr int Straight = 12, Aslant = 17, AtMost = 13;
+		std::vector<uint16_t> Off(Row * (Deep + 2), uint16_t{ 40000 });
+		int Tallest = 0;
+		for (size_t J = 0; J < Deep; ++J)
+			for (size_t I = 0; I < Wide; ++I)
+			{
+				const int Top = Lies[(J * Wide + I) * 4 + 1];
+				Tallest = std::max(Tallest, Top);
+				if (Top > 0) Off[(J + 1) * Row + I + 1] = 0;
+			}
+		auto Nearer = [](uint16_t& Here, uint16_t Beside, uint16_t Left, uint16_t Middle, uint16_t Right) {
+			Here = static_cast<uint16_t>(std::min({ static_cast<int>(Here), std::min(Beside, Middle) + Straight, std::min(Left, Right) + Aslant }));
+		};
+		for (size_t J = 1; J <= Deep; ++J)
+			for (size_t K = J * Row + 1; K <= J * Row + Wide; ++K) Nearer(Off[K], Off[K - 1], Off[K - Row - 1], Off[K - Row], Off[K - Row + 1]);
+		for (size_t J = Deep; J >= 1; --J)
+			for (size_t K = J * Row + Wide; K > J * Row; --K) Nearer(Off[K], Off[K + 1], Off[K + Row + 1], Off[K + Row], Off[K + Row - 1]);
+		// (the paint reads between four points, where it looks from as where it looks to: a slanting width of one off for either)
+		constexpr double Between = 2.0 * 1.41422;
+		for (size_t J = 0; J < Deep; ++J)
+			for (size_t I = 0; I < Wide; ++I)
+			{
+				uint8_t* Lie = &Lies[(J * Wide + I) * 4];
+				if (Lie[1] == 0) Lie[2] = static_cast<uint8_t>(std::clamp(static_cast<int>(2.0 * Metre * (Off[(J + 1) * Row + I + 1] / static_cast<double>(AtMost) - Between)), 0, 255));
+			}
+		return Tallest / 8.0;
+	}
 }

@@ -349,7 +349,7 @@
     {
       "id": "leningrad-relieved", "from": 54, "to": 70, "mode": "history", "past": true,
       "if": ["war:GER,SOV", "allHeld:allies,Leningrad,Novgorod"],
-      "text": "The siege of Leningrad is over. After nearly nine hundred days the German guns have been driven out of range of the city, and Moscow fires a salute of 324 guns. More than half a million of its people died of hunger and cold."
+      "text": "The siege of Leningrad is over. After nearly nine hundred days the German guns have been driven out of range of the city, and Leningrad itself fires a salute of 324 guns. More than half a million of its people died of hunger and cold."
     },
     {
       "id": "crimea-freed", "from": 57, "to": 70, "mode": "history", "past": true,

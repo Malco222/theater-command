@@ -15,7 +15,9 @@ import { describe, expect, it } from 'vitest';
  * the reader bordersquares.py: the stop of the frame in which borders are laid, and what the squares' many draws cost
  * the draw thread while the map only stands there. In the same launch, since its f1b5447a6, that thread's tc.Speed.RestSpread:
  * the rest of the table after a month's end, and at each stop of its tour (28c8a40ab), in one frame or in parts (its own proof:
- * tests/waste-rest-spread.test.ts there), and the frame that is left to the month's borders (its 553b576e1).
+ * tests/waste-rest-spread.test.ts there), and the frame that is left to the month's borders (its 553b576e1). And, since its
+ * ad89c53fb, its tc.Speed.PaintPatches, month by month: what the map's paint takes as ground changes hands and as the season
+ * turns, read by paintpatches.py (its own proof: tests/waste-paint-patches.test.ts there).
  *
  * Nothing here runs Unreal: the reader is tried on made-up launches of the step file, written in the game's own words
  * (those of the Mac's log of 24 December, noon-anything, and of the switch's own lines).
@@ -29,24 +31,25 @@ const map = read('Campaign/CampaignMapActor.cpp');
 const stepper = read('Campaign/CampaignStepPlayer.cpp');
 const night = readFileSync(`${tools}/night-speed.sh`, 'utf8');
 const reader = readFileSync(`${tools}/bordersquares.py`, 'utf8');
+const patches = readFileSync(`${tools}/paintpatches.py`, 'utf8');
 const steps: string[] = readFileSync(`${tools}/month_wait/borders-squares.steps.txt`, 'utf8').split('\n').filter((l: string) => l && !l.startsWith('#'));
 
-/** The steps as the piece lays them down in a game without tc.Speed.RestSpread: by its own sed. */
-function without(): string[] {
-  const cut = night.match(/\|\| \{ (sed '[^']+') "\$MONTHS\/borders-squares\.steps\.txt" > "\$O\/months\/borders-squares\.steps\.txt"/)![1];
-  const ran = spawnSync('bash', ['-c', `${cut} ${tools}/month_wait/borders-squares.steps.txt`], { encoding: 'utf8' });
+/** The steps as the piece lays them down in a game without one or both of that thread's later switches: by its own sed. */
+function without(...switches: ('RestSpread' | 'PaintPatches')[]): string[] {
+  const cut = (name: string): string => night.match(new RegExp(`if has "tc\\.Speed\\.${name}" [^;]*; then [mq]=\\d+; else [xy]='([^']+)'; fi`))![1];
+  const ran = spawnSync('sed', [...['-e', '/^$/d'], ...switches.flatMap((name) => ['-e', cut(name)]), `${tools}/month_wait/borders-squares.steps.txt`], { encoding: 'utf8' });
   return String(ran.stdout).split('\n').filter((l: string) => l && !l.startsWith('#'));
 }
 
 const war = 'load\tger-1943-09-late-war.json\tdoes';
 const look = 'look-at\tBerlin far';
 
-type How = { set?: boolean; reached?: boolean; falls?: boolean; hides?: boolean; draws?: number; stillStops?: boolean; lost?: boolean; rest?: 'none' | 'deaf' | 'half' | 'old' | 'unnamed' };
+type How = { set?: boolean; reached?: boolean; falls?: boolean; hides?: boolean; draws?: number; stillStops?: boolean; lost?: boolean; rest?: 'none' | 'deaf' | 'half' | 'old' | 'unnamed'; paint?: 'none' | 'deaf' | 'boxes' | 'useless' | 'still' };
 
 /** A made-up launch of the step file: the borders laid once in the watched month's tour and once as each month is shown. */
 function flown(how: How = {}): string {
   const out: string[] = [];
-  let at = Date.UTC(2026, 11, 29, 4, 10, 0), frame = 990, window = at, way = 0, rest = 0, loads = 0, runs = 0, hidden = false, month = 0;
+  let at = Date.UTC(2026, 11, 29, 4, 10, 0), frame = 990, window = at, way = 0, rest = 0, patch = 0, kept = false, brief = 0, loads = 0, runs = 0, hidden = false, month = 0;
   const stamp = (): string => `[${new Date(at).toISOString().replace(/-/g, '.').replace('T', '-').replace(/:/g, '.').replace(/\.(\d{3})Z$/, ':$1')}][${String(frame % 1000).padStart(3)}]`;
   const say = (text: string, ms = 0): void => { at += ms; out.push(`${stamp()}LogTheater: Display: ${text}`); };
   const pass = (ms: number): void => {
@@ -56,6 +59,8 @@ function flown(how: How = {}): string {
       // (the borders' draws: 0.05 ms at 0, more by squares; the Mac a little hotter from block to block)
       const cost = hidden ? 0 : way > 0 && (how.reached ?? true) ? (runs ? 0.15 : how.draws ?? 0.55) : 0.05;
       say(`Speed: 5.0 s, 46.3 frames a second (worst frame 51.5 ms; 4 of 236 over 33 ms, 0 of those beside the step player's look); game 12.0 ms, draw ${(8 + 0.1 * loads + cost).toFixed(2)} ms, graphics chip ${(15 + 0.2 * loads).toFixed(1)} ms`);
+      if (brief > 0) say(`Speed: ms a frame (jobs inside others are counted in both): PlayerTick 8.37 (worst 88.9), SetHolders 0.02 (worst ${brief.toFixed(1)}), Slate 1.12 (worst 21.8)`);
+      brief = 0;
     }
     frame += 60;
   };
@@ -73,9 +78,31 @@ function flown(how: How = {}): string {
       say(`Speed: still models of that frame by kind, the most points first: Borders 1 (${points} points), OverSeam 1 (75394 points), TreeSquare 4 (42235 points)`);
     }
   };
+  /** Ground that changed hands is laid, at a stop of the tour or at the month's end, and there the season a frame later: the game's lines of both. */
+  const ground = (stop: number, count = 2): void => {
+    const on = patch > 0 && how.paint !== 'useless', sums = on && !kept ? 14 : 0;
+    kept = on;
+    at += 40; frame += 3;
+    if (stop) out.push(`${stamp()}LogTheater: Display: Tour near him: stop ${stop} of ${count} (USSR), the war as it stood then laid and the eye sent on, calmly`);
+    out.push(`${stamp()}LogTheater: Holders: ground changed hands (${stop ? 1 : 0} new holders in sight for ink, ink allowed, land laid, 0 sieges shown)`);
+    frame += 1; at += 199;
+    const took = (stop ? (on ? 3 : 36) : on ? 6 : 94) + sums + loads;
+    const draw = 20 + loads + (on && how.paint === 'boxes' ? 9 : 0);
+    if (stop === 2 && on) { brief = took; return; } // (a frame of 33 ms and less: only the five seconds' worst tells of it)
+    const inner = on ? `RepaintBeyond 2.1, PaintTint 0.8, MeasureFrontiers 0.5` : `RepaintBeyond ${stop ? 18.7 : 52.9}, PaintTint 9.5, MeasureFrontiers 8.8`;
+    say(`Speed: a long frame, ${took + 105} ms (game ${took + 54}.0, draw 16.4, graphics chip 17.5 ms); its jobs in ms (inner jobs counted in their outer ones too): PlayerTick ${took + 48}.0, ${stop ? '' : `RulesAnswerThen ${took + 44}.0, FinishMonth ${took + 41}.0, `}ShowWar ${took + 40}.0, SetHolders ${took}.0, StillModelHandOver 42.1, ShowArmies 40.5, ${inner}`);
+    if (stop) {
+      // (the ink runs, and a fine sheet comes back into view and is painted then)
+      frame += 9; at += 300;
+      say(`Speed: a long frame, 41 ms (game 38.2, draw ${draw}.0, graphics chip 19.3 ms); its jobs in ms (inner jobs counted in their outer ones too): PlayerTick 25.8, MapUpdate 25.7, StepInk ${on ? '10.4' : '15.4'}, BuildBorders 9.4${on ? '' : ', RepaintBeyond 20.4'}`);
+      return;
+    }
+    frame += 1; at += 98;
+    say(`Speed: a long frame, 98 ms (game 72.6, draw ${draw}.0, graphics chip 18.3 ms); its jobs in ms (inner jobs counted in their outer ones too): PlayerTick 60.1, MapUpdate 48.7, AnswerStep 41.3, SetSeason 41.3, SeasonMasks 26.6, SeasonSnowPaint ${on ? '1.9' : `${40 + loads}.0`}`);
+  };
   out.push('LogInit: Command Line: -TheaterWorld -TheaterFar -TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0');
   say('Speed: tc.Speed.BordersSquares set to 0 (-TheaterSet)');
-  const flying = how.rest === 'none' ? without() : steps;
+  const flying = without(...(how.rest === 'none' ? ['RestSpread'] as const : []), ...((how.paint ?? 'none') === 'none' ? ['PaintPatches'] as const : []));
   flying.forEach((step, k) => {
     const [verb, target = ''] = step.split('\t');
     if (verb === 'set') {
@@ -87,6 +114,10 @@ function flown(how: How = {}): string {
       } else if (name === 'tc.Speed.RestSpread') {
         say(`Speed: ${name} set to ${value}, was ${rest} (a step of the step player)`, 1000);
         rest = how.rest === 'deaf' ? 0 : Number(value);
+      } else if (name === 'tc.Speed.PaintPatches') {
+        say(`Speed: ${name} set to ${value}, was ${patch} (a step of the step player)`, 1000);
+        patch = how.paint === 'deaf' ? 0 : Number(value);
+        if (how.paint === 'deaf') out[out.length - 1] = out[out.length - 1].replace(`set to ${value}`, 'set to 0');
       } else if (name === 'tc.Speed.MapRuns') {
         say(`Speed: ${name} set to ${value}, was ${runs} (a step of the step player)`, 1000);
         runs = Number(value);
@@ -105,7 +136,11 @@ function flown(how: How = {}): string {
     } else if (verb === 'end-month') {
       if (month % 2 === 0) {
         say('Speed: the rules took 15800 ms over endMonth', 15800);
-        if (target === 'watched' && (how.falls ?? true)) { laid(89, 1); pass(1500); }
+        if (target === 'watched' && (how.falls ?? true)) {
+          if ((how.paint ?? 'none') !== 'none' && how.paint !== 'still') { ground(1); ground(2); }
+          laid(89, 1);
+          pass(1500);
+        }
         // (the tour's stops, since that thread's 28c8a40ab: each a line of its own, before its month's end is told)
         if (target === 'watched' && how.rest !== 'old') {
           for (const more of [0, 30]) {
@@ -114,6 +149,7 @@ function flown(how: How = {}): string {
               : `the rest of the table in 1 frames, the longest ${400 + more + loads} ms (the ground and the armies 200); all of it 1 frames, ${400 + more + loads} ms: ${400 + more + loads} (the ground and the armies 200)`));
           }
         }
+        if ((how.paint ?? 'none') !== 'none' && how.paint !== 'still') ground(0);
         frame += 1;
         say('Speed: a long frame, 81 ms (game 87.8, draw 43.1, graphics chip 20.9 ms); its jobs in ms (inner jobs counted in their outer ones too): PlayerTick 60.7, AnswerStep 45.4, ShowWarRest 45.3, ShowWorks 22.1');
         if ((how.falls ?? true) && !(how.lost && loads === 3 && month > 0)) laid(target === 'watched' ? 101 : 105, 9);
@@ -134,10 +170,10 @@ function flown(how: How = {}): string {
   return `${out.join('\n')}\n`;
 }
 
-function told(how: How = {}): string {
+function told(how: How = {}, tool = 'bordersquares.py'): string {
   const file = join(mkdtempSync(join(tmpdir(), 'borders-')), 'speed-borders.log');
   writeFileSync(file, flown(how));
-  const ran = spawnSync('python3', ['-I', `${tools}/bordersquares.py`, file], { encoding: 'utf8' });
+  const ran = spawnSync('python3', ['-I', `${tools}/${tool}`, file], { encoding: 'utf8' });
   expect(ran.status, ran.stderr).toBe(0);
   return ran.stdout;
 }
@@ -149,11 +185,18 @@ describe('the borders in squares of country: the Mac flight (speed-borders)', ()
     const block = [war, ...Array(5).fill(look), 'set\ttc.Speed.ProbeHide=Borders', ...Array(5).fill(look), 'set\ttc.Speed.MapRuns=1', ...Array(5).fill(look), 'set\ttc.Speed.ProbeHide=', ...Array(5).fill(look), 'set\ttc.Speed.MapRuns=0',
       'end-month\twatched', 'end-month\twatched', 'close', 'end-month', 'end-month', 'close'];
     const cut = (some: string[]): string[][] => some.join('\n').split(/\nset\ttc\.Speed\.BordersSquares=[^\n]*\n/).map((b) => b.split('\n'));
-    expect(cut(without())).toEqual([block, block, block, block]);
+    expect(cut(without('RestSpread', 'PaintPatches'))).toEqual([block, block, block, block]);
     // (and two months more, the rest of the table in one frame in one and in parts in the other, turned round in every second opening: each
     // month twice each way, once with either kind of borders; the second with its tour, for the stops)
     const tail = (way: number): string[] => [`set\ttc.Speed.RestSpread=${way}`, 'end-month', 'end-month', 'close', `set\ttc.Speed.RestSpread=${2 - way}`, 'end-month\twatched', 'end-month\twatched', 'close', 'set\ttc.Speed.RestSpread=0'];
-    expect(cut(steps)).toEqual([[...block, ...tail(0)], [...block, ...tail(2)], [...block, ...tail(0)], [...block, ...tail(2)]]);
+    expect(cut(without('PaintPatches'))).toEqual([[...block, ...tail(0)], [...block, ...tail(2)], [...block, ...tail(0)], [...block, ...tail(2)]]);
+    // (the paint patch by patch in turns from month to month: September 0, 1, 0, 1 and October 1, 0, 1, 0, so each month twice each way, once with either
+    // kind of borders, and one month each way in each opening; back at 0 for the rest)
+    const turned = (way: number): string[] => {
+      const at = block.indexOf('end-month\twatched');
+      return [...block.slice(0, at), `set\ttc.Speed.PaintPatches=${way}`, ...block.slice(at, at + 3), `set\ttc.Speed.PaintPatches=${1 - way}`, ...block.slice(at + 3), 'set\ttc.Speed.PaintPatches=0'];
+    };
+    expect(cut(steps)).toEqual([[...turned(0), ...tail(0)], [...turned(1), ...tail(2)], [...turned(0), ...tail(0)], [...turned(1), ...tail(2)]]);
     expect(steps.filter((l) => l.startsWith('set\ttc.Speed.BordersSquares')).map((l) => l.split('=')[1])).toEqual(['1', '1', '0']);
     // (the borders' own part, by the name the probe asks for: its start, without the owner's)
     expect(map).toMatch(/BorderMesh = [^\n]*TEXT\("Borders"\)/);
@@ -165,8 +208,10 @@ describe('the borders in squares of country: the Mac flight (speed-borders)', ()
     const fn = night.slice(night.indexOf('\nborders() {'), night.indexOf('\npiece() { local n='));
     expect(fn.match(/\bfly /g)).toHaveLength(1);
     expect(fn).toContain('-TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0${BQMORE:+,$BQMORE}"');
-    expect(fn).toContain('has "tc.Speed.RestSpread" Campaign/CampaignPlayerController.cpp && m=16 || {');
-    expect(fn).toMatch(/NO READING"\*\) echo "[^"]*not marked[^"]*"; c=1;; esac/);
+    expect(fn).toContain('if has "tc.Speed.RestSpread" Campaign/CampaignPlayerController.cpp; then m=16; else');
+    expect(fn).toContain('if has "tc.Speed.PaintPatches" Campaign/CampaignMapActor.cpp; then q=1; else');
+    expect(fn.match(/NO READING"\*\) echo "[^"]*not marked[^"]*"; c=1;; esac/g)).toHaveLength(2);
+    expect(fn).toContain('p="$(dirname "$b")/paintpatches.py"');
     const piece = night.slice(night.indexOf('  speed-borders) if'), night.indexOf('  speed-leanpieces) if'));
     expect(piece).toContain('if ! has "tc.Speed.BordersSquares" Campaign/CampaignMapActor.cpp; then out "$n"');
     for (const file of ['borders-squares.steps.txt', 'ger-1943-09-late-war.json.gz']) {
@@ -237,6 +282,50 @@ describe('the borders in squares of country: the Mac flight (speed-borders)', ()
     if (pages.includes('tc.Speed.RestSpread')) {
       expect(pages.replace('TEXT("%s laid on the table, tc.Speed.RestSpread', 'TEXT("A month laid on the table, tc.Speed.RestSpread')).toContain('TEXT("A month laid on the table, tc.Speed.RestSpread %d: the rest of the table in %d frames, the longest %.0f ms (%s %.0f); all of it %d frames, %.0f ms: %s")');
     }
+  });
+
+  it('tells what the map\'s paint takes as ground changes hands and as the season turns, each month twice each way', () => {
+    const out = told({ paint: 'boxes' }, 'paintpatches.py');
+    expect(out.match(/^   opening /gm)).toHaveLength(8);
+    expect(out).toContain("   opening 1, the first month, its tour watched, the borders at 0, the switch at 0: the ground laid 3 times\n      at the month's end SetHolders 95 ms (RepaintBeyond 53, MeasureFrontiers 9, PaintTint 10) in a frame of 200; the draw thread in the lines from there on 16, 21, 43, not told ms\n      at the tour's stops SetHolders 37, 37 ms\n      the season's stripes: SeasonSnowPaint 41 ms in a frame of 98\n");
+    expect(out).toContain("sheets painted as they came back into view, in frames of their own: 20, 20 ms\n      the ink's own part of its long frames, the borders left out: 6, 6 ms");
+    // (the first laying at 1 adds the pictures' sums up; the second stop's frame is too short for a line, and is read from the five seconds' worst)
+    expect(out).toContain("   opening 2, the first month, its tour watched, the borders at 1, the switch at 1: the ground laid 3 times\n      at the month's end SetHolders 8 ms");
+    expect(out).toContain("at the tour's stops SetHolders 19*, 5 ms");
+    expect(out).toContain("== THE GROUND AT A MONTH'S END, SetHolders: month 1 95 and 97 ms at 0, 8 and 10 at 1: SPARES 87 ms; month 2 96 and 98 ms at 0, 21 and 23 at 1: SPARES 75 ms");
+    expect(out).toContain("== THE GROUND AT A STOP OF THE TOUR, the middle one: month 1 37 and 39 ms at 0, 12 and 14 at 1: SPARES 25 ms");
+    expect(out).toContain("== THE SEASON'S STRIPES, SeasonSnowPaint: month 1 41 and 43 ms at 0, 2 at 1: SPARES 40 ms");
+    expect(out).toContain('== SHEETS PAINTED AS THEY CAME BACK INTO VIEW, all of the month\'s: month 1 41 ms at 0, 0 at 1: SPARES 41 ms');
+    // (the draw thread's own work of those frames, the same both ways, hides nothing: the boxes' 9 ms, and the Mac a little hotter)
+    expect(out).toContain('month 1, the borders at 0: 80 ms at 0, 92 at 1; month 1, the borders at 1: 82 ms at 0, 90 at 1; month 2, the borders at 0: 84 ms at 0, 90 at 1; month 2, the borders at 1: 82 ms at 0, 92 at 1');
+    expect(out).toContain('== THE BOXES SHOW: 6 ms more of the draw thread at a month\'s end, 3 is the bar: patches joined sooner, one number (BoxCosts in Campaign/PaintPatches.h)');
+    expect(out).toContain('== IT PAYS: at least 75 ms less as ground changes hands, 40 as the season turns');
+    // (November and December, in which the other switch takes turns, are none of its months)
+    expect(out).not.toContain('opening 1, the third');
+    // (and the borders' own figures stand as they were)
+    const beside = told({ paint: 'boxes' });
+    expect(beside).toContain('the middle of each block: 69 ms at 0, 0 at 1: SPARES 69 ms');
+    expect(beside).toContain('== STOPS OF 50 ms OR MORE AS THE BORDERS ARE LAID, two months: 3 at 0, 0 at 1: THEY ARE GONE');
+  });
+
+  it('says so where the paint patch by patch spares nothing, was not turned or had nothing to paint', () => {
+    const none = told({ paint: 'useless' }, 'paintpatches.py');
+    expect(none).toContain('== the boxes do not show on the draw thread (the bar is 3 ms in each of those pairs)');
+    expect(none).toContain('== NO GAIN TOLD AS GROUND CHANGES HANDS');
+    expect(none).not.toContain('IT PAYS');
+    expect(told({ paint: 'none' }, 'paintpatches.py')).toContain('NO READING: no month ended after a step had set the switch');
+    expect(told({ paint: 'deaf' }, 'paintpatches.py')).toContain('NO READING: the switch did not hold both ways');
+    expect(told({ paint: 'still' }, 'paintpatches.py')).toContain('NO READING: no ground changed hands both ways in the months played');
+  });
+
+  it("reads the paint's lines in the game's own words", () => {
+    expect(map).toContain('TEXT("Holders: ground changed hands (%d new holders in sight for ink, ink %s, land %s, %d sieges shown)")');
+    expect(speed).toContain('TEXT("Speed: ms a frame (jobs inside others are counted in both): %s")');
+    for (const job of ['SetHolders', 'RepaintBeyond', 'MeasureFrontiers', 'PaintTint', 'SeasonSnowPaint', 'StepInk', 'EndInk']) {
+      expect(map, job).toContain(`THEATER_SPEED_SCOPE(${job});`);
+      expect(patches, job).toContain(job);
+    }
+    if (map.includes('tc.Speed.PaintPatches')) expect(read('Campaign/PaintPatches.h')).toContain('BoxCosts');
   });
 
   it('gives no reading where the switch was not set, did not reach the borders, or no province fell', () => {

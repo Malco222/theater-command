@@ -798,6 +798,13 @@ struct FIntPoint
 	bool operator<(const FIntPoint& O) const { return X != O.X ? X < O.X : Y < O.Y; }
 	static const FIntPoint ZeroValue;
 };
+struct FIntRect
+{
+	FIntPoint Min, Max;
+	FIntRect() {}
+	FIntRect(FIntPoint A, FIntPoint B) : Min(A), Max(B) {}
+	FIntRect(int32 a, int32 b, int32 c, int32 d) : Min(a, b), Max(c, d) {}
+};
 inline const FIntPoint FIntPoint::ZeroValue;
 
 struct FIntRect

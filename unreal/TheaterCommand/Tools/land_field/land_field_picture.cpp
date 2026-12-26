@@ -220,6 +220,7 @@ namespace LandFieldPicture
 			float Ice = 0.0f;
 			RiverPicture Ripples, Lies, Looks;
 			Chip::float4 Place;
+			float Spare = 0.0f; // (as LandBattle's LayRiver: how far short of the most its picture can say the tallest thing stays)
 			void Load(const LandField::Ground::RiverMap& Map, double Snow)
 			{
 				bOn = !Map.Lies.empty();
@@ -234,6 +235,7 @@ namespace LandFieldPicture
 				Lies.H = Looks.H = Map.H;
 				Lies.Px = Map.Lies;
 				Looks.Px = Map.Looks;
+				Spare = static_cast<float>(std::max(0.0, 31.865 - Map.Tallest));
 				Place = { static_cast<float>(Map.X0), static_cast<float>(Map.Y0), static_cast<float>(1.0 / (Map.W * Map.Metre)), static_cast<float>(1.0 / (Map.H * Map.Metre)) };
 			}
 		};
@@ -1763,8 +1765,8 @@ namespace LandFieldPicture
 			const float3 Eye{ F(Ray.X), F(Ray.Y), F(Ray.Z) }, Turn = Ink.Turned(Eye, Lean);
 			double Above[3];
 			SkyOf(L, P, { Turn.x, Turn.y, Turn.z }, Above);
-			const float4 Sun{ F(L.Sun.X), F(L.Sun.Y), F(L.Sun.Z), F(0.6 * L.Glitter) }, Key{ F(L.SunCol[0]), F(L.SunCol[1]), F(L.SunCol[2]), 0.0f }, Shade{ F(0.8 * L.Sky[0]), F(0.8 * L.Sky[1]), F(0.8 * L.Sky[2]), 0.0f };
-			const float4 Stands = Of.bOn ? Ink.Stands(At, Turn, Ink.Grain(At), Of.Place, Sun, Key, Shade, Of.Lies, Of.Looks) : float4{};
+			const float4 Sun{ F(L.Sun.X), F(L.Sun.Y), F(L.Sun.Z), F(0.6 * L.Glitter) }, Key{ F(L.SunCol[0]), F(L.SunCol[1]), F(L.SunCol[2]), Of.Spare }, Shade{ F(0.8 * L.Sky[0]), F(0.8 * L.Sky[1]), F(0.8 * L.Sky[2]), 0.0f };
+			const float4 Stands = Of.bOn ? Ink.Stands(At, Turn, Ink.Grain(At), Ink.Clear(Here), Of.Place, Sun, Key, Shade, Of.Lies, Of.Looks) : float4{};
 			const float Fr = Ink.Mirrors(Eye, Lean) * (1.0f - (0.35f + 0.6f * Crust.w) * Ice);
 			const float3 Body = Ink.Mixed(Ink.Body(Deep1, { 0.040f, 0.045f, 0.026f, 1.9f }, { 0.078f, 0.066f, 0.040f, Of.Ice }, Lean) * (bField ? 2.4f * Own1 : 1.0f), { Crust.x, Crust.y, Crust.z }, Ice);
 			const bool bRice = bField && Alpha > 0.002f;

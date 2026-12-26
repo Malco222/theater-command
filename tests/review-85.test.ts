@@ -131,10 +131,10 @@ describe('the cities version, as reviewed', () => {
     // (The UI director's words: who courts back, the staff or the player by hand.)
     expect(desk()).toBe(staffRuns(g, 'USA', 'diplomacy')
       ? `German envoys are courting Argentina. Your staff courts it back each month, at no cost.${rest}`
-      : `German envoys are courting Argentina. Courting it back costs nothing: Court back, on its row under Powers.${rest}`);
+      : `German envoys are courting Argentina. Courting it back costs nothing: Court back, on its row under DIPLOMACY.${rest}`);
     orderDesk(g, 'diplomacy', !staffRuns(g, 'USA', 'diplomacy'));
     g.flags['court:GER:MEX'] = g.turn;
-    expect(desk()).toMatch(/^German envoys are courting Mexico and Argentina\. (Your staff courts them back|Courting them back costs nothing: Court back, on their rows under Powers\.)/);
+    expect(desk()).toMatch(/^German envoys are courting Mexico and Argentina\. (Your staff courts them back|Courting them back costs nothing: Court back, on their rows under DIPLOMACY\.)/);
     // Only a country that can still be courted is named: one gone to war is out of it.
     g.nations.ARG.atWar = ['GER'];
     expect(desk()).toMatch(/^German envoys are courting Mexico\. /);

@@ -86,7 +86,10 @@ describe('the roll of fallen nations', () => {
   it('tells a defeat, an annexation and who did it, in words both interfaces can show', () => {
     const g = world();
     const cards = announcements(g);
-    expect(cards.length).toBe(g.passings.length);
+    // (The three countries the Soviet Union annexed in one month share a card: three banners one after another told one thing.)
+    const baltic = g.passings.filter((p) => ['EST', 'LAT', 'LIT'].includes(p.nat));
+    expect([baltic.length, new Set(baltic.map((p) => p.turn)).size]).toEqual([3, 1]);
+    expect(cards.length).toBe(g.passings.length - 2);
     const fra = cards.find((c) => c.nat === 'FRA')!;
     expect(fra.kind).toBe('fell');
     expect(fra.title).toBe('France has fallen');
@@ -96,8 +99,10 @@ describe('the roll of fallen nations', () => {
     expect(fra.region).toBe(g.byName['Paris'].id);
     expect(fra.facts.length).toBe(3);
     const est = cards.find((c) => c.nat === 'EST')!;
-    expect(est.title).toBe('Estonia is annexed');
-    expect(est.text).toMatch(/annexed by the Soviet Union/);
+    expect(est.title).toBe('Estonia, Latvia and Lithuania are annexed');
+    expect(est.text).toMatch(/^Estonia, Latvia and Lithuania were annexed by the Soviet Union in \w+ 1940\. Their \d+ provinces are part of the Soviet Union now\.$/);
+    expect(cards.filter((c) => /annexed/.test(c.title))).toHaveLength(1);
+    expect(passingCard(g, baltic[0]).title).toMatch(/^\w+ is annexed$/);
     expect(est.more).toMatch(/will not return/);
     const ned = cards.find((c) => c.nat === 'NED')!;
     expect(ned.title).toBe('The Netherlands has fallen');

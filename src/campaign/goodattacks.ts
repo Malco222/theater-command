@@ -11,8 +11,9 @@
 //                a guard, the chance, and what it is likely to cost;
 //   strike       one of them ordered, by the game's own order (handed in by the bridge), after its forecast is read again.
 //
-// A corps is counted in one attack only: the attack with the best chance chooses first, and one that shares corps with it is
-// forecast again with those left. So every row can be ordered as it stands, whatever else he orders.
+// A corps is counted in one attack only: a sure attack on an enemy's capital chooses first, then the attack with the best
+// chance, and one that shares corps with it is forecast again with those left. An army round a town that can be stormed at
+// RING or better stays there. So every row can be ordered as it stands, whatever else he orders.
 //
 // `sure` is what the press for all of them takes: SURE or better, on odds that are not half a guess, with nobody left
 // open behind it, no front left no stronger than the enemy beside it that was the stronger before (the beaten counted where
@@ -53,6 +54,9 @@ export const SURE_LOW = 0.5;
 /** A win likely to cost so many men, or so many for each corps that goes, is dear: his to call, however good its chance. */
 export const DEAR = 40000, DEAR_CORPS = 5000;
 
+/** The chance of its storm from which an army round a town stays there. */
+export const RING = 0.6;
+
 export interface GoodAttack {
   what: 'attack' | 'storm';
   /** The enemy province, or the province of the town he stands round. */
@@ -81,6 +85,8 @@ export interface GoodAttack {
   thin: number[];
   /** The enemy next door to the place weighs more than OUTWEIGHED times what would stand in it after a win, and may take it back. `behind`: the provinces they come from where nobody of his side would be left, in front of a town he can least afford to lose; only then is it no sure attack. */
   trap?: { behind: number[] };
+  /** The enemy's capital, taken with everyone beside it: a sure attack all the same, though it leaves what `bare` names open for a month (capitalBy). */
+  prize?: true;
   /** A win is likely to cost DEAR men or more. */
   dear: boolean;
   /** The odds turn on a report nobody has checked. */
@@ -264,6 +270,27 @@ function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array
   return whole.row;
 }
 
+/**
+ * The enemy's capital with everyone beside it, where no attack on it is a sure one that also leaves a guard on every road:
+ * what decides a country is worth a road left open for a month. (The playtest of whole campaigns, 26 December 2026: Poland
+ * stood until December 1939 to May 1940 and longer against this list's button, and fell by November or December against the
+ * computer's own staff. Warsaw was "yours to call" for what it left open at Lodz, or its corps had gone to a safer attack.
+ * With this and RING, below, the same six wars: November, December, November, March, November and November.) Null where it
+ * would cut troops of his off, or lay ground beside his own capital open.
+ */
+function capitalBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array): GoodAttack | null {
+  const cap = g.nations[me].capital, force = (cs: Corps[]): Corps[] => { const cut = limitAttackers(g, jointForce(g, cs, r), r); return cut.length < cs.length ? force(cut) : cut; };
+  const go = force(all.filter((c) => c.reg !== cap));
+  if (!go.some(fights)) return null;
+  const look = attackOutlook(g, go, r), row = look && rowOf('attack', r.id, go, look, all.length - go.length, hostileUnits(g, r, me).length, [], [], []);
+  if (!row?.sure) return null;
+  const open = leftEmpty(g, me, go, r, seen, true).places;
+  if (open.some((p) => p.cut || p.strands || g.regions[p.region].nb.includes(cap))) return null;
+  return { ...row, bare: open.filter((p) => !p.beaten).map((p) => p.region), prize: true };
+}
+
+/** The capital of the country that holds it. */
+const seatOf = (g: Game, r: Region): boolean => g.nations[r.ctrl]?.capital === r.id;
 /** The assault on a town he stands round, by every corps there that is not in an attack already; null under FAIR. */
 function stormBy(g: Game, me: string, all: Corps[], r: Region): GoodAttack | null {
   if (!all.some(fights)) return null;
@@ -287,20 +314,24 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
     if (c.ap > 0 && !sworn.has(c.id)) for (const j of g.regions[c.reg].nb) beside.add(j);
     if (!c.town && atWar(g, me, g.regions[c.reg].ctrl)) rings.add(c.reg);
   }
+  // (RING: an army round a town whose storm stands so well is in no other attack. The same playtest: Warsaw could be stormed at
+  // 85%, the button sent the army round it to Lublin at 99%, and a month later the storm stood at 3%.)
+  const ringed = new Set<number>();
+  for (const j of rings) { const cs = stormCandidates(g, j).filter((c) => unbidden(g, c)), look = stormBy(g, me, cs, g.regions[j]); if (look && Math.round(look.chance * 100) >= RING * 100) for (const c of cs) ringed.add(c.id); }
   for (const c of army) { const to = c.ap > 0 && !sworn.has(c.id) ? marchOf(g, c) : -1; if (to >= 0 && atTheGate(g, c, to)) beside.add(to); }
   type Goal = { key: string; r: Region; with: Corps[]; by: (cs: Corps[]) => GoodAttack | null };
   const goals: Goal[] = [];
   for (const j of beside) {
     const r = g.regions[j];
     if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) continue;
-    const can = candidates(g, r).filter((c) => (unbidden(g, c) || atTheGate(g, c, j)) && !sworn.has(c.id) && !blocked(g, c, r));
-    if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => attackBy(g, me, cs, r, seen) });
+    const can = candidates(g, r).filter((c) => (unbidden(g, c) || atTheGate(g, c, j)) && !sworn.has(c.id) && !ringed.has(c.id) && !blocked(g, c, r));
+    if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => { const safe = attackBy(g, me, cs, r, seen); return seatOf(g, r) && !safe?.sure ? capitalBy(g, me, cs, r, seen) ?? safe : safe; } });
   }
   for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j).filter((c) => unbidden(g, c)), by: (cs) => stormBy(g, me, cs, g.regions[j]) });
   // Each by itself first; then the best chooses its corps, and the next is asked again wherever it has lost some.
   const waits = goals.map((x) => ({ x, now: x.by(x.with) })).filter((w): w is { x: Goal; now: GoodAttack } => !!w.now);
   const used = new Set<number>(), out: GoodAttack[] = [];
-  const better = (p: GoodAttack, q: GoodAttack): number => Number(q.sure) - Number(p.sure) || q.chance - p.chance || (g.regions[q.at].fac ?? 0) - (g.regions[p.at].fac ?? 0) || p.at - q.at || (p.what < q.what ? -1 : 1);
+  const better = (p: GoodAttack, q: GoodAttack): number => Number(q.sure) - Number(p.sure) || Number(seatOf(g, g.regions[q.at])) - Number(seatOf(g, g.regions[p.at])) || q.chance - p.chance || (g.regions[q.at].fac ?? 0) - (g.regions[p.at].fac ?? 0) || p.at - q.at || (p.what < q.what ? -1 : 1);
   while (waits.length) {
     waits.sort((p, q) => better(p.now, q.now));
     const { x, now } = waits[0];
@@ -329,5 +360,6 @@ export function readAgain(g: Game, x: GoodAttack, seen: Uint8Array = sightOf(g, 
   const was = new Set(x.corps);
   if (x.what === 'storm') return stormBy(g, me, stormCandidates(g, x.at).filter((c) => was.has(c.id)), r);
   if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) return null;
-  return attackBy(g, me, candidates(g, r).filter((c) => was.has(c.id) && !blocked(g, c, r)), r, seen, x.sure);
+  const cs = candidates(g, r).filter((c) => was.has(c.id) && !blocked(g, c, r)), now = attackBy(g, me, cs, r, seen, x.sure);
+  return x.prize && !now?.sure ? capitalBy(g, me, cs, r, seen) ?? now : now;
 }

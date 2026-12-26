@@ -86,7 +86,7 @@ function wave(g: Game, cs: Corps[], to: Region): Corps[] {
 }
 
 /** What a place is worth to him, for the order of the list: a capital, a fallen country brought back, factories, a harbour to supply from, and whether it leads anywhere. */
-function pull(g: Game, to: Region, wanted: ReadonlySet<number>): number {
+export function pull(g: Game, to: Region, wanted: ReadonlySet<number>): number {
   const p = prizeOf(g, to.id), inland = to.nb.some((j) => atWar(g, g.human!, g.regions[j].ctrl));
   return 1 + (wanted.has(to.id) ? 6 : 0) + (inland ? 2 : 0) + (p ? (p.capitalOf ? 5 : 0) + (p.frees ? 5 : 0) + 2 * p.factories + (p.harbour ? 2 : 0) + (p.yard > 0 ? 1 : 0) + (p.airfield > 0 ? 0.5 : 0) + p.vp / 2 : 0);
 }

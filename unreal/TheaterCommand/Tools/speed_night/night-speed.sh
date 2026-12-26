@@ -322,7 +322,12 @@
 #                            the map stands still (over 0.3 ms a frame asks for larger squares, one number). In a game with that thread's
 #                            tc.Speed.RestSpread (f1b5447a6, 0 as it comes) November and December are played too, the rest of the table
 #                            laid in one frame or in parts (2), each month twice each way: the longest frame, and the part that made it;
-#                            December with its tour, for the stops the camera makes there (28c8a40ab) (11 minutes without the two). BQMORE=<name=value,...> adds settings to the launch.
+#                            December with its tour, for the stops the camera makes there (28c8a40ab) (11 minutes without the two). In a
+#                            game with its tc.Speed.PaintPatches (ad89c53fb, 0 as it comes) September and October take turns with that,
+#                            each month twice each way, once with either kind of borders, in the same minutes: paintpatches.py says what
+#                            the map's paint takes as ground changes hands (77 ms at the median and 175 at worst on 24 December) and as
+#                            the season turns, and whether its many small boxes show on the draw thread. BQMORE=<name=value,...> adds
+#                            settings to the launch.
 #   speed-leanpieces    8 min BY NAME ONLY (26 Dec)  THE HITCH AS THE EYE GOES DOWN OVER THE ARMIES AND UP AGAIN, for a night after Saturday 26
 #                            December's (the whole-game thread's tc.Speed.LeanStill 2, 0 as it comes: 0c9abdac7 on
 #                            claude/project-thread-an58ml; it leaves itself out in a game without it, or whose step player has no "set").
@@ -2006,17 +2011,25 @@ heldtable() { local b; b="$(dirname "$0")/held.py"; [ -e "$b" ] || b="$D/tool/he
 # the stop of a frame as a province falls (26 Dec; the whole-game thread's tc.Speed.BordersSquares: the borders laid by squares of country, only those near the
 # province): Germany's war of September 1943 opened four times in one launch, 0, 1, 1, 0, Berlin from far held still with the borders and without them, then two
 # months. bordersquares.py beside this script reads it. Its name first
-borders() { local n="$1" r c=0 m=8 b w=ger-1943-09-late-war; b="$(dirname "$0")/bordersquares.py"; [ -e "$b" ] || b="$D/tool/bordersquares.py"; [ -e "$b" ] || b="$T/speed_night/bordersquares.py"; mkdir -p "$O/months"
+borders() { local n="$1" r c=0 m=8 q=0 b p x='/^$/d' y='/^$/d' w=ger-1943-09-late-war; b="$(dirname "$0")/bordersquares.py"; [ -e "$b" ] || b="$D/tool/bordersquares.py"; [ -e "$b" ] || b="$T/speed_night/bordersquares.py"; mkdir -p "$O/months"
   [ -e "$b" ] && [ -e "$(dirname "$b")/piecesspread.py" ] || { echo "    $n: no bordersquares.py, or no piecesspread.py beside it, in this script's folder or in the night's tools"; return 1; }
-  gunzip -c "$MONTHS/$w.json.gz" > "$O/months/$w.json" || return 1; cp "$MONTHS/borders-squares.steps.txt" "$O/months/" || return 1
-  # (November and December, the rest of the table in parts: only in a game with the whole-game thread's tc.Speed.RestSpread)
-  has "tc.Speed.RestSpread" Campaign/CampaignPlayerController.cpp && m=16 || { sed '/^# (the rest of the table: from here)$/,/^# (the rest of the table: to here)$/d' "$MONTHS/borders-squares.steps.txt" > "$O/months/borders-squares.steps.txt" || return 1; }
+  gunzip -c "$MONTHS/$w.json.gz" > "$O/months/$w.json" || return 1
+  # (November and December, the rest of the table in parts, only in a game with the whole-game thread's tc.Speed.RestSpread; the turns of
+  # its tc.Speed.PaintPatches, September 0, 1, 0, 1 and October 1, 0, 1, 0, only in a game with that)
+  if has "tc.Speed.RestSpread" Campaign/CampaignPlayerController.cpp; then m=16; else x='/^# (the rest of the table: from here)$/,/^# (the rest of the table: to here)$/d'; fi
+  if has "tc.Speed.PaintPatches" Campaign/CampaignMapActor.cpp; then q=1; else y='/tc\.Speed\.PaintPatches=/d'; fi
+  sed -e "$x" -e "$y" "$MONTHS/borders-squares.steps.txt" > "$O/months/borders-squares.steps.txt" || return 1
   fly "$D/tool/timed.sh" "$n" 1320 take "-TheaterSteps=$O/months/borders-squares.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "-TheaterSet=tc.Speed.BordersSquares=0,tc.Speed.SteadyGlide=0${BQMORE:+,$BQMORE}"; r=$?
   rm -f "$O/months/$w.json"; [ $r = 0 ] || c=$r; [ -e "$D/logs/$n.log" ] || { echo "    $n: no log"; return 1; }; cp "$D/logs/$n.log" "$O/months/"
   grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/months/$n.log" | clean | cut -c1-200 | head -8
   echo "    $n: $(grep -a -c 'tc.Speed.BordersSquares set to .* (a step of the step player)' "$O/months/$n.log") times the switch was set by a step (3 is right), $(grep -a -c 'over endMonth' "$O/months/$n.log") months ended ($m is right), heat at the end $("$TC/heat/heat" 2>/dev/null)"
   r=$(python3 -I "$b" "$O/months/$n.log" | cut -c1-420); echo "$r"
   case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of the switch: not marked, to be flown again"; c=1;; esac
+  if [ $q = 1 ]; then p="$(dirname "$b")/paintpatches.py"
+    if [ -e "$p" ]; then r=$(python3 -I "$p" "$O/months/$n.log" | cut -c1-420); echo "$r"
+      case "$r" in *"NO READING"*) echo "    $n: the launch told nothing of tc.Speed.PaintPatches: not marked, to be flown again"; c=1;; esac
+      echo "    $n: for tc.Speed.PaintPatches set the last picture of September of the first opening beside the fourth's, and the second's beside the third's, and October's the same way: the same countries' colors, wash and stripes. WRONG would be a province in its old holder's color, a square edge in the paint, or stripes as strong in the snow as in summer. Right, and the switch's own mend: ground beside a siege a shade cleaner at 1"
+    else echo "    $n: no paintpatches.py beside bordersquares.py: tc.Speed.PaintPatches took its turns, and the log in $O/months can still be read with it"; fi; fi
   echo "    $n: the pictures to set side by side are in shots/$n (Berlin from far, and after each month): WRONG would be a frontier missing, drawn twice, or left at its old place. WORTH ASKING BRIAN if the stops are gone or fewer in both twins and the draws stay under their bar; whether the switch goes on is the whole-game thread's to say with these lines. The same for tc.Speed.RestSpread: the last picture of a month must show the same table at 0 and at 1"; return $c; }
 piece() { local n="$1"; case "$n" in
   speed-size-full|speed-size-small) if [ -e "$TICKET" ]; then once "$NOW$n" size_look "${n##*-}"; else out "$n" "no ticket at $TICKET"; fi;;
