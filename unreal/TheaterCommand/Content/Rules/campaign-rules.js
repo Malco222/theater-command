@@ -118964,8 +118964,8 @@
     const waits4 = [...new Set((g2.council?.letters ?? []).filter((l) => l.call && !askGone(g2, l)).map((l) => bare(g2, l.nat)))];
     const given3 = [...new Set((g2.council?.pledges ?? []).filter((v) => v.call && v.by === g2.human && !v.end).map((v) => bare(g2, v.to)))];
     const shrug = B3?.shrugged !== void 0 && (B3.called === void 0 || B3.shrugged > B3.called);
-    const note5 = waits4.length ? `${listed14(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed14(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and the whole alliance hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy of your alliance for ${P2.quiet} months.` : `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? "Allies notice after three." : shrug ? "Your allies do not mind for now: their own war goes well. That changes when it turns." : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and your allies will remember it.` : "Your allies see that you carry your share." : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? "Your alliance fights little these months, and nobody counts who does more." : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
-    const mate = P2.all.length === 2 ? nm(g2, P2.all[1].nat) : "your allies";
+    const mate = P2.all.length === 2 ? nm(g2, P2.all[1].nat) : "your allies", one2 = !a && P2.all.length === 2 ? nm(g2, P2.all[1].nat, true) : null;
+    const note5 = waits4.length ? `${listed14(waits4)} ${waits4.length === 1 ? "has" : "have"} called on you. The letter lies under LETTERS AND PROMISES. No answer at all is the worst answer.` : given3.length ? `${listed14(given3)} ${given3.length === 1 ? "counts" : "count"} on your word. Keep it, and ${a ? "the whole alliance" : "every country"} hears of it.` : P2.excuse ?? (P2.light ? `${P2.quiet ? `Your army has struck no blow at an enemy ${a ? "of your alliance" : `you share with ${mate}`} for ${P2.quiet} months.` : `Your part has been light for ${idle === 1 ? "a month" : `${Math.max(idle, 1)} months`}.`} ${idle < NAME2.calls.idle && !P2.quiet ? one2 ? `${one2} notices after three.` : "Allies notice after three." : shrug ? one2 ? `${one2} does not mind for now: its own war goes well. That changes when it turns.` : "Your allies do not mind for now: their own war goes well. That changes when it turns." : one2 ? `${one2} may call on you when it is hard pressed. While its own war goes well, it will not mind.` : "An ally that is hard pressed may call on you. One whose war goes well will not mind."}` : P2.full ? steady4 ? `Carry your share for ${NAME2.part.after - steady4 === 1 ? "one more month" : `${NAME2.part.after - steady4} more months`} and ${one2 ? mate : "your allies"} will remember it.` : one2 ? `${one2} sees that you carry your share.` : "Your allies see that you carry your share." : P2.held ? `Your army carries its share by holding its ground, and has struck no blow of its own for ${P2.held} months. Nobody blames you for that, and nobody thanks you for it either.` : P2.still ? a ? "Your alliance fights little these months, and nobody counts who does more." : `You and ${mate} fight little these months, and nobody counts who does more.` : one2 ? `${one2} carries more of the war than you do, for its size. It has said nothing yet.` : "Your allies carry more of the war than you do, for their size. Nobody has said anything yet.");
     const out = a ? Object.keys(g2.nations).filter((x) => x !== g2.human && g2.nations[x].alive && !g2.nations[x].dormant && allied(g2, g2.human, x) && !foesWith(g2, x).length) : [];
     const apart3 = out.reduce((s, x) => s + fieldArmy(g2, x), 0) >= P2.all.reduce((s, x) => s + x.army, 0) * NAME2.part.apart;
     return {
@@ -118982,7 +118982,13 @@
     const out = [], list11 = g2.goodname?.deeds ?? [];
     for (let i = list11.length - 1; i >= 0 && out.length < most; i--) {
       const d = list11[i], row2 = NAME2.deeds[d.kind], to = (d.to ?? []).filter((x) => g2.nations[x]);
-      const text = NAME2.says[d.kind][1].replace("{N}", to.length ? some4(g2, to, 2, NAME2.says[d.kind][1].startsWith("{N}")) : "a friend");
+      const many2 = NAME2.says[d.kind][2];
+      let n = 1;
+      if (many2) while (i > 0 && list11[i - 1].kind === d.kind) {
+        i--;
+        n++;
+      }
+      const text = n > 1 ? many2.replace("{M}", String(n * NAME2.part.after)) : NAME2.says[d.kind][1].replace("{N}", to.length ? some4(g2, to, 2, NAME2.says[d.kind][1].startsWith("{N}")) : "a friend");
       const gone = d.turn + row2.months, weight8 = row2.to || row2.mates || row2.world;
       out.push({
         when: turnToDate(d.turn).label,
@@ -119555,7 +119561,8 @@
         text: letterWords(g2, l),
         // (An ally that calls on a player who has gone quiet: a yes is a promise like any other; a no is remembered, and so is no answer at all. allycalls.ts.)
         // (A favor called in: the yes is a promise too, and his word is kept when he has done it. The button read "You pay back the favor.")
-        buttons: l.call ? [btn2("COUNT ON ME", `table:letter:${l.id}:1`, yes("You give your word. Keep it, and the whole alliance hears of it.")), btn2("NOT NOW", `table:letter:${l.id}:0`, l.call >= NAME2.calls.danger * 100 ? "It is in danger, and will remember that you said no. Saying nothing at all is worse." : "It will manage. Saying nothing at all is worse.")] : [btn2("AGREE", `table:letter:${l.id}:1`, yes(l.due ? "You give your word for it. The favor is paid when you have done it." : "You shake hands on it.")), btn2("TURN DOWN", `table:letter:${l.id}:0`, l.due ? "You owe it this. Turning it down breaks your word." : "It bears no grudge.")]
+        // (Beside one country and in no alliance, a Japan with Manchukuo: every country hears of it, as the page WHERE YOU STAND says.)
+        buttons: l.call ? [btn2("COUNT ON ME", `table:letter:${l.id}:1`, yes(`You give your word. Keep it, and ${g2.human && bloc(g2.nations[g2.human]) ? "the whole alliance" : "every country"} hears of it.`)), btn2("NOT NOW", `table:letter:${l.id}:0`, l.call >= NAME2.calls.danger * 100 ? "It is in danger, and will remember that you said no. Saying nothing at all is worse." : "It will manage. Saying nothing at all is worse.")] : [btn2("AGREE", `table:letter:${l.id}:1`, yes(l.due ? "You give your word for it. The favor is paid when you have done it." : "You shake hands on it.")), btn2("TURN DOWN", `table:letter:${l.id}:0`, l.due ? "You owe it this. Turning it down breaks your word." : "It bears no grudge.")]
       };
     });
   }
