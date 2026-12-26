@@ -339,7 +339,7 @@ describe('the C++ rows that name it (not compiled where they were written)', () 
     const cv = src('Campaign/CampaignView.h'), shelves = src('Campaign/CampaignOptionShelves.h');
     expect(ship).toContain('{ TEXT("neutralports"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("neutralportsrule"), true, TEXT("Neutral harbours are closed (neutralports.ts, built 24 Dec 2026): ON since 24 Dec 2026, Brian\'s pick on a card');
     expect(ship.split('\n').find((l) => l.includes('TEXT("neutralports")'))).toMatch(/the C\+\+ rows NOT COMPILED there"\), false \},$/);
-    expect(pc).toContain('Add(TEXT("neutralportsrule"), TEXT("Neutral harbours are closed"), TEXT("');
+    expect(pc).toMatch(/Add\(TEXT\("neutralportsrule"\), TEXT\("Neutral harbou?rs are closed"\), TEXT\("/); // (American on the screen: Tools/american)
     expect(pc).toContain('Now.bNeutralPorts ? TEXT("ON") : TEXT("OFF"), Now.bNeutralPorts);');
     expect(pc).toContain('Id == TEXT("neutralportsrule") ? Now.bNeutralPorts : ');
     expect(pc).toContain('|| Id == TEXT("neutralportsrule")');

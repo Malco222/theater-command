@@ -7889,6 +7889,11 @@ void ACampaignMapActor::LayRiverInksOwed()
 	bRiverInksOwed = false;
 }
 
+bool ACampaignMapActor::DrawsBordersNow() const
+{
+	return BordersDue != 0 && GFrameCounter >= BordersDue;
+}
+
 bool ACampaignMapActor::KeepRivers()
 {
 	// The rivers as BuildWaterways would lay them this moment, but for their courses: their ice is the winter's and their
@@ -12654,7 +12659,7 @@ void ACampaignMapActor::BuildLabels()
 			}
 			if (Region.bPort)
 			{
-				Worth.Add(TEXT("harbour"));
+				Worth.Add(TEXT("harbor"));
 			}
 			FPlateSpot& Spot = PlateSpots.AddDefaulted_GetRef();
 			Spot.Region = Region.Id;

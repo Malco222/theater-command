@@ -79,14 +79,15 @@ export function staffIdentified(g: Game, corps: Corps[], by: string | null): voi
 function booksOf(g: Game, nat: string): Record<number, number>[] {
   const K = g.intel.staffKnown, mine = g.intel.known;
   // (Asked once a month for each country, and again when a new book is opened or an alliance could have changed.)
-  const stamp = `${g.turn}:${K ? Object.keys(K).length : 0}:${mine ? 1 : 0}:${g.nations[nat]?.atWar.length ?? 0}`;
+  // (The player may walk out of his alliance, or join one, between two orders: whose friend he is stands in it too.)
+  const me = g.human;
+  const stamp = `${g.turn}:${K ? Object.keys(K).length : 0}:${mine ? 1 : 0}:${g.nations[nat]?.atWar.length ?? 0}:${me && me !== nat && allied(g, me, nat) ? 1 : 0}`;
   let per = BOOKS.get(g);
   if (!per) BOOKS.set(g, (per = new Map()));
   const had = per.get(nat);
   if (had && had.stamp === stamp) return had.books;
   const out: Record<number, number>[] = [];
   if (K) for (const by of Object.keys(K)) if (by === nat || allied(g, by, nat)) out.push(K[by]);
-  const me = g.human;
   if (me && me !== nat && allied(g, me, nat) && mine) out.push(mine);
   per.set(nat, { stamp, books: out });
   return out;
@@ -181,6 +182,7 @@ export function staffEye(g: Game, nat: string, character: StaffCharacter): Staff
   const k = `${nat}|${character}`;
   let eye = K.eyes.get(k);
   if (!eye) K.eyes.set(k, (eye = freshEye(g, nat, character)));
+  else if (EYES_CHECK) eyeChecked(g, eye, character);
   return eye;
 }
 const freshEye = (g: Game, nat: string, character: StaffCharacter): StaffEye =>
@@ -204,6 +206,23 @@ export function staffEyesKept<T>(g: Game, kept: EyesKept, f: () => T): T {
   if (kept.g !== g) { kept.g = g; kept.eyes.clear(); }
   eyesNow = kept;
   try { return f(); } finally { eyesNow = null; }
+}
+
+// (TC_EYES_CHECK=1, in the environment or on globalThis, for the proof: every time a kept eye is handed out again it is
+// laid beside a new one, in what it sees, the report books it reads, what its side has located and where it reckons
+// the unseen divisions to stand, and the run stops on any difference. Nothing is asked with it off.)
+const eyesCheckEnv = (globalThis as { TC_EYES_CHECK?: unknown }).TC_EYES_CHECK ?? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.TC_EYES_CHECK;
+const EYES_CHECK = eyesCheckEnv !== undefined && !!eyesCheckEnv && eyesCheckEnv !== '0';
+function eyeChecked(g: Game, eye: StaffEye, character: StaffCharacter): void {
+  const now = freshEye(g, eye.nat, character);
+  const bad = (what: string): never => { throw new Error(`TC_EYES_CHECK: the kept eye of ${eye.nat} differs from a new one in ${what} (turn ${g.turn})`); };
+  if (now.q !== eye.q || now.sight.length !== eye.sight.length) bad('its reading');
+  for (let i = 0; i < now.sight.length; i++) if (now.sight[i] !== eye.sight[i]) bad(`what it sees of province ${i}`);
+  if (JSON.stringify(now.books) !== JSON.stringify(eye.books)) bad('its report books');
+  const same = <K>(a: Map<K, number>, b: Map<K, number>): boolean => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
+  for (const [of, v] of eye.typical) if (typicalOf(g, now, of) !== v) bad(`the divisions to a corps of ${of}`);
+  if (eye.located && !same(eye.located, locatedBy(g, now))) bad('what its side has located');
+  for (const [of, m] of eye.spread) if (!same(m, unseenSpread(g, now, of))) bad(`where the unseen divisions of ${of} stand`);
 }
 
 /**

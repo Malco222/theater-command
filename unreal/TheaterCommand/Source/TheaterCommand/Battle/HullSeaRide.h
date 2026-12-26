@@ -10,6 +10,7 @@
 /**
  * THE SEA AGAINST A SHIP, for the ships of the sea battle's show (the row "hullsea"; Battle/HULL-SEA.md): who carries them on
  * the waves that are drawn, in place of the show's own table of swings, and tells the wakes what the water does at their sides.
+ * And for the ships at sea under an air battle (the row "flyHullSea", Battle/AirStageHull), which keep their places.
  * Plain C++20 with no engine; Battle/HullSeaScene draws it, Tools/hull_sea and Tools/fleet_sea/scene_test play battles with it.
  */
 namespace HullSea
@@ -34,6 +35,11 @@ namespace HullSea
 		/** A ship as she is laid: her model's length, and how far behind the tip of her deck her stem meets the water (metres; below
 		 * 0: her model does not tell). */
 		void Shape(int Key, double Long, double Rake);
+		/** A ship that keeps her place while the sea goes past her (the air battles' fleets, Battle/AirWakes): how far she would
+		 * have come by now (metres, X east, Y north). Only on waves made for her. */
+		void Came(int Key, double X, double Y);
+		/** Carries a ship no longer: until she is asked for again there is no water at her sides. */
+		void Leave(int Key) { All.Drop(Key); }
 		/** Each frame before the show's step: the time it goes to, where the eye is on the board, the ship it looks at (-1 none). */
 		void Step(double Now, double EyeX, double EyeY, int LookAt);
 		void Ride(double T, double TurnHeel, SeaShow::ShipOut& Her) override;
@@ -56,12 +62,13 @@ namespace HullSea
 		{
 			const DrawnWater* Real = nullptr; // (while it is shown)
 			Swells Level;
-			double At(double X, double Y) const override { return Real ? Real->At(X, Y) : Level.At(X, Y); }
+			double PastX = 0.0, PastY = 0.0; // (how far the ship now asking has come through it: Came)
+			double At(double X, double Y) const override { return Real ? Real->At(X, Y) : Level.At(X + PastX, Y + PastY); }
 			double Significant() const { return Real ? Real->Significant() : Level.Significant(); }
 		};
 		struct Known
 		{
-			double Long = 0.0, Rake = -1.0;
+			double Long = 0.0, Rake = -1.0, CameX = 0.0, CameY = 0.0;
 			HullSea::Ride Told, More;
 		};
 		Under Sea;

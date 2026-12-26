@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/SeaDye.h"
 #include "Battle/ShipGuns.h"
 #include "Effects/TheaterFxCore.h"
 
@@ -701,7 +702,7 @@ namespace SeaShow
 		             //   What "ss": a boat's deck gun, "mv": a merchant's gun (one gun, one round: the scene lights it at her
 		             //   model's muzzle, her after gun's where her ShipOut's bAftGun, laid as its Train and Elevation; Until,
 		             //   when its round falls)
-		Splash,      // a shell into the sea: At, What ("heavy", "medium", "light"; "small": a boat's or a merchant's gun), Size (calibre mm)
+		Splash,      // a shell into the sea: At, What ("heavy", "medium", "light"; "small": a boat's or a merchant's gun), Size (calibre mm), Text (the dye it was loaded with, SeaDye; empty: none)
 		ShellHit,    // a shell striking a ship: Key (ship), At, What ("shell_heavy", "shell_medium", "shell_light"), Size (calibre mm);
 		             //   Normal, her side that faced the gun (below)
 		TorpedoHit,  // a torpedo striking a ship: Key (ship), At (at her side); Normal, her side struck (below)
@@ -1256,6 +1257,7 @@ namespace SeaShow
 			bool bLaidAfloat = false;
 			// (Field::bGunsOut) the ship of that piece it was laid on (-1: not said)
 			int AimedAt = -1;
+			std::string Dye; // (SeaDye: what its ship loaded; empty, none)
 		};
 		/** (SideRound) One of a ship's side guns', in the air. */
 		struct SideShell
@@ -1428,6 +1430,7 @@ namespace SeaShow
 		std::map<int, Column> Lines;
 		std::map<int, Hull> Hulls;
 		std::vector<Shells> Flying;
+		SeaDye::Loads Dyes; // (which ship's shells throw up water of which colour)
 		std::vector<SideShell> SideFlying;
 		ColumnRoom SideColumns; // (their splashes', beside Columns: LandSideShells)
 		Dice SideRoll;
