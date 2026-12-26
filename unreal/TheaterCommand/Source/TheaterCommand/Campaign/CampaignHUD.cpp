@@ -16288,7 +16288,12 @@ namespace
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
 						[
-							SlimRow(54, TEXT("SAVE, LOAD OR NEW WAR"), TEXT(""), TEXT("The game's own menu: save this war, open another, or begin a new one."), [this]() { Controller->OpenMenu(); })
+							SlimRow(54, TEXT("SAVE, LOAD OR NEW WAR"), TEXT(""), TEXT("The game's own menu: save this war, open another, or begin a new one."), [this]()
+							{
+								// (straight to the page of saved wars, where SAVE and every LOAD stand: over a war it opened on the list of countries)
+								Controller->OpenMenu();
+								if (Controller->GetOpening().bVisible) { Controller->ShowSavedWars(); }
+							})
 						]
 					]
 				]);
@@ -25129,9 +25134,21 @@ namespace
 				[
 					Folding(TEXT("Saves.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
 					.Text(FText::FromString(Opening.bCanReturn
-						? TEXT("Each SAVE keeps a copy of the war as it stands, as many as you like. The game still keeps the war you are playing by itself each month, for CONTINUE.")
+						? TEXT("Each SAVE keeps a copy of the war as it stands, as many as you like. The game still keeps the war you are playing by itself each month, for CONTINUE. For a new war, press THE GRAND CAMPAIGN above.")
 						: TEXT("The wars you have kept with SAVE, the newest first. CONTINUE is the war the game keeps by itself each month."))))
 				];
+				if (Opening.bCanReturn)
+				{
+					// (SAVE stands small on the title band; whoever comes here to save finds it on the page too)
+					Starts->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 0.0f, 0.0f, 12.0f)
+					[
+						SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(26.0f, 9.0f)).IsFocusable(false)
+						.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->SaveWar(); } return FReply::Handled(); })
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("SAVE THIS WAR"))).Font(Font(TEXT("Bold"), 12, 200)).ColorAndOpacity(BrightBrass)
+						]
+					];
+				}
 				if (Opening.SavedWars.Num() > 0)
 				{
 					// (Release 2; the 1.5.1 pre-check of 24 November 2026: each SAVE is a whole copy of the war, and there is
@@ -25173,7 +25190,7 @@ namespace
 					Starts->AddSlot().AutoHeight()
 					[
 						SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
-						.Text(FText::FromString(TEXT("No saved wars yet. During a war, open this menu with Esc and press SAVE.")))
+						.Text(FText::FromString(Opening.bCanReturn ? TEXT("No saved wars yet.") : TEXT("No saved wars yet. During a war, open this menu with Esc and press SAVE.")))
 					];
 					return;
 				}
