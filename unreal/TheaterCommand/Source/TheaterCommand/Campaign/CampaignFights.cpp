@@ -74,7 +74,7 @@ namespace
 	}
 
 	constexpr double SweepLasts = 0.9; // seconds until what is cleared away is gone
-	double Left(double Time, double SweptAt) // (how much there is still of it)
+	double StillThere(double Time, double SweptAt) // (how much there is still of it)
 	{
 		return 1.0 - Fight::Smooth(SweptAt, SweptAt + SweepLasts, Time);
 	}
@@ -762,7 +762,7 @@ void ACampaignMapActor::MoveFight(FTheaterFight& Now, double Time)
 		if (Pose.bHit)
 		{
 			// (what is left of it goes into the ground at the end, a little at a time)
-			At.Z -= 2.6 * Body.Metre * FMath::Max(Fight::Smooth(Fight::WreckLasts - 6.0, Fight::WreckLasts, Time - One.HitAt), 1.0 - Left(Time, Body.SweptAt));
+			At.Z -= 2.6 * Body.Metre * FMath::Max(Fight::Smooth(Fight::WreckLasts - 6.0, Fight::WreckLasts, Time - One.HitAt), 1.0 - StillThere(Time, Body.SweptAt));
 			if (!Body.bBurnt && Time > One.HitAt + 0.10 && (Fight::IsVehicle(One.What) || One.What == EWhat::Gun))
 			{
 				Body.bBurnt = true;
@@ -1019,7 +1019,7 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 			Burst(At, Age, Own, 2.5 * Metre * Shell.Size);
 			if (Shell.bFire)
 			{
-				Burn(At, Age, Own, 0.62 * Metre * Shell.Size, 1.15 * Metre * Shell.Size, Now.PutOutAt.IsValidIndex(static_cast<int32>(K)) ? Left(Time, Now.PutOutAt[static_cast<int32>(K)]) : 1.0);
+				Burn(At, Age, Own, 0.62 * Metre * Shell.Size, 1.15 * Metre * Shell.Size, Now.PutOutAt.IsValidIndex(static_cast<int32>(K)) ? StillThere(Time, Now.PutOutAt[static_cast<int32>(K)]) : 1.0);
 			}
 		}
 		if (Now.Bodies.Num() == 0)
@@ -1040,7 +1040,7 @@ void ACampaignMapActor::DrawFights(const FRaidBrush& Brush)
 			if (Fight::IsVehicle(One.What) || One.What == EWhat::Gun)
 			{
 				Burst(At + FVector(0.0, 0.0, 0.8 * Body.Metre), Age, One.Own, 1.9 * Body.Metre);
-				Burn(At + FVector(0.0, 0.0, 1.2 * Body.Metre), Age, One.Own, 0.75 * Body.Metre, 1.35 * Body.Metre, Left(Time, Body.SweptAt));
+				Burn(At + FVector(0.0, 0.0, 1.2 * Body.Metre), Age, One.Own, 0.75 * Body.Metre, 1.35 * Body.Metre, StillThere(Time, Body.SweptAt));
 			}
 			else if (Age < 1.4 && bClose)
 			{
