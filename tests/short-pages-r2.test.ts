@@ -167,8 +167,8 @@ describe('the 3D game', () => {
     // (its own look for a seller of fighters reads the whole page, not the part that shows)
     expect(pc).toContain('Session->Page(TEXT("abroad~"), INDEX_NONE)');
   });
-  it('has a row of its own under OPTIONS, off until Brian says yes', () => {
-    expect(ship).toMatch(/\{ TEXT\("shortpages"\), EKind::Variable, TEXT\("Map: short pages, the rest behind MORE"\), TEXT\("[^"]+"\), TEXT\("tc\.UI\.ShortPages"\), false,/);
+  it('has a row of its own under OPTIONS, on by the choice of 26 December 2026', () => {
+    expect(ship).toMatch(/\{ TEXT\("shortpages"\), EKind::Variable, TEXT\("Map: short pages, the rest behind MORE"\), TEXT\("[^"]+"\), TEXT\("tc\.UI\.ShortPages"\), true,/);
     expect(file(`${S}Campaign/CampaignOptionShelves.h`)).toContain('{ TEXT("r2:shortpages"), TEXT("screen") }');
   });
 });

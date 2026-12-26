@@ -156,7 +156,7 @@ describe('what the peace costs in money, said before he signs', () => {
     const g = won();
     expect(parleySigns(g, 'JAP')).toBe(true);
     const card = parleyCard(g, 'JAP')!;
-    expect(card.price).toMatch(/^It would end your last war: your industry goes back to \d+ in 100, about [\d,]+ a month less\. A new war climbs back from there a step each month\.$/);
+    expect(card.price).toMatch(/^It would end your last war: your industry goes back to \d+%, about [\d,]+ a month less\. A new war climbs back from there a step each month\.$/);
     expect(card.lines[card.lines.length - 1]).toBe(card.price);
     plainWords(card.price);
     // The figure is the ledger's own: what a month brings today against the month after the signing, within a tenth.
