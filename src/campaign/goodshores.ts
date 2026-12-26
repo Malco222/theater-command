@@ -104,7 +104,8 @@ export function pull(g: Game, to: Region, wanted: ReadonlySet<number>): number {
   return 1 + (wanted.has(to.id) ? 6 : 0) + (inland ? 2 : 0) + (p ? (p.capitalOf ? 5 : 0) + (p.frees ? 5 : 0) + 2 * p.factories + (p.harbour ? 2 : 0) + (p.yard > 0 ? 1 : 0) + (p.airfield > 0 ? 0.5 : 0) + p.vp / 2 : 0);
 }
 
-const hopeless = (chance: number, sea: GoodShore['sea']): boolean => chance < FAIR || sea === 'shut';
+/** The beach lost most likely, or the sea behind it the enemy's to close. */
+export const hopeless = (chance: number, sea: GoodShore['sea']): boolean => chance < FAIR || sea === 'shut';
 
 /**
  * The enemy's harbours beside a shore where no supply ship could come in, for it has none itself and none of his side's stands

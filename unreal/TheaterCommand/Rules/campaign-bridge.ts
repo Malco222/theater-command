@@ -53,6 +53,7 @@ import { setTeams, TEAMS_RELEASE, teamsOn } from '../../../src/campaign/teams';
 import { setTeamFire, teamFireOn } from '../../../src/campaign/teamfire';
 import { DEFENCE, allied, atWar, bloc, byLorry, collapseScore, createGame, ensureSupply, fieldArmy, frontage, hostileUnits, keepSupply, limitAttackers, men, moveCost, railReach as railReachOf, litTracks, railReachFor, railSays, rideLines, storesEnd, whyNoRoom, whyNoTrain, whyNoTrainFor, weather as weatherNow, worksOf } from '../../../src/campaign/game';
 import { dockWords, quayWords } from '../../../src/campaign/goodshores';
+import { fleetsFor } from '../../../src/campaign/seafirst';
 import { FIELDS, MAX_TEAMS, RESEARCH, arrival, bureauCost, doctrineOf, inService, lead, monthsAhead, nextStep, stepsOf, teamsFree, teamsTotal } from '../../../src/campaign/research';
 import type { Field, Skill } from '../../../src/campaign/types';
 import { ARSENAL as arsenalBook, NO_MEN, setQuick, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
@@ -250,7 +251,7 @@ import { breakOutNow, breakWords, helpHalf, ringWords, sendHelp, type HelpTown }
 import { behindIt, everyMonthHold, holdMonth, holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
 import { STILL, aroundHalf, boldest, stillRow, stillTold, stoodStill, waysRound, type Way } from './moves-around';
 import { GROUND_ROW, attackHalf, attackToShow, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
-import { landNow, shoreHalf } from './moves-shores';
+import { fleetFirst, landNow, shoreHalf } from './moves-shores';
 import { sappersMonth } from '../../../src/campaign/bridgework';
 import { wayAct, wayHalf } from './moves-way';
 import { planReserves, reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
@@ -3482,12 +3483,7 @@ function seaCure(s: Game, h: SeaHoldView, path: number[] = []): string {
   const me = s.human, need = h.known?.need ?? h.need ?? 0, own = h.own?.total ?? 0;
   if (!me || Math.round(need) <= 0) return '';
   const n0 = (x: number): string => Math.round(x).toLocaleString('en-US');
-  // (His own fleets that do not hold that sea yet: in another sea, or in a harbour on this one. Not a fleet at sea on
-  // the crossing itself: the Pacific Carrier Fleet off Wake Island was what kept those waters open to the troopships,
-  // and sent on to the Marshalls it left the landing with no way over.)
-  const near = s.fleets
-    .filter((f) => f.nat === me && f.stance !== 'passage' && !(fleetAtSea(f) && (f.zone === h.sea || path.includes(f.zone))) && !cutOff(s, f) && fleetReach(s, f).includes(h.sea))
-    .map((f) => ({ f, p: fleetPower(s, f) })).filter((x) => x.p >= 0.5).sort((a, b) => b.p - a.p);
+  const near = fleetsFor(s, me, h.sea, path);
   const sum = near.reduce((t, x) => t + x.p, 0), short = need - own;
   const stay = 'while the force is ashore';
   const said = (x: { f: Game['fleets'][number]; p: number }): string => `${fleetName(x.f)} (worth ${n0(x.p)})`;
@@ -13971,7 +13967,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   }
   if (part[0] === 'moves') {
     // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, a march of theirs stopped, and where new corps go.
-    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part) : part[1] === 'look' ? lookAct(s, part) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
+    try { ({ ok, note } = !humanUp(s) || onEve(s) ? { ok: false, note: 'It is not your month.' } : part[1] === 'help' ? sendHelp(s, helpTowns(s), Number(part[2]), pictureSight(s), waitsInRear(s)) : part[1] === 'sally' ? sallied(s, Number(part[2])) : part[1] === 'way' ? wayAct(s, part) : part[1] === 'look' ? lookAct(s, part) : part[1] === 'fleet' ? fleetFirst(s, part) : movesAct(s, part, goalTownsNear(s))); } catch { ok = false; note = 'That order cannot be given now.'; }
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {

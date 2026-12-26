@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { addCorps, allied, atWar, computeSupply, removeCorps } from '../src/campaign/game';
 import { SHORE_RISK, quayWords, shoresNow } from '../src/campaign/goodshores';
+import { FAIR } from '../src/campaign/openground';
 import { planReserves } from '../src/campaign/reserves';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { planSea } from '../src/campaign/seareserves';
@@ -55,7 +56,7 @@ describe('an army with the enemy\'s shore across the water', () => {
     expect(s.shores).toEqual([]);
     expect(planReserves(g)!.now.fronts.some((f) => f.war)).toBe(true);
     expect(text).toContain('Your staff names no shore it would land on this month.');
-    for (const [list, why] of [[s.strong.map((x) => x.to), 'the enemy could bring more against them'], [s.poor.map((x) => x.to), 'would most likely be thrown back or cut off'], [s.dark, 'You cannot see what stands at']] as const) {
+    for (const [list, why] of [[s.strong.map((x) => x.to), 'the enemy could bring more against them'], [s.poor.filter((x) => x.chance < FAIR).map((x) => x.to), 'would most likely be thrown back'], [s.dark, 'You cannot see what stands at']] as const) {
       expect(list.length).toBeGreaterThan(0);
       expect(text.split('\n').find((x) => x.includes(why))).toContain(g.regions[list[0]].name);
     }

@@ -4,10 +4,15 @@
 // order is the one a landing on the map gives. The page is drawn by C++ that knows none of this.
 
 import { dockWords, landReady, quayWords, shoresNow, type GoodShore, type Shores } from '../../../src/campaign/goodshores';
+import { fleetName } from '../../../src/campaign/navy';
+import { FAIR } from '../../../src/campaign/openground';
 import { vowKey } from '../../../src/campaign/promised';
 import { planReserves, reservesOf } from '../../../src/campaign/reserves';
+import { onceHeld, type OnceHeld } from '../../../src/campaign/seafirst';
+import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
 import { planSea } from '../../../src/campaign/seareserves';
 import { ghostsOf } from '../../../src/campaign/spyreport';
+import { orderFleet } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
 import { reasons, worth } from './moves-attacks';
 import { lookRow } from './moves-look';
@@ -60,9 +65,38 @@ function shoreRow(s: Game, up: boolean, x: GoodShore, gain: string, open: string
   };
 }
 
-/** The shores in reach that get no row, and why: those the enemy could take back, those the sea bars, those nobody has looked at, and where no row stands at all those his men would be thrown back from. */
+const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+const figure = (x: number): string => Math.round(x).toLocaleString('en-US');
+/** A shore he could land on once a fleet of his holds the sea there (seafirst.ts): what the landing would come to then, and the fleet to send first. */
+function fleetRow(s: Game, up: boolean, o: OnceHeld, gain: string): PageRow {
+  const x = o.shore, sea = s.seas[o.sea].name, fs = o.fleets.map((id) => s.fleets.find((f) => f.id === id)!), one = fs.length === 1, who = listed(fs.map(fleetName)), then = after(x);
+  return {
+    nat: s.regions[x.to].ctrl, title: `${name(s, x.to)}  \u00B7  ${chance(x)}, once your ${one ? 'fleet holds' : 'fleets hold'} the sea`,
+    lines: [
+      ...(gain ? [gain] : []), whoSails(s, x),
+      `Today the enemy could close ${seaWhat(sea)} behind them, and no supply ship would come. It has ships and aircraft worth about ${figure(o.foe)} in reach, as far as is known.`,
+      `${cap(who)}, worth ${figure(o.worth)}${one ? '' : ' together'}, can be there this month. ${one ? 'It would keep' : 'They would keep'} that sea open, if ${one ? 'it stays' : 'they stay'} while your men are ashore.`,
+      then.text,
+    ],
+    tones: [...(gain ? [''] : []), '', 'amber', '', then.amber ? 'amber' : ''],
+    buttons: [
+      { label: one ? 'SEND THE FLEET FIRST' : `SEND ${fs.length} FLEETS FIRST`, act: `moves:fleet:${o.sea}:${x.to}:${o.fleets.join('.')}`, ok: up, tip: up ? `${cap(who)} ${one ? 'sails' : 'sail'} to patrol ${seaWhat(sea)} now, and ${one ? 'stays' : 'stay'} there until you order otherwise. The landing itself is your next order.` : NOT_UP },
+      { label: 'GO THERE', act: `goto:region:${x.to}`, ok: true, tip: 'Looks at the place on the map.' },
+    ],
+  };
+}
+/** SEND THE FLEET FIRST (`moves:fleet:<sea>:<shore>:<fleets>`): each sent as its own page sends it. */
+export function fleetFirst(s: Game, part: string[]): { ok: boolean; note: string } {
+  const sea = Number(part[2]), to = s.regions[Number(part[3])], ids = (part[4] ?? '').split('.').map(Number);
+  const gone = to && s.seas[sea] ? s.fleets.filter((f) => ids.includes(f.id) && orderFleet(s, f.id, sea, 'patrol')) : [];
+  if (!gone.length) return { ok: false, note: 'That fleet cannot be sent there now.' };
+  return { ok: true, note: `${cap(listed(gone.map(fleetName)))} ${gone.length === 1 ? 'is' : 'are'} on patrol ${seaWhere(s.seas[sea].name)} now. ${to.name} stands on the list of shores. Keep ${gone.length === 1 ? 'the fleet' : 'the fleets'} there while your men are ashore.` };
+}
+
+/** The shores in reach that get no row, and why: those the enemy could take back, those the sea bars, those his men would be thrown back from or cut off at, and those nobody has looked at. */
 function unlisted(s: Game, p: Shores): string[] {
-  const n = p.strong.length, d = p.dark.length, w = p.wild.length, k = p.shores.length ? 0 : p.poor.length, near = p.wild[0];
+  const n = p.strong.length, d = p.dark.length, w = p.wild.length, near = p.wild[0];
+  const back = p.poor.filter((x) => x.sea !== 'shut' || x.chance < FAIR), cut = p.poor.filter((x) => !back.includes(x)), k = back.length + cut.length, best = back.reduce((a, b) => (b.chance > a.chance ? b : a), back[0]);
   // (The one where he comes nearest to holding on.)
   const hard = p.strong.reduce((a, b) => (b.theirs - b.mine < a.theirs - a.mine ? b : a), p.strong[0]);
   const not = (before: number): string => `Not listed${before ? ' either' : ''}: `, share = (x: number): number => Math.round(x * 100);
@@ -70,7 +104,8 @@ function unlisted(s: Game, p: Shores): string[] {
     // (With what one of them would come to: America of December 1941 read this line for a year and could not tell whether two corps were missing or twenty.)
     ...(n ? [`${not(0)}${names(s, p.strong.map((x) => x.to))}. You could get ashore there, but the enemy could bring more against ${n === 1 ? 'it' : 'them'} within three months than you could hold off${hard.theirs > 0 ? `: at ${name(s, hard.to)} about ${divs(hard.theirs)} against your ${Math.max(1, Math.round(hard.mine))}` : ''}.`] : []),
     ...(w ? [`${not(n)}${names(s, p.wild.map((x) => x.to))}. The crossing is too dangerous today: about ${share(near.risk)}% of the men would be caught at sea${w > 1 ? ` on the way to ${name(s, near.to)}` : ''}.${near.help ? ` What helps most: ${near.help[0].toLowerCase()}${near.help.slice(1)} (then about ${share(near.then)}%).` : ''}`] : []),
-    ...(k ? [`${not(n + w)}${names(s, p.poor.map((x) => x.to))}. What you could land there today would most likely be thrown back or cut off.`] : []),
+    ...(cut.length ? [`${not(n + w)}${names(s, cut.map((x) => x.to))}. Your men could take the beach, but the enemy's ships could close the sea behind them, and you have no fleet in reach that could keep it open.`] : []),
+    ...(back.length ? [`${not(n + w + cut.length)}${names(s, back.map((x) => x.to))}. What you could land there today would most likely be thrown back${best.chance >= 0.01 ? `: at ${name(s, best.to)} ${corpsN(best.corps.length)} would have a chance of about ${pct(best.chance)}%` : ''}.`] : []),
     ...(p.dry.length ? [`${not(n + w + k)}${names(s, p.dry)}. A strait on the way there is shut to your supply ships.`] : []),
     ...(d ? [`You cannot see what stands at ${d === 1 ? 'one more shore' : `${d} more shores`} in reach: ${names(s, p.dark)}. Aircraft based near them or agents would show you.`] : []),
   ];
@@ -81,14 +116,16 @@ const NONE: ShoreHalf = { top: [], sections: [], head: '' };
 
 /** The list as the page reads it, kept until something on the map changes (an order, a report, a war). */
 type Behind = (ids: number[], to: number) => string;
-const kept = new WeakMap<Game, { mark: string; now: { list: Shores | null; open: string[] } }>();
-function listNow(s: Game, why: Map<number, string>, behind: Behind): { list: Shores | null; open: string[] } {
+interface Listed { list: Shores | null; first: OnceHeld[]; open: string[] }
+const kept = new WeakMap<Game, { mark: string; now: Listed }>();
+function listNow(s: Game, why: Map<number, string>, behind: Behind): Listed {
   let sum = 0;
   for (const c of s.corps) if (!c.dead) sum = (Math.imul(sum, 31) + c.id * 7919 + c.reg * 13 + Math.round(c.ap * 4) + Math.round(c.str * 1000)) | 0;
+  for (const f of s.fleets) sum = (Math.imul(sum, 31) + f.id * 7919 + f.zone * 13 + f.stance.length) | 0;
   const mark = [s.turn, sum, s.reports.length, s.regions.reduce((n, r, i) => (r.ctrl === s.human ? (Math.imul(n, 31) + i) | 0 : n), 7), Object.values(s.nations).map((n) => n.atWar.length).join(''), Object.keys(s.flags).length, vowKey(s)].join('|'), had = kept.get(s);
   if (had?.mark === mark) return had.now;
-  const list = shoresNow(s, new Set(why.keys()), ghostsOf(s, s.human));
-  const now = { list, open: (list?.shores ?? []).slice(0, ROWS).map((x) => behind(x.corps, x.to)) };
+  const told = ghostsOf(s, s.human), list = shoresNow(s, new Set(why.keys()), told), first = list ? onceHeld(s, list, told) : [];
+  const now = { list, first, open: (list?.shores ?? []).slice(0, ROWS).map((x) => behind(x.corps, x.to)) };
   kept.set(s, { mark, now });
   return now;
 }
@@ -96,24 +133,25 @@ function listNow(s: Game, why: Map<number, string>, behind: Behind): { list: Sho
 /** What the sea puts on MOVE THE ARMY: nothing for a country at peace or without ships, and for one that has a front on land only the shores worth a landing. */
 export function shoreHalf(s: Game, up: boolean, behind: Behind = () => ''): ShoreHalf {
   if (!up || !s.human) return NONE;
-  const why = reasons(s), { list: p, open } = listNow(s, why, behind);
+  const why = reasons(s), { list: p, first, open } = listNow(s, why, behind);
   if (!p || !p.quays.length) return NONE;
   // (A front is where the war is: America of April 1941, with eight corps in Cornwall and no enemy beside its side's ground, was told
   // nothing here, since the page had an eye on Japan's border at Hong Kong, at peace.)
   const land = reservesOf(s), front = !!land && !land.eve && land.fronts.length > 0, n = p.shores.length, more = p.shores.slice(ROWS);
   // (Nor nothing where a large army stands with the enemy's shore across the water, whatever front there is elsewhere: it waits for this list.)
   const waits = !n && front && (planSea(s, planReserves(s))?.poised.length ?? 0) > 0;
-  if (!n && (front && !waits || !(p.strong.length + p.wild.length + p.dark.length))) return NONE;
+  if (!n && !first.length && (front && !waits || !(p.strong.length + p.wild.length + p.dark.length))) return NONE;
   // (Where shores stand on the list already, the line that names the dark ones is enough.)
   const look = n ? null : lookRow(s, up, p.dark);
   const carry = p.ships >= p.lift ? `Your ships carry ${corpsN(p.lift)} a month.` : p.ships > 0 ? `Your ships can carry ${p.ships} more corps this month.` : 'Your ships are all at sea this month.';
   return {
-    top: [], head: n ? `${n === 1 ? 'One shore' : `${n} shores`} you could land on` : '',
+    top: [], head: n ? `${n === 1 ? 'One shore' : `${n} shores`} you could land on` : first.length ? `${first.length === 1 ? 'One shore' : `${first.length} shores`} you could land on once your fleet holds the sea` : '',
     sections: [{
       heading: `SHORES YOU COULD LAND ON${n ? `  \u00B7  ${n}` : ''}`,
-      text: [`${n ? 'Each landing is your own call, so no button orders them all. The chance is your staff\'s estimate, not a promise.' : 'Your staff names no shore it would land on this month.'} ${carry}`, ...unlisted(s, p)].join('\n'),
+      text: [`${n ? 'Each landing is your own call, so no button orders them all. The chance is your staff\'s estimate, not a promise.' : `Your staff names no shore it would land on ${first.length ? 'before your fleet holds the sea behind it' : 'this month'}.`} ${carry}`, ...unlisted(s, p)].join('\n'),
       rows: [
         ...p.shores.slice(0, ROWS).map((x, i) => shoreRow(s, up, x, worth(s, x.to, why), open[i])),
+        ...first.map((o) => fleetRow(s, up, o, worth(s, o.shore.to, why))),
         ...(look ? [look] : []),
         ...(more.length ? [{ nat: '', title: `${more.length} more`, lines: [`${listed(more.map((x) => `${name(s, x.to)} (${chance(x)})`))}.`], buttons: [] }] : []),
       ],

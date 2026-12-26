@@ -109,7 +109,7 @@ describe('an army with a road to the front that is too long', () => {
     expect(planSeaMarch(g, c, g.byName['New York'].id).ok).toBe(false);
     expect(orderSeaMarch(g, c, to).why).toBe('');
     let months = 0;
-    for (; marchOf(g, c) >= 0 && months < 6; months++) { g.turn++; c.ap = c.apMax; g.nations.UK.liftUsed = 0; advanceMarches(g); }
+    for (; marchOf(g, c) >= 0 && months < 6; months++) { g.turn++; c.ap = c.apMax; advanceMarches(g); }
     expect(g.regions[c.reg].name).toBe('Kuskokwim');
     expect(months).toBeLessThanOrEqual(p.months);
   }, 60000);

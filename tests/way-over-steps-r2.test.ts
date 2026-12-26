@@ -43,7 +43,7 @@ interface Entry { title: string; lines: string[]; tones: string[]; buttons: { la
 interface Page { title: string; headline: string; note: string; sections: { heading: string; text: string; rows: Entry[] }[] }
 const page = (): Page => TC().page('moves') as Page;
 const way = (): Page['sections'][number] => page().sections.find((s) => s.heading === 'THE WAY TO JAPAN')!;
-const REST = '16 corps wait in the rear, and no place at the front has room';
+const REST = (third: string): string => `16 corps wait in the rear, and there is a place for 2. 10 corps at Rome, Connecticut, ${third} and 5 more places could go by sea`;
 
 describe('the picture steps of The way to an enemy overseas say what the rules give', () => {
   it('loads its one saved game as written, with the switch on in the save and off in the ship list', () => {
@@ -63,7 +63,7 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     load();
     expect(orders).toContain('open-page\tmoves');
     const p = page(), s = way(), [row] = s.rows;
-    expect(p.headline).toBe(`A way to Japan by sea. 2 shores you could land on. ${REST}`);
+    expect(p.headline).toBe(`A way to Japan by sea. 2 shores you could land on. ${REST('Virginia')}`);
     says(`headed "${p.headline}"`);
     expect(p.sections.slice(0, 2).map((x) => x.heading.replace(/\s+\u00B7.*$/, ''))).toEqual(['THE WAY TO JAPAN', 'SHORES YOU COULD LAND ON']);
     says('Its first block is headed THE WAY TO JAPAN, over SHORES YOU COULD LAND ON');
@@ -80,7 +80,7 @@ describe('the picture steps of The way to an enemy overseas say what the rules g
     expect(did.ok).toBe(true);
     says(`"${did.note}"`);
     const q = page(), now = way(), [then] = now.rows;
-    expect(q.headline).toBe(`Your landing at Kushiro is being prepared. 2 shores you could land on. ${REST}`);
+    expect(q.headline).toBe(`Your landing at Kushiro is being prepared. 2 shores you could land on. ${REST('Pittsburgh')}`);
     says(`headed now "${q.headline}"`);
     expect(now.text).toContain('This is how your plan stands.');
     says('the block says "This is how your plan stands."');
