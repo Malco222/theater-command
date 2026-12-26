@@ -795,6 +795,15 @@
 #                            The same picture either way (Tools/fx_brisk holds every place and byte), so no stills. How far to trust it:
 #                            the reader over 24 December's own Bremen flight, turns made up over a game that changed nothing, says 0.01
 #                            to 0.05 ms saved. Only in a game that has the switch
+#   speed-seaturns      8 min BY NAME ONLY (26 Dec)  WHAT FOUR SWITCHES TAKE OFF THE GAME THREAD IN A SEA BATTLE'S FIGHT, unbilled (asked for by the
+#                            graphics thread: in the Mac's sea logs of 24 Dec the game thread held the picture back, 15 to 18 ms, in 53 windows
+#                            of 7 of 12 launches): the two battle lines from ten seconds before the first salvo to the end (about six and a
+#                            half minutes, played as watched), settings in turns of ten seconds each with today's way between every two:
+#                              aside  tc.Speed.SeaAside (the smoke and fire drawn on another core while the foam is laid, as in the air)
+#                              puffs  tc.Speed.LeanPuffs and BriskPuffs     all  these three and tc.Speed.HoldAway
+#                              foam   tc.Speed.LeanFoam, where the game has it (the graphics thread's), and then in all too
+#                            Read by jobturns.py from the speed log's named jobs (SeaTick is the whole scene). It leaves itself out in a game
+#                            without tc.Speed.SeaAside. The same picture under every one, so no stills are taken
 #   speed-brisk-vin   7 min  BY NAME ONLY (25 Dec)  the same through Vinnitsa's step run, where another core lays the smoke while the
 #                            game thread goes on: look at EffectsWait (what the game thread still stands and waits) beside
 #                            EffectsKitOnWorker. A fifth less is expected of the second, 0.4 to 0.8 ms of a core; a fight's smoke comes
@@ -1032,8 +1041,21 @@ airskywhole() { local n="$1" c s r=""; s="$(dirname "$0")/airsky.py"; [ -e "$s" 
 jobturns() { local n="$1" limit="$2" set="$3" c b; shift 3; b="$(dirname "$0")/jobturns.py"; [ -e "$b" ] || b="$D/tool/jobturns.py"; mkdir -p "$O/jobs"
   fly "$D/tool/timed.sh" "$n" "$limit" take "$@" -TheaterFightEveryLook -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=7.5 "-TheaterLookTime=base|$set"; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/jobs/"
   grep -a -E "Whole look timing: (no such setting|[0-9]+ settings read)" "$O/jobs/$n.log" | clean | cut -c1-230
-  if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
+  if [ -e "$b" ]; then python3 -I "$b" "$O/jobs/$n.log" ${JOBSOF:-} | sed 's/^/    /' | cut -c1-120; else echo "    $n: no jobturns.py beside this script or in $D/tool: read $O/jobs/$n.log with it"; fi
   echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# (26 Dec, asked for by the graphics thread) the same through a sea battle's guns, where a hot Mac's game thread holds the picture back: the two battle lines
+# from ten seconds before the first salvo to the end, played as Brian would watch it (no pictures, no skips; the scene's own bench word closes the game), the
+# speed switches of the sea in turns; its name, then any words more for the launch. "all" is every one of them with the put-away table left alone
+seaturns() { local n="$1" t r c foam="" JOBSOF="--with=SeaTick SeaTick SeaMarks EffectsKitHere EffectsKitOnWorker EffectsWait EffectsSend SeaStep SeaStage SeaHull SeaWater SeaWrecks SeaSound MapUpdate"; shift
+  local puffs="tc.Speed.LeanPuffs=1,tc.Speed.BriskPuffs=1"; if has "tc.Speed.LeanFoam" Campaign/TheaterSpeed.cpp; then foam="tc.Speed.LeanFoam=1"; fi
+  t="$(jobturns "$n" 620 "aside:tc.Speed.SeaAside=1|puffs:$puffs${foam:+|foam:$foam}|all:tc.Speed.SeaAside=1,$puffs,tc.Speed.HoldAway=1${foam:+,$foam}" -TheaterSeaBattle=two-lines -TheaterSeaBattleFrom=245 -TheaterSeaBench=15,end -TheaterLookTimeFrom=25 "$@")"; c=$?; echo "$t"
+  [ -e "$O/jobs/$n.log" ] || return 1
+  grep -a -E "Sea battle: (frame times over|threads over|.*; quitting)" "$O/jobs/$n.log" | clean | cut -c1-260 | head -5
+  # (SeaAside took only where the game thread waited for the other core: with the row realsea on there is no foam to lay meanwhile, and it stands aside)
+  r="$(printf '%s\n' "$t" | awk '/^ *aside: /{on=1; next} /^ *[a-z]+: [0-9]+ reports/{on=0} on && $1=="EffectsKitOnWorker"{print $2=="never" ? "no" : "yes"}')"
+  case "$r" in yes) ;; no) echo "    $n: THE KIT NEVER WENT TO THE OTHER CORE under aside (the real water on, or the switch did not reach the scene): its figures say nothing of tc.Speed.SeaAside"; c=1;;
+    *) echo "    $n: no reading of aside in this flight: not marked, to be flown again"; c=1;; esac
+  echo "    $n: how to read it: the game line says whether a battle gets smoother, the named jobs why: aside is worth SeaTick's saving; puffs EffectsKitHere's and EffectsSend's; foam (where flown) SeaMarks's; the put-away table MapUpdate's under all. WORTH ASKING BRIAN if all takes 2 ms or more off the game line"; return $c; }
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
 # (25 Dec, the freeze asked back on purpose) what two launches of one piece made at first use, side by side: the launch's own first frames, the field's
@@ -2073,6 +2095,10 @@ piece() { local n="$1"; case "$n" in
     elif [ "$n" = speed-airsky-bremen ]; then once "$NOW$n" airsky "$n" 60,180 -TheaterAirBattle=bremen-b17
     elif [ ! -e "$P/Content/Data/AirBattles/oahu.json" ]; then out "$n" "this game has no Content/Data/AirBattles/oahu.json"
     else once "$NOW$n" airsky "$n" 45,150 -TheaterAirBattle=oahu "-TheaterAirBattleShots={OUT}" -TheaterAceTest=att:6:USA=6 -TheaterAirRideType=D3A; fi;;
+  speed-seaturns) if ! has "tc.Speed.SeaAside" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.SeaAside yet (65202d7a5 on claude/project-thread-1nb7sz)"
+    elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
+    elif [ ! -e "$P/Content/Data/SeaBattles/two-lines.json" ]; then out "$n" "this game has no Content/Data/SeaBattles/two-lines.json"
+    else once "$NOW$n" seaturns "$n"; fi;;
   speed-brisk-bremen|speed-brisk-vin) if ! has "tc.Speed.BriskPuffs" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.BriskPuffs yet"
     elif [ "$n" = speed-brisk-vin ]; then once "$NOW$n" jobturns "$n" 660 brisk:tc.Speed.BriskPuffs=1 "-TheaterSteps=$S/vinnitsa.steps.txt"
     elif ! has "TheaterLookTimeFrom=" Look/WholeLook.cpp; then out "$n" "this game's timing turns begin only on a land battle's field (no -TheaterLookTimeFrom= in Look/WholeLook.cpp)"
