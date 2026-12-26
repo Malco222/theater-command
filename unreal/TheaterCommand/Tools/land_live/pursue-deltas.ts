@@ -62,6 +62,21 @@ const won = battle('pursue', 'att', true, (lines, d) => {
 });
 check(over(won).winner === over(off).winner && over(won).R === over(off).R && over(won).how === over(off).how, 'the verdict is the break\'s');
 check(over(won).lost.def > over(off).lost.def, 'the pursuit cost the broken army more');
+{
+  // (SKIP TO THE RESULT: the chase he ordered fought out at once, some way into it and right at the question, to the result it came to)
+  for (const at of [0, 12]) {
+    TC.landStart('normandy-1944', 11, { me: 'att', pursue: true });
+    const lines: string[] = [];
+    let d = fight(lines, 0);
+    check(d.ask === true, 'he is asked again');
+    if (at > 0) { check(order('land:pursue'), 'the chase begins'); d = fight(lines, d.t, d.t + at); }
+    const began = performance.now();
+    check(order('land:skip'), 'SKIP TO THE RESULT is taken');
+    const ms = performance.now() - began, end = fight(lines, d.t - 0.5);
+    check(end.end !== undefined && JSON.stringify(over(end)) === JSON.stringify(over(won)), 'skipped, the result the chase came to');
+    console.log(`skipped to the result ${at} s into the chase: ${ms.toFixed(0)} ms`);
+  }
+}
 const stay = battle('pursued', 'def', true, (_lines, d) => { check(d.end !== undefined && !d.ask, 'the player whose army broke is not asked'); return d; });
 const quit = battle('pursued-end', 'def', true, (_lines, d) => d);
 check(JSON.stringify(over(quit)) === JSON.stringify(over(stay)), 'the same battle twice');

@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of eeb197e0e 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b312020e0 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -144890,8 +144890,9 @@
     }
     /**
      * An order given after the break: true or false where it is the aftermath's to answer, null where it goes on to the
-     * rules as ever. The winner's { do: 'land:pursue' }, and { do: 'land:end' } from either player (never a staff's: the
-     * winner's ends or calls off the pursuit, the broken army's has it fought out); while a player is choosing, nothing
+     * rules as ever. The winner's { do: 'land:pursue' }, his { do: 'land:skip' } (the whole chase fought out at once, to
+     * the result it would have come to with no more orders of his), and { do: 'land:end' } from either player (never a
+     * staff's: the winner's ends or calls off the pursuit, the broken army's has it fought out); while a player is choosing, nothing
      * else, so END then is the battle exactly as it stood at the break; never the staff's dice, nor a whole army pulled
      * out or falling back; and of the broken army only a way back ('move', 'withdraw'), its fighters on call, and its
      * staff's seat.
@@ -144901,6 +144902,12 @@
       if (what === "land:pursue") {
         if (by2 !== A3.winner || A3.phase !== "ask") return false;
         this.pursueOn();
+        return true;
+      }
+      if (what === "land:skip") {
+        if (this.staffing || by2 !== A3.winner) return false;
+        if (A3.phase === "ask") this.pursueOn();
+        this.fightOut();
         return true;
       }
       if (what === "land:end") {
@@ -144953,8 +144960,8 @@
       this.finish(A3.winner, A3.how, void 0, A3.why);
     }
     /**
-     * The player whose army broke ends the battle while it is pursued, or the one whose whole army falls back leaves it to
-     * find its way out: the rest is fought out here, at once, by the same rules, and the result is the one he would have
+     * The player whose army broke ends the battle while it is pursued, the one who won skips to the end of his chase, or the
+     * one whose whole army falls back leaves it to find its way out: the rest is fought out here, at once, by the same rules, and the result is the one he would have
      * come to by staying and giving no more orders. The field is left as he last saw it, at the second he left it (the men
      * with it: the drill does not walk), and of what was said in the time he did not see only the last word is kept.
      */

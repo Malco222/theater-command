@@ -10446,8 +10446,8 @@ void AAirBattle::Draw(double Real)
 	}
 	HomeDrawn(WithClimb); // (the row "flyHomeField": the field's other fighters, while it is shown; else nothing)
 	const std::vector<AirShow::PlaneOut>& Drawn = WithClimb.empty() ? S.Show.Planes() : WithClimb;
-	NearRoomFor(Drawn, EyeAt);
 	const bool bNoField = S.Board.StageKey == "sea"; // (item 215: land fighters wait on a far shore that is not drawn, so nor are they)
+	NearRoomFor(Drawn, EyeAt);
 	for (const AirShow::PlaneOut& P : Drawn)
 	{
 		Seen.Add(P.Key);

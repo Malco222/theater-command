@@ -306,6 +306,29 @@ describe('fighting on after the break (pursue)', () => {
     expect(sim.command({ do: 'land:end' } as Command, me)).toBe(false);
   });
 
+  it('a player who won may skip to the end of his chase, from the question or from the middle of it, and it takes what staying would have', () => {
+    for (const c of CASES) {
+      const [stay, skip, later] = [0, 1, 2].map(() => { const sim = open(c.key, c.seed, c.winner, true); run(sim, asked); return sim; }), t = skip.t;
+      stay.command({ do: 'land:pursue' } as Command, c.winner);
+      run(stay);
+      // (the army that broke has no such order, and a battle still undecided none for either)
+      expect(skip.command({ do: 'land:skip' } as Command, other(c.winner))).toBe(false);
+      const stood = units(skip).map((u) => [u.id, u.x, u.y, u.str, u.state]);
+      expect(skip.command({ do: 'land:skip' } as Command, c.winner)).toBe(true);
+      expect(JSON.stringify(skip.over)).toBe(JSON.stringify(stay.over));
+      expect(skip.over!.pursued).toBeDefined();
+      // The field is left as he last saw it.
+      expect(skip.t).toBe(t);
+      expect(units(skip).map((u) => [u.id, u.x, u.y, u.str, u.state])).toEqual(stood);
+      expect(skip.command({ do: 'land:skip' } as Command, c.winner)).toBe(false);
+      later.command({ do: 'land:pursue' } as Command, c.winner);
+      for (let i = 0; i < 60 && !later.over; i++) later.step();
+      if (later.over) continue;
+      expect(later.command({ do: 'land:skip' } as Command, c.winner)).toBe(true);
+      expect(JSON.stringify(later.over)).toBe(JSON.stringify(stay.over));
+    }
+  }, 240000);
+
   it('a computer general that won chooses at its own sight; and with nobody playing nothing changes, to the byte', () => {
     let pursued = 0, ended = 0;
     for (const p of PIECES) for (let seed = 21; seed <= 24; seed++) {

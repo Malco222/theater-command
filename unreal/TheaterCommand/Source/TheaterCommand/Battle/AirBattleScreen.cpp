@@ -3397,7 +3397,8 @@ void SAirBattleScreen::Tick(const FGeometry& AllottedGeometry, const double InCu
 	SLeafWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
 	if (const FAirBattleState* Now = Battle.IsValid() ? Battle->GetState() : nullptr)
 	{
-		Battle->Watches(InDeltaTime, !bTouched && ViewKeys == 0u && MayStepBack(*Now));
+		const bool bHand = bTouched || ViewKeys != 0u;
+		Battle->Watches(InDeltaTime, !bHand && MayStepBack(*Now), bHand);
 	}
 	if (bStepBack)
 	{

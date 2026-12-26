@@ -50,9 +50,10 @@ void ALandBattle::TickWatch(double Real)
 	// long again, by when he has read it.
 	const FieldNotes::Note* const NoteUp = S.FieldDesk.Current();
 	const double Wait = (bRead && !(NoteUp && NoteUp->Id == "quiet") ? 2.0 : 1.0) * ScreenRest::QuietPass::OnLand;
-	const bool bQuiet = bFree && !bTouched && ScreenRest::QuietPassOn() && MomentsShown() && S.MomentHere < 0 && S.QuietFor > FLandBattleState::QuietSaid && S.Rec.After == 0 && !G.bAllBack
+	const bool bCalm = S.MomentHere < 0 && S.QuietFor > FLandBattleState::QuietSaid;
+	const bool bQuiet = bFree && ScreenRest::QuietPassOn() && MomentsShown() && bCalm && S.Rec.After == 0 && !G.bAllBack
 		&& !(OpeningsShown() && S.Opening.Up(S.Battle));
-	if (S.QuietPass.Step(Real, bQuiet, Wait))
+	if (S.QuietPass.Step(Real, bQuiet, Wait, bTouched, !bCalm))
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle: all quiet at %.1f s and nothing touched for %.0f s: passed over by itself"), S.Battle, Wait);
 		NextMoment(false);
