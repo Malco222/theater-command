@@ -11,10 +11,10 @@
  * months that follow and the way it ends are the kept march's own (marches.ts): friendly ground only, never a landing.
  * It is a player's order: no computer country asks anything here, so no war that nobody plays can move.
  */
-import { allied, hasRoom, hostileUnits, moveCost, placeName, theName } from './game';
+import { allied, hasRoom, hostileUnits, placeName, theName } from './game';
 import { convoySteps, liftLeft, sailReach, sailRisks, sailsFrom, seaReading, seasBetween, whyNotQuay } from './navy';
 import { prizeOut } from './prizes';
-import { blocked } from './rivers';
+import { roadsFor } from './roadsteps';
 import type { Corps, Game, Region } from './types';
 
 /** From this share of a force caught at sea the game calls a crossing dangerous (the landing's card, campaign-bridge.ts landingCard, says so from the same figure). */
@@ -102,7 +102,7 @@ type Land = Map<number, { cost: number; prev: number; port: number }>;
 function beyond(g: Game, c: Corps, starts: Map<number, number>, ground: Ground, done = new Set<number>(), end = -1): Land {
   const out: Land = new Map();
   // (The nearest next, from a heap: behind the ports of a whole alliance lies most of the far chart, and an army is picked up often.)
-  const heap: [number, number][] = [];
+  const heap: [number, number][] = [], steps = roadsFor(g, c);
   const less = (a: number, b: number): boolean => heap[a][0] < heap[b][0] || (heap[a][0] === heap[b][0] && heap[a][1] < heap[b][1]);
   const swap = (a: number, b: number): void => { const x = heap[a]; heap[a] = heap[b]; heap[b] = x; };
   const push = (cost: number, id: number): void => {
@@ -130,11 +130,11 @@ function beyond(g: Game, c: Corps, starts: Map<number, number>, ground: Ground, 
     if (done.has(a)) continue;
     done.add(a);
     if (a === end) break;
-    const at = out.get(a)!;
-    for (const j of g.regions[a].nb) {
-      const r = g.regions[j];
-      if (done.has(j) || ground.has(j) || !allied(g, c.nat, r.ctrl) || blocked(g, c, r, a)) continue;
-      const cost = at.cost + Math.max(1, moveCost(g, c, r, a)), old = out.get(j);
+    const at = out.get(a)!, row = steps(a);
+    for (let k = 0; k < row.length; k += 2) {
+      const j = row[k];
+      if (done.has(j) || ground.has(j)) continue;
+      const cost = at.cost + row[k + 1], old = out.get(j);
       if (old && old.cost <= cost) continue;
       out.set(j, { cost, prev: a, port: at.port });
       push(cost, j);
