@@ -99,7 +99,7 @@ describe("what snow torn into mud costs: the paint's number turned inside one fi
   it('flies by name only, and only in a game that has the probe, the row and the ticket', () => {
     for (const each of ['speed-snowmud-orel', 'speed-snowthaw-orel', 'speed-snowbare-orel']) {
       expect(names).not.toContain(each);
-      expect(night).toContain(`#   ${each} 4 min`);
+      expect(night).toContain(`#   ${each} 5 min`);
     }
     expect(piece.indexOf('has "tc.Speed.ProbePaint" Campaign/TheaterSpeed.cpp')).toBeGreaterThan(0);
     expect(piece.indexOf(`has '"snowmud"' Release2Ship.cpp`)).toBeGreaterThan(piece.indexOf('has "tc.Speed.ProbePaint"'));
@@ -125,8 +125,8 @@ describe("what snow torn into mud costs: the paint's number turned inside one fi
     expect(fn).toContain('fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$ticket" -TheaterLandSide=none "-TheaterLandEyes=$SNOWEYES" -TheaterLandEyesEvery=24 "-TheaterLookTime=base|plain:tc.Speed.ProbePaint=$SNOWWORD" -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=2 "$@"; c=$?');
     const each = eyes.split(',').map((e) => e.split('/').map(Number));
     expect(each).toHaveLength(2);
-    // (a window is 4.5 s: sixteen in 72 s; the general's height, then a man's)
-    for (const e of each) expect(e[1] / 4.5).toBeGreaterThanOrEqual(14);
+    // (a window is 4.5 real seconds: seventeen in 40 battle seconds, which last twice as long; the general's height, then a man's)
+    for (const e of each) expect((2 * e[1]) / 4.5).toBeGreaterThanOrEqual(14);
     expect(each[0][4]).toBeGreaterThanOrEqual(50);
     expect(each[1][4]).toBeLessThanOrEqual(4);
     // (the second eye begins after the first has ended, with the six seconds the game wants before an eye)
