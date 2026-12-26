@@ -27,9 +27,18 @@ it('an ally\'s harbour months away by sea is no way to an enemy his army already
   const war = (): Game => loadGame(TC.save().text)!;
   // America, whose shores lie one sea from his own islands, has its way still.
   expect(ways(war())).toEqual(['USA JAP']);
+  // (Since an order over the sea is looked at to its last port, seamarch.ts, no corps of Japan's gets past Sumatra here at
+  // all. With German harbors all the way round the Cape and no enemy ship at sea it could sail to Oslo in some months.)
+  const round = (): Game => {
+    const g = war();
+    for (const name of ['Colombo', 'Mombasa', 'Cape Town', 'Luanda', 'Dakar', 'Casablanca']) g.byName[name].ctrl = 'GER';
+    g.fleets = g.fleets.filter((f) => !g.nations.JAP.atWar.includes(f.nat));
+    g.supplyDirty = true;
+    return g;
+  };
+  expect(ways(round())).toEqual(['USA JAP']);
   // With no ground of Britain's beside any army of his there is no nearer war to fight, and the long way is named as before.
-  const g = war();
+  const g = round();
   for (const r of g.regions) if (r.ctrl === 'UK' && r.nb.some((j) => g.regions[j].units.some((u) => !u.dead && u.nat === 'JAP'))) r.ctrl = 'SOV';
-  g.supplyDirty = true;
-  expect(ways(g).some((w) => w.startsWith('UK '))).toBe(true);
+  expect(ways(g)).toEqual(['UK GER', 'USA JAP']);
 }, 120_000);
