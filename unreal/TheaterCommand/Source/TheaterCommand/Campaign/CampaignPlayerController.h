@@ -2365,7 +2365,7 @@ private:
 	bool WatchesFights() const;
 	bool HoldWatchedFight(int32 StepIndex);
 	void TickWatchedFight();
-	static bool IsSeenAttack(const FStepArrow& Arrow);
+	bool IsSeenAttack(const FStepArrow& Arrow, const FCampaignView& After) const;
 	static double WeightOfAttack(const FStepArrow& Arrow);
 	/** (Release 2, tc.Speed.MonthAside) The others' months are in (Month): the watch, or the month's card. bWatchAsked: END THE MONTH AND WATCH was pressed. */
 	void MonthPlayed(bool bWatchAsked);

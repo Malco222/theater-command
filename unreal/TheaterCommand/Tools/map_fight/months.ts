@@ -17,7 +17,7 @@ const word = (x: unknown): string => (x ? String(x) : '-');
 const laid = (v: Any): void => {
   const holders: string[] = [];
   for (const r of v.regions ?? []) holders[r.id] = r.ctrl;
-  out.push(`V ${v.turn ?? 1} ${holders.length} ${Array.from(holders, word).join(' ')} ${(v.glimpsed ?? []).length} ${(v.glimpsed ?? []).join(' ')}`);
+  out.push(`V ${v.turn ?? 1} ${holders.length} ${Array.from(holders, word).join(' ')} ${(v.glimpsed ?? []).length} ${(v.glimpsed ?? []).join(' ')} ${(v.wars ?? []).length} ${(v.wars ?? []).join(' ')}`);
   for (const c of v.corps ?? []) out.push(`C ${c.id} ${c.nat} ${c.reg} ${word(c.kind)} ${word(c.elite)} ${c.men ?? Math.round(c.divs * c.str * 15000)} ${c.divs} ${flag(c.dim)} ${flag(c.town)} ${flag(c.reported)}`);
 };
 

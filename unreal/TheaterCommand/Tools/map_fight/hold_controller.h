@@ -139,7 +139,7 @@ public:
 	bool WatchesFights() const;
 	bool HoldWatchedFight(int32 StepIndex);
 	void TickWatchedFight();
-	static bool IsSeenAttack(const FStepArrow& Arrow);
+	bool IsSeenAttack(const FStepArrow& Arrow, const FCampaignView& After) const;
 	static double WeightOfAttack(const FStepArrow& Arrow);
 	void ClearStepArrows();
 	void SkipWatching();
