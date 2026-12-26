@@ -315,7 +315,7 @@ int main(int N, char** V)
 		Fight(9999.0);
 		for (int I = 0; I < 40; ++I) S.Frame(R, 0.05);
 	}
-	else if (Moment == "failed") { S.D.Failed("TypeError: undefined is not an object"); }
+	else if (Moment == "failed") { S.D.Failed(); }
 	else if (Moment == "box")
 	{
 		Behind(S, 1500.0, 520.0, 14.0, 0.0);

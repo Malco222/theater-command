@@ -292,6 +292,18 @@ export class SeaSim implements BattleSim<SeaUnit> {
    * to find an enemy did. The rules are the same for both sides. Off, nothing below reads or writes anything.
    */
   private readonly dark: SeaNight | undefined;
+  /**
+   * A gun that is hit is out for the rest of the battle (release 2; the ticket's place.gunsOut, numbers: data/battle/sea.json
+   * guns; the owner, 26 December 2026: "if a gun is hit it is then out of commission and cant keep shooting"). A ship's fire
+   * has always worn away smoothly with her hull; with this on it goes turret by turret, and stays gone: what she has lost of
+   * her hull says how many of her turrets are out (knockOut), and only those that still work and can point at the enemy fire
+   * (gunsLeft). A ship whose two forward turrets are gone cannot fire at a ship ahead of her until she turns. Over many
+   * ships it comes to what the hull said before, so a fleet is worth what the campaign counts it. It draws no dice. Off,
+   * nothing below reads or writes anything.
+   */
+  private readonly gunsOut: boolean;
+  /** The turrets out on the ship of each piece that is being hit now, by piece; none kept while all of them fire. */
+  private readonly out = new Map<number, number[]>();
   /** The enemy pieces each side has in sight, by id, and until when (sees); and when it first made one out. */
   private readonly sight: Record<Side, Map<number, number>> = { att: new Map(), def: new Map() };
   private readonly sighted: Record<Side, number | null> = { att: null, def: null };
@@ -464,6 +476,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     this.ownWater = ticket.place.ownWater === true;
     this.admiral = ticket.place.admiral === true;
     this.dark = ticket.place.night;
+    this.gunsOut = ticket.place.gunsOut === true;
     if (this.dark) {
       const drawn = (side: Side, salt: number, [near, far]: [number, number]): number => near + (far - near) * mix((ticket.seed ^ salt ^ (side === 'att' ? 0x2c1b3c6d : 0x297a2d39)) >>> 0);
       for (const side of ['att', 'def'] as Side[]) {
@@ -1024,11 +1037,12 @@ export class SeaSim implements BattleSim<SeaUnit> {
 
   /** Whether a gun ship keeps with its fleet until the guns meet: at cruising speed, fighting at will or under an
    *  order to attack (a ship the player has sent at a speed of its own, or on a course, goes as told, a destroyer
-   *  piece whose torpedo run has opened goes in: R4, and a piece of the AA ring keeps its place round its carrier: R3). */
+   *  piece whose torpedo run has opened goes in: R4, a piece of the AA ring keeps its place round its carrier: R3, and one
+   *  that keeps company with ships side-on goes their way: company). */
   private keepsStation(e: SeaUnit): boolean {
     if (!live(e) || e.state === 'routing' || e.extra.cls === 'cv' || e.extra.speed !== 'cruise' || this.runs.has(e.id) || this.rings[e.side].has(e.id)) return false;
     const o = this.orders.get(e.id);
-    return !o || o.kind === 'attack';
+    return o ? o.kind === 'attack' : !this.company(e);
   }
 
   /** Whether a side has no gun ship left in the fight: only carriers, or ships breaking off. */
@@ -1113,7 +1127,8 @@ export class SeaSim implements BattleSim<SeaUnit> {
       // action beside a battle line, until the guns meet in a carrier group); with no station, two or more carriers keep
       // their navy's way: on their guide (guideHelm), or each for herself, apart (below).
       const run = u.extra.cls === 'dd' ? this.runCourse(u, o) : null;
-      const post: { want: number; speed: number; hold?: number } | null = run ?? this.ringHelm(u) ?? (this.screen.has(u.id) ? this.station(u, o) : null) ?? this.lineHelm(u) ?? this.carrierHelm(u) ?? this.guideHelm(u);
+      const with_ = run || o.kind !== 'free' ? null : this.company(u), kept = with_ && this.sideOn(u, with_);
+      const post: { want: number; speed: number; hold?: number } | null = run ?? this.ringHelm(u) ?? kept ?? (this.screen.has(u.id) ? this.station(u, o) : null) ?? this.lineHelm(u) ?? this.carrierHelm(u) ?? this.guideHelm(u);
       // Whether she combs a salvo this tick (below), taken here for her speed: a helm that keeps her on a place (her line,
       // her ring, her station, her guide) gives, while she combs, the speed it keeps on that place ('hold'), not the
       // speed it closes on it at, which the comb itself would raise toward flank as it carries her off her place. The comb
@@ -1289,6 +1304,27 @@ export class SeaSim implements BattleSim<SeaUnit> {
       }
     }
     return { want: G.course, speed: G.speed };
+  }
+
+  /**
+   * The side-on order a cruiser or destroyer with none of her own keeps to: that of the nearest heavier ship of her side,
+   * or of the ship that one keeps company with herself. She holds their course and speed until she has a torpedo run to
+   * make. Left to her captain she steamed on for the enemy alone, a mile ahead of the turned ships, and took the fire of
+   * his whole line: between equal fleets the side that turned its battleships and cruisers won no battle in 40, and wins
+   * 22 to 25 of 40 since. Null where the ship she would keep with is not side-on.
+   */
+  private company(u: SeaUnit): SideOn | null {
+    const own = WEIGHT[u.extra.cls as SeaClass];
+    if (!this.admiral || !own || ![...this.orders.values()].some((o) => o.kind === 'broadside')) return null;
+    let best: SeaUnit | null = null, near = Infinity;
+    for (const f of this.units) {
+      if (f.side !== u.side || WEIGHT[f.extra.cls as SeaClass] <= own || !live(f) || f.state === 'routing') continue;
+      const d = dist(u.x, u.y, f.x, f.y);
+      if (d < near) { near = d; best = f; }
+    }
+    if (!best) return null;
+    const o = this.orders.get(best.id) ?? FREE;
+    return o.kind === 'broadside' ? o.with : o.kind === 'free' ? this.company(best) : null;
   }
 
   /**
@@ -2472,6 +2508,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     if (this.dark) this.flashes(u);
     // One punch per unit of weight whatever the class (b415): the card already prices a battleship above a cruiser.
     let w = SEA.fire.rate * this.output(u) * range * arc * nerve * this.day(u.side) * DT;
+    if (this.gunsOut) w *= this.gunsLeft(u, turn(u.face, bearing(u.x, u.y, foe.x, foe.y)));
     // An enemy whose guns are not laid yet is caught by it.
     if (this.dark && this.t < this.laid[foe.side]) {
       const N = SEA.night, [near, far] = N.caught;
@@ -2563,7 +2600,52 @@ export class SeaSim implements BattleSim<SeaUnit> {
     this.lastHit.set(u.id, this.t);
     const afloat = u.str <= 1e-9 ? 0 : Math.ceil(u.str * u.extra.ships0 - 1e-9);
     while (u.extra.ships > afloat) this.loseShip(u);
+    if (this.gunsOut) this.knockOut(u);
     this.fallOut(u);
+  }
+
+  /** A ship's turrets from bow to stern, one letter each: F stands forward and looks ahead, A looks astern. By her navy, as
+   *  her model has them (data/battle/sea.json guns.turrets). */
+  private turretsOf(u: SeaUnit): string {
+    const t = SEA.guns.turrets[u.extra.cls as SeaClass];
+    return t ? t[SEA.guns.kin[u.nat] ?? u.nat] ?? t['*'] : '';
+  }
+
+  /**
+   * The turrets that are out on the ship of a piece the enemy is hitting: as many of them, near enough, as the share of her
+   * hull that is gone. Each has its place in the order they go, and its own moment within that place, by fixed numbers of
+   * the battle, the piece and the ship (no dice), so that on average a ship with 0.7 of her hull has 0.7 of her guns and a
+   * turret that is out never fires again. The next ship of the piece to be hit starts with all of hers.
+   */
+  private knockOut(u: SeaUnit): void {
+    const all = this.turretsOf(u), n = all.length, ships = u.extra.ships;
+    if (!live(u) || ships <= 0 || n === 0) return;
+    const gone = 1 - (u.str * u.extra.ships0 - (ships - 1)), had = this.out.get(u.id) ?? [];
+    const own = (k: number): number => mix((this.ticket.seed ^ Math.imul(u.id * 64 + ships, 0x9e3779b1) ^ Math.imul(k + 1, 0x7f4a7c15)) >>> 0);
+    const order = [...all].map((_, k) => k).sort((a, b) => own(a) - own(b) || a - b), moment = own(n);
+    const now = order.filter((_, place) => gone > (place + moment) / n + 1e-9).sort((a, b) => a - b);
+    if (now.length <= had.length) return;
+    this.out.set(u.id, now);
+    const fore = all.split('F').length - 1;
+    u.extra.turrets = { of: n, fore, out: now };
+    const c = u.extra.cls as SeaClass, left = n - now.length, lost = now.length - had.length;
+    // (in words for the big ships only: a destroyer's guns are told to the 3D game, not to the player)
+    const text = c === 'dd' ? '' : `A ${RULES_CLASSES[c].one} ${ofFleet(u.extra.fleet)} has ${lost > 1 ? `${lost} gun turrets` : 'a gun turret'} knocked out: ${left > 1 ? `${left} of her ${n} still fire` : left === 1 ? 'only one still fires' : 'none is left'}.`;
+    this.say({ what: 'sea:turret', unit: u.id, side: u.side, text, extra: { cls: c, of: n, fore, out: now, now: now.filter((k) => !had.includes(k)) } });
+  }
+
+  /** What is left of a piece's fire once its hit ship's turrets are out, against what her hull alone would leave it (output):
+   *  of her own share, the turrets that work and can point 'rel' radians off her bow, against all that could. */
+  private gunsLeft(u: SeaUnit, rel: number): number {
+    const all = this.turretsOf(u), n = all.length, ships = u.extra.ships, hull = u.str * u.extra.ships0;
+    if (n === 0 || ships <= 0 || hull <= 0) return 1;
+    const own = hull - (ships - 1);
+    if (own >= 1 - 1e-9) return 1;
+    const out = this.out.get(u.id) ?? [], arc = SEA.guns.arc * Math.PI / 180;
+    let bear = 0, fire = 0;
+    for (let k = 0; k < n; k++) if (Math.abs(turn(all[k] === 'A' ? Math.PI : 0, rel)) <= arc) { bear++; if (!out.includes(k)) fire++; }
+    const mine = bear > 0 ? fire / bear : (n - out.length) / n, wreck = SEA.fire.damaged;
+    return (ships * wreck + (1 - wreck) * (ships - 1 + mine)) / (ships * wreck + (1 - wreck) * hull);
   }
 
   /**
@@ -2626,6 +2708,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
   private loseShip(u: SeaUnit, hull = 0): void {
     const c = u.extra.cls as SeaClass, side = u.side, fleet = this.info.get(u.id)!.fleet.id;
     u.extra.ships--;
+    if (this.gunsOut) { this.out.delete(u.id); delete u.extra.turrets; }
     // Ships by class (plan 4.7): which of the piece's hulls she is, by a fixed rotation over those still with it (the
     // piece's losses so far, modulo the hulls left; no draw): one row only, unless rows were merged past the limit.
     const hs = this.hullsLeft.get(u.id), row = hs?.length ? hs.splice((this.info.get(u.id)!.rows!.length - hs.length) % hs.length, 1)[0] : undefined;
@@ -3902,3 +3985,5 @@ export function seaWind(seed: number): number { return Math.round(mix((seed ^ 0x
 export function seaWindSpeed(seed: number): number { return Math.round((4 + 7 * mix((seed ^ 0x51ed270b) >>> 0)) * 10) / 10; }
 /** The order of a piece that has none: fight at will. */
 const FREE: SeaOrder = { kind: 'free' };
+/** Which gun ship keeps company with which: the lighter with the heavier (company). A carrier with none. */
+const WEIGHT: Record<SeaClass, number> = { bb: 3, ca: 2, dd: 1, cv: 0 };

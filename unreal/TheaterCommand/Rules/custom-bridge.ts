@@ -46,7 +46,7 @@ import { landTicket } from '../../../src/battle/land/ticket';
 import { seaAfter, type FieldLook } from '../../../src/battle/sea/desk';
 import { foughtOf } from '../../../src/battle/sea/handoff';
 import { DICE, waterOf } from '../../../src/battle/sea/numbers';
-import { fleetTicket, nightFor, ownWaterOn, sailorsOn, seaOrdersOn, seaTicket, setOwnWater, setSailors, setSeaOrders } from '../../../src/battle/sea/ticket';
+import { fleetTicket, nightFor, ownWaterOn, sailorsOn, seaGunsOn, seaOrdersOn, seaTicket, setOwnWater, setSailors, setSeaGuns, setSeaOrders } from '../../../src/battle/sea/ticket';
 import { SEA_CLASSES, type SeaClass, type SeaShips, type SeaTicket } from '../../../src/battle/sea/types';
 import type { FieldResult } from '../../../src/battle/core/types';
 import { openCarriers } from '../../../src/campaign/carriers';
@@ -100,18 +100,20 @@ export const customRules = (war: Game | null): string[] =>
 
 /**
  * And the switches of the sea field a sea battle of his own follows: his captains mind their own side's torpedoes as they
- * do in his war and his orders count as they do there (each on, as it ships, unless he has turned it off there), and men
- * go into the water only where his war has it.
+ * do in his war, his orders count and guns that are hit stay silent as they do there (each on, as it ships, unless he has
+ * turned it off there), and men go into the water only where his war has it.
  */
 export const SEA_RULES: Record<string, (g: Game) => void> = {
   ownwaterrule: (g) => setOwnWater(g, true),
   sailorsrule: (g) => setSailors(g, true),
   seaordersrule: (g) => setSeaOrders(g, true),
+  seagunsrule: (g) => setSeaGuns(g, true),
 };
 export const seaRules = (war: Game | null): string[] => [
   ...(!war || war.flags['r2:ownwaterrule'] !== 1 || ownWaterOn(war) ? ['ownwaterrule'] : []),
   ...(war && sailorsOn(war) ? ['sailorsrule'] : []),
   ...(!war || war.flags['r2:seaordersrule'] !== 1 || seaOrdersOn(war) ? ['seaordersrule'] : []),
+  ...(!war || war.flags['r2:seagunsrule'] !== 1 || seaGunsOn(war) ? ['seagunsrule'] : []),
 ];
 
 const TECH = techData as unknown as {
