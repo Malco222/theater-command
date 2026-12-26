@@ -3117,12 +3117,30 @@ the climate's look exactly as it did, byte for byte.
     stands still in the wind (`Paint` 0). The paths between the beds have no rows (`Lies::None`), or they were striped from above.
     Nearly all ground round a city is the rules' open ground: gardens, and the country's strips of beet, stand on it too. Before,
     the strips' rows were drawn there and no beet stood on them.
+    A bed's points in the fields' map begin a metre inside its edge (`MakeMap`'s `BedInset`): the surface makes hoed soil of a
+    bed's painted leaves, and of the trodden path beside it wine-red strips and teeth.
   - *The high road* (`Host::HighRoad`: a lane that reaches the first houses and has 150 m or more outside them) runs straight
     and between its trees, a quarter of them felled.
   - *The hills* rise from the last street, one in eleven at most: a town that reaches the field's end has its streets run on
     250 m through the band, and with the south's hills begun at the field's edge they climbed a cliff on ramps.
   - *Colours.* What a garden shows finer than the tiles' points lie apart must be in the plain tone too (`Spot::bFine` for
     the fields' 2 m picture), or it comes out as pink and turquoise fringes, for tiles and picture divide by each other.
+- **The suburbs' yards** (the row `yards`, OFF, 25 December; needs `outskirts` and `fieldrows`, and `beetrows` for its plants):
+  the villas of Quarter 1 stood on one worn lawn, streets and all, a tan plain from the general's height.
+  - Each villa has a plot (`Home`, laid by `LayYards` out of the houses as they were set down): from a fence 3.9 m from the
+    middle of its street to the middle of the block, as wide as halfway to its neighbours, at most 26 m. Trodden round the
+    house and from the gate; behind it one to four beds that run away from the street (`YardBed`), grown by the month as the
+    gardens outside are, no corn; one yard in five left to weeds. What no house claims is waste ground, long grass.
+  - Things (`YardThings`): board fences with lengths gone and a gap at the gate, up to three apple trees down the gate's side,
+    lilacs in front, a hut at the back in four of ten. All through `Host::Free`, and they fall as any fence does.
+  - The ground: the region answers `SuburbAt` for any place, `YardOf` keeps which points of the raster have one. There the plain
+    tone is the region's own at every place (`PlainTone`), and `MakeMap` writes the beds' rows, the grass's rank and the dirt
+    street's ruts (`Ruts`) as a lane's. The points lie 2 m apart, and the surface reads how far a street's middle is between
+    them: two neighbours that tell of two streets, or one that tells of none, make a second middle, drawn as a thin looped
+    rut. So a street is told well past its verge, one of two crossing streets runs through and the other's ruts end
+    before it, and a rut ends a point before a paved street or a house. The ground test counts such second middles.
+  - A film made from a whole recording shows far fewer houses than a battle about to be fought: the field keeps the men's
+    ways clear (`Field::Ways`), and a recording knows them all. `LAND_FIELD_NO_WAYS=1` in the ground test lays it as the game does.
 - **A city's ruins in their own stuff** (the row `wallwork`, OFF, 25 December): its walls were smooth paint, its rubble some 200
   big flat facets a heap, which read as crumpled paper, its lamps square posts.
   - `LandScape`'s `Tone` carries what it stands for (`Made`, `Wearing`); City's paints say it (`Work`) and `Writer::Vert` puts it

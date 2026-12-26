@@ -793,7 +793,7 @@ namespace LandFilm
 					if (bFilms)
 						for (size_t K = 0; K < 6; ++K) P.Told[K] = Films[static_cast<size_t>(Which) * TheaterFx::Battle::FilmTold + K];
 					P.Kind = static_cast<int>(std::lround(P.Told[0]));
-					P.Sheet = P.Kind == 2 ? &Sheets[1] : P.Kind == 3 ? &Sheets[0] : P.Kind == 6 ? &Sheets[2] : P.Kind == 10 ? &Sheets[4] : nullptr;
+					P.Sheet = P.Kind == 2 ? &Sheets[1] : P.Kind == 3 ? &Sheets[0] : P.Kind == 6 ? &Sheets[2] : P.Kind == 9 ? &Sheets[4] : nullptr;
 					if (P.Sheet && !P.Sheet->P->Ok()) P.Sheet = nullptr;
 					// (thin or small: worked out at every spot. How thin: the fan's own area against its reach)
 					double Area = 0.0;
@@ -1090,7 +1090,7 @@ namespace LandFilm
 					float U = W0 * F.U[0] + W1 * F.U[1] + W2 * F.U[2], V = W0 * F.V[0] + W1 * F.V[1] + W2 * F.V[2];
 					if (P.Sheet)
 					{
-						const float Fine = bClose && (P.Kind == 6 || P.Kind == 10 || P.Kind == 2) ? CloseBy(U, V, P.Told[1], TexPerPx, P.Kind == 10 ? 512.0f : 256.0f) : 0.0f;
+						const float Fine = bClose && (P.Kind == 6 || P.Kind == 9 || P.Kind == 2) ? CloseBy(U, V, P.Told[1], TexPerPx, P.Kind == 9 ? 512.0f : 256.0f) : 0.0f;
 						// (a standing column rolls on from one picture to the next: LAND_VEIL_LOOK_HLSL)
 						const float Climbs = P.Kind == 12 ? 0.003f + (0.008f - 0.003f) * std::clamp(V * V, 0.0f, 1.0f) : 0.0f;
 						P.Sheet->Read(One, U, std::min(V + On * Climbs, 0.998f), Lv, Shows);

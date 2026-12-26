@@ -1,0 +1,33 @@
+{
+ "_what": "For the test only (ship_alarm_test.cpp, and sea_alarm_test.cpp with the word --all): laid over mix-alarm.json, it brings back the call at a battle's opening, the alarm after a heavy hit and the sonar, which the player took out of the game on 26 December 2026. The rules for them stay tested, for the real general quarters alarm that is to come.",
+ "shipAlarm": {
+  "stations": { "on": true },
+  "hit": { "within": 1200 },
+  "alerts": { "submarine": { "on": true } },
+  "navies": {
+   "us": {
+    "stations": { "takes": ["ship_alarm_gong"], "db": -4 },
+    "hit": { "takes": ["ship_alarm_siren"], "db": 0 },
+    "stationsShouts": [ { "at": 3.2, "along": -30, "takes": ["order_english_11"], "db": 1 }, { "at": 6.4, "along": 45, "takes": ["order_english_11"], "db": -3 } ],
+    "hitShouts": [ { "at": 1.9, "along": 30, "takes": ["crew_us_stop_01", "crew_us_stop_02"], "db": 4 }, { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -7 }, { "at": 4.3, "along": -20, "takes": ["crew_us_hose_01"], "db": 7 }, { "at": 6.2, "along": 40, "takes": ["order_english_03", "order_english_04", "order_english_09"], "db": 3 }, { "at": 7.5, "along": 10, "takes": ["crew_us_hose_02"], "db": 7 } ]
+   },
+   "gb": {
+    "stations": { "takes": ["ship_alarm_gong"], "db": -4 },
+    "hit": { "takes": ["ship_alarm_siren"], "db": 0 },
+    "stationsShouts": [ { "at": 2.6, "along": 40, "takes": ["order_go", "order_move"], "db": 0 } ],
+    "hitShouts": [ { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -7 }, { "at": 3.5, "along": -20, "takes": ["order_go", "order_move"], "db": 6 }, { "at": 5.2, "along": 30, "takes": ["order_go", "order_move"], "db": 6 }, { "at": 7.6, "along": 50, "takes": ["order_go", "order_move"], "db": 3 } ]
+   },
+   "de": {
+    "stations": { "takes": ["ship_alarm_gong"], "db": -4 },
+    "hit": { "takes": ["ship_alarm_siren"], "db": 0 },
+    "stationsShouts": [ { "at": 2.8, "along": 40, "takes": ["german_schnell", "german_los"], "db": 0 } ],
+    "hitShouts": [ { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -7 }, { "at": 3.6, "along": -20, "takes": ["german_schnell", "german_los"], "db": 6 }, { "at": 5.5, "along": 30, "takes": ["german_schnell", "german_los"], "db": 6 }, { "at": 7.9, "along": 50, "takes": ["german_schnell", "german_los"], "db": 3 } ]
+   },
+   "other": {
+    "stations": { "takes": ["ship_alarm_gong"], "db": -4 },
+    "hit": { "takes": ["ship_alarm_siren"], "db": 0 },
+    "hitShouts": [ { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -5 } ]
+   }
+  }
+ }
+}

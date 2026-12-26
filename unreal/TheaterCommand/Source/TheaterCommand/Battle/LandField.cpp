@@ -757,6 +757,10 @@ namespace LandField
 		 * what their points, four metres apart, can only smear: from the general's height the fields were soft blots (on
 		 * trial, "fieldrows"). */
 		bool bFieldRows = false;
+		/** The suburbs' yards (on trial, "yards"; with "fieldrows"): the points of the raster where the region lays any
+		 * (LandScape::Region::SuburbAt); empty without. */
+		std::vector<uint8_t> YardOf;
+		bool InYard(double X, double Y) const { return !YardOf.empty() && InRaster(X, Y) && YardOf[Pix(X, Y)]; }
 		bool bSnowMud = false; // (on trial, "snowmud": what shows through the snow in rags, and what drove over it in clods)
 		bool bSandy = false; // (and the land is the desert's, the dry steppe's or the tropics': LiesOver::Sand, Grass, RunsOn)
 		/** In open country, a road that the rules' field works are dug across runs on through them, and one that runs across
@@ -12708,6 +12712,16 @@ namespace LandField
 	void Ground::Impl::MakePlain()
 	{
 		bSandy = !SnowLay && Rg && (Rg->Over() == LiesOver::Sand || Rg->Over() == LiesOver::Grass || Rg->RunsOn());
+		if (Rg && Rg->Yards())
+		{
+			YardOf.assign(Rgn.size(), 0);
+			for (size_t P = 0; P < Rgn.size(); ++P)
+			{
+				if (Rgn[P] != RgVillage || Pid[P] < 0) continue;
+				LandScape::Region::Yarded Yard;
+				YardOf[P] = Rg->SuburbAt(SpotAt(RX0 + (static_cast<double>(P % static_cast<size_t>(NX)) + 0.5) * Res, RY0 + (static_cast<double>(P / static_cast<size_t>(NX)) + 0.5) * Res, false), Yard);
+			}
+		}
 		PlainOf.assign(Parcels.size(), Col{});
 		for (size_t K = 0; K < Parcels.size(); ++K)
 		{
@@ -12751,7 +12765,7 @@ namespace LandField
 
 	bool Ground::Impl::Painted(size_t P) const
 	{
-		if (PaintedFloor(P)) return true;
+		if (PaintedFloor(P) || (!YardOf.empty() && YardOf[P])) return true;
 		return Pid[P] >= 0 && (Rgn[P] == RgField || Rgn[P] == RgOpen || Rgn[P] == RgRough) && !(OccR[P] & OcNear);
 	}
 
@@ -12777,7 +12791,15 @@ namespace LandField
 		}
 		const size_t Id = static_cast<size_t>(Pid[P]);
 		Out = PlainOf[Id];
-		if (Rg && Parcels[Id].Crop >= CpRegion && (Rg->RunsOn() || Rg->LiesInStrips(Parcels[Id].Crop - CpRegion)))
+		if (!YardOf.empty() && YardOf[P])
+		{
+			LandScape::Spot S = SpotAt(X, Y, false);
+			S.bPlain = true;
+			S.bFine = bFine;
+			const LandScape::Tone T = Rg->Colour(S);
+			Out = Col{ T.R, T.G, T.B };
+		}
+		else if (Rg && Parcels[Id].Crop >= CpRegion && (Rg->RunsOn() || Rg->LiesInStrips(Parcels[Id].Crop - CpRegion)))
 		{
 			LandScape::Spot S = SpotAt(X, Y, false);
 			if (!Rg->RunsOn()) S.Edge = S.Lane = 50.0;
@@ -13028,12 +13050,14 @@ namespace LandField
 			}
 			const size_t Id = static_cast<size_t>(Pid[P]);
 			Col C = PlainOf[Id];
+			const bool bYard = !YardOf.empty() && YardOf[P];
 			if (Rg && Rg->RunsOn()) PlainTone(RX0 + (static_cast<double>(P % Wide) + 0.5) * Res, RY0 + (static_cast<double>(P / Wide) + 0.5) * Res, C);
-			else if (Strips[Id])
+			else if (Strips[Id] || bYard)
 			{
 				const double X = RX0 + (static_cast<double>(P % Wide) + 0.5) * Res, Y = RY0 + (static_cast<double>(P / Wide) + 0.5) * Res;
 				LandScape::Spot S = SpotAt(X, Y, false);
-				if (Rg->StripEdge(S) > 0.71 * Res) PlainTone(X, Y, C, true);
+				LandScape::Region::Yarded Yard;
+				if (bYard ? Rg->SuburbAt(S, Yard) && Yard.Edge < 90.0 && Yard.Edge > 0.7 + 0.71 * Res : Rg->StripEdge(S) > 0.71 * Res) PlainTone(X, Y, C, true);
 				else
 				{
 					Col Sum;
@@ -13322,6 +13346,9 @@ namespace LandField
 			Px[3] = static_cast<uint8_t>(std::clamp(128.0 + 16.0 * Most.In, 0.0, 255.0));
 			return true;
 		};
+		// (the surface makes hoed soil of a garden bed's painted leaves, and of the trodden path beside it a red strip: no beet
+		// at a point whose square reaches over the bed's edge)
+		constexpr double BedInset = 0.7 + 0.5 * Res;
 		for (size_t P = 0; P < N; ++P)
 		{
 			const int Id = G.Pid[P];
@@ -13342,6 +13369,7 @@ namespace LandField
 				Px[1] = static_cast<uint8_t>(static_cast<int>(What) * 32);
 				// (a baulk of grass a stride wide between strip and strip)
 				Edge = std::min(Edge, G.Rg->StripEdge(Here) + 0.7);
+				if (What == Lies::Beet && Edge < BedInset && G.Rg->IsGarden(G.Parcels[static_cast<size_t>(Id)].Crop - CpRegion)) Px[1] = 0;
 			}
 			if (Px[1] == 0)
 			{
@@ -13359,6 +13387,21 @@ namespace LandField
 			Px[2] = 255;
 			Px[3] = static_cast<uint8_t>(std::clamp(16.0 * Edge, 0.0, 255.0));
 			if (!bRim && G.Rg && G.Rg->Paves() && Street(P, Px)) continue;
+			if (!bRim && !G.YardOf.empty() && G.YardOf[P])
+			{
+				// (a suburb's yards: their beds in rows, the grass between them, a dirt street's cart way)
+				const LandScape::Spot Here = G.SpotAt(G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res, false);
+				LandScape::Region::Yarded Yard;
+				G.Rg->SuburbAt(Here, Yard);
+				if (Yard.Lie == Lies::Planted && G.bBeetRows && G.Rg->BeetAt(Here)) Yard.Lie = Lies::Beet;
+				if (Yard.Lie == Lies::Beet && Yard.Edge < BedInset) Yard.Lie = Lies::None;
+				Px[0] = Yard.Lie != Lies::None ? WayByte(Yard.Angle) : static_cast<uint8_t>(static_cast<int>(std::lround(15.0 * std::clamp(Yard.Cover, 0.0, 1.0))) * 16 + static_cast<int>(std::lround(15.0 * std::clamp(Yard.Awns, 0.0, 1.0))));
+				Px[1] = static_cast<uint8_t>(static_cast<int>(Yard.Lie) * 32);
+				Px[3] = static_cast<uint8_t>(std::clamp(16.0 * Yard.Edge, 0.0, 255.0));
+				if (std::fabs(Yard.Cart) < 7.9) Px[2] = static_cast<uint8_t>(std::clamp(128.0 + 16.0 * Yard.Cart, 0.0, 255.0));
+				if (Yard.CartHalf > 0.0 && bRutted) Px[1] = static_cast<uint8_t>(Px[1] + std::clamp(static_cast<int>(std::lround(Yard.CartHalf * 5.0)), 1, 31));
+				continue;
+			}
 			if (bRim || !bRutted || G.LaneD[P] > 5.5 || G.Rgn[P] == RgWater) continue;
 			if (G.Rg && !G.Rg->RutsAt(G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res)) continue;
 			// A lane or its verge: how far from its middle, and to which side, so that the ruts run true between the
@@ -13390,6 +13433,27 @@ namespace LandField
 			if (bMeets || G.LaneD[P] > 2.5) continue;
 			Px[1] = static_cast<uint8_t>(Px[1] + std::clamp(static_cast<int>(std::lround(Half * 5.0)), 1, 31));
 		}
+		// (where a suburb ends, at a paved street or a house's trodden ground, its dirt street's ruts end a point before: read
+		// between a point that tells how far the street's middle is and one that knows of none, another middle would show)
+		if (!G.YardOf.empty())
+			for (size_t P = 0; P < N; ++P)
+			{
+				uint8_t* Px = &Out.Px[P * 4];
+				if (Px[1] % 32 == 0 || Px[1] / 32 == static_cast<int>(Lies::Paved)) continue;
+				const int I = static_cast<int>(P % static_cast<size_t>(G.NX)), J = static_cast<int>(P / static_cast<size_t>(G.NX));
+				const double Own = Px[2] - 128.0;
+				bool bTwice = false;
+				for (int B = -1; B <= 1 && !bTwice; ++B)
+					for (int A = -1; A <= 1 && !bTwice; ++A)
+					{
+						if (I + A < 0 || J + B < 0 || I + A >= G.NX || J + B >= G.NY) continue;
+						const size_t Next = static_cast<size_t>(J + B) * static_cast<size_t>(G.NX) + static_cast<size_t>(I + A);
+						if (!G.YardOf[P] && !G.YardOf[Next]) continue;
+						const double By = Out.Px[Next * 4 + 2] - 128.0;
+						bTwice = Own * By < 0.0 && std::fabs(Own - By) > 16.0 * 1.45 * Res && std::fabs(Own) <= std::fabs(By);
+					}
+				if (bTwice) Px[1] = static_cast<uint8_t>(Px[1] - Px[1] % 32);
+			}
 		G.PaintFields(Out.Px, Out.Paint);
 		return Out;
 	}
@@ -13855,6 +13919,29 @@ namespace LandField
 
 	void Ground::Impl::BeetPieces(double SX, double SY, double Wide, std::vector<RowPiece>& Out) const
 	{
+		constexpr double Apart = 24.0 / 37.0, Long = 1.0;
+		// (the pieces of one way's rows in the square: Whose tells which are a field's own, From its number)
+		auto Lay = [&](double Way, uint64_t From, auto&& Whose) {
+			const double C = std::cos(Way), S = std::sin(Way);
+			const double MX = SX + 0.5 * Wide, MY = SY + 0.5 * Wide, Half = 0.5 * Wide * (std::fabs(C) + std::fabs(S));
+			const double Over = MY * C - MX * S, Along = MX * C + MY * S;
+			for (int64_t Row = static_cast<int64_t>(std::floor((Over - Half) / Apart)); (static_cast<double>(Row) + 0.5) * Apart < Over + Half; ++Row)
+			{
+				const uint64_t Key = Hash(Seed ^ 0xBEE75ull, From, static_cast<uint64_t>(Row));
+				const double Start = Unit(Key) * Long;
+				for (int64_t P = static_cast<int64_t>(std::floor((Along - Half - Start) / Long)); static_cast<double>(P) * Long + Start < Along + Half; ++P)
+				{
+					const double A = (static_cast<double>(Row) + 0.5) * Apart, L = static_cast<double>(P) * Long + Start;
+					RowPiece One;
+					One.X = L * C - A * S;
+					One.Y = L * S + A * C;
+					if (One.X < SX || One.X >= SX + Wide || One.Y < SY || One.Y >= SY + Wide || !InRaster(One.X, One.Y) || !Whose(One.X, One.Y)) continue;
+					One.Way = Way;
+					One.H = Hash(Key, static_cast<uint64_t>(P));
+					Out.push_back(One);
+				}
+			}
+		};
 		// (the fields of beet that reach into the square)
 		constexpr int Asked = 5;
 		std::array<int32_t, 8> Ids{};
@@ -13874,26 +13961,34 @@ namespace LandField
 			// T_LandRows' 37 rows to its 24 m, their middles half a row in)
 			const ParcelInfo& Of = Parcels[static_cast<size_t>(Ids[N])];
 			const double Way = WayByte(Of.Angle + (Rg && Of.Crop >= CpRegion && Rg->IsGarden(Of.Crop - CpRegion) ? 0.5 * Pi : 0.0)) / 256.0 * Pi;
-			const double C = std::cos(Way), S = std::sin(Way);
-			constexpr double Apart = 24.0 / 37.0, Long = 1.0;
-			const double MX = SX + 0.5 * Wide, MY = SY + 0.5 * Wide, Half = 0.5 * Wide * (std::fabs(C) + std::fabs(S));
-			const double Over = MY * C - MX * S, Along = MX * C + MY * S;
-			for (int64_t Row = static_cast<int64_t>(std::floor((Over - Half) / Apart)); (static_cast<double>(Row) + 0.5) * Apart < Over + Half; ++Row)
+			const int32_t Id = Ids[N];
+			Lay(Way, static_cast<uint64_t>(Id), [this, Id](double X, double Y) { return Pid[Pix(X, Y)] == Id; });
+		}
+		if (YardOf.empty()) return;
+		// (the suburbs' yards: their beds run one of a few ways, each asked for by its byte in the fields' map)
+		std::array<uint8_t, 4> Ways{};
+		size_t Known = 0;
+		auto TurnOf = [this](double X, double Y, uint8_t& Byte) {
+			if (!InYard(X, Y)) return false;
+			LandScape::Region::Yarded Yard;
+			if (!Rg->SuburbAt(SpotAt(X, Y, false), Yard) || Yard.Lie != Lies::Planted) return false;
+			Byte = WayByte(Yard.Angle);
+			return true;
+		};
+		for (int J = 0; J < Asked; ++J)
+			for (int I = 0; I < Asked; ++I)
 			{
-				const uint64_t Key = Hash(Seed ^ 0xBEE75ull, static_cast<uint64_t>(Ids[N]), static_cast<uint64_t>(Row));
-				const double Start = Unit(Key) * Long;
-				for (int64_t P = static_cast<int64_t>(std::floor((Along - Half - Start) / Long)); static_cast<double>(P) * Long + Start < Along + Half; ++P)
-				{
-					const double A = (static_cast<double>(Row) + 0.5) * Apart, L = static_cast<double>(P) * Long + Start;
-					RowPiece One;
-					One.X = L * C - A * S;
-					One.Y = L * S + A * C;
-					if (One.X < SX || One.X >= SX + Wide || One.Y < SY || One.Y >= SY + Wide || !InRaster(One.X, One.Y) || Pid[Pix(One.X, One.Y)] != Ids[N]) continue;
-					One.Way = Way;
-					One.H = Hash(Key, static_cast<uint64_t>(P));
-					Out.push_back(One);
-				}
+				uint8_t Byte = 0;
+				if (!TurnOf(SX + (I + 0.5) * Wide / Asked, SY + (J + 0.5) * Wide / Asked, Byte)) continue;
+				if (std::find(Ways.begin(), Ways.begin() + Known, Byte) == Ways.begin() + Known && Known < Ways.size()) Ways[Known++] = Byte;
 			}
+		for (size_t N = 0; N < Known; ++N)
+		{
+			const uint8_t Of = Ways[N];
+			Lay(Of / 256.0 * Pi, 0x7A2D0000ull + Of, [&TurnOf, Of](double X, double Y) {
+				uint8_t Byte = 0;
+				return TurnOf(X, Y, Byte) && Byte == Of;
+			});
 		}
 	}
 
@@ -14055,9 +14150,11 @@ namespace LandField
 					// (between the rows a small weed here and there: the hoe has been through. Round a city nearly all of the
 					// rules' ground is open, and its gardens and strips of beet lie there: a region's crop says what is sown)
 					Base RowKind = Base::Count;
-					const bool bSown = What == Drawn::Crop || (What == Drawn::Pasture && G.Rg);
-					if (G.bBeetRows && bSown && G.BeetIn(Crop) && (!G.Rg || G.Rg->BeetAt(Seen)))
+					const bool bYard = What == Drawn::Village && G.InYard(X, Y);
+					const bool bSown = What == Drawn::Crop || (What == Drawn::Pasture && G.Rg) || bYard;
+					if (G.bBeetRows && bSown && (bYard || G.BeetIn(Crop)) && (!G.Rg || G.Rg->BeetAt(Seen)))
 					{
+						if (bYard) Edge = 99.0; // (its beds have edges of their own: BeetAt's)
 						const double Inset = Edge + 0.7 * Noise(X / 2.3, Y / 2.3, G.Seed ^ 0xBEE1);
 						if (Beet)
 						{

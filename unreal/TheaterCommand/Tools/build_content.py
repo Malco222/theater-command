@@ -6546,7 +6546,7 @@ return max(Lit, 0.0) * Tint;
 # sheet of its own: two films of 64 pictures, sixteen to a row (TheaterFx::Battle::SetFilmBursts; Tools/land_burst). A picture
 # holds how much light comes back from each spot from the right (red), from above (green) and from the left (blue), less from
 # black smoke than from dust; what gives none back is not black but has the sky's own light in it, BurstShade. Its alpha is
-# what it hides, eaten from its thin edges in by Wear.x as the smoke goes. Where Shows.x is 10 it is a big gun's smoke, held the
+# what it hides, eaten from its thin edges in by Wear.x as the smoke goes. Where Shows.x is 9 it is a big gun's smoke, held the
 # same way in the sheet of its own: 64 pictures twice as wide as high, eight to a row (SetFilmShots; Tools/land_muzzle).
 LAND_FILM_BURST_HLSL = """
 [branch]

@@ -197,7 +197,7 @@ void AAirBattle::DeepLoops(const DeepSound::Blaze& Burn, const std::vector<DeepS
 		return;
 	}
 	USoundAttenuation* const Kin = FamilyOf(UTF8_TO_TCHAR(Burn.Family.c_str()));
-	const double Reach = Kin ? (Kin->Attenuation.AttenuationShapeExtents.X + Kin->Attenuation.FalloffDistance) / UnitsPerMetre : 0.0;
+	const double Reach = Burn.Reach(Kin ? (Kin->Attenuation.AttenuationShapeExtents.X + Kin->Attenuation.FalloffDistance) / UnitsPerMetre : 0.0);
 	const FVector Ear = Eye->GetActorLocation() / UnitsPerMetre;
 	std::vector<long long> Heard;
 	for (const TPair<int32, TObjectPtr<UAudioComponent>>& Pair : Loops)

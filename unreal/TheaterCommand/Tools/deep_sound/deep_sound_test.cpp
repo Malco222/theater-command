@@ -93,6 +93,11 @@ namespace
 		Check(Far.size() == 2 && Far.count("f") && Far.count("g"), "past farFrom: the far takes alone");
 		Check(Near.count(Dice.Pick(Row, 1200.0)) == 1, "at farFrom itself: a near one");
 
+		// A row that stands aside past its farFrom: today's take plays there (empty), whatever far takes it names.
+		const DeepSound::Choice Aside = DeepSound::ReadChoice(Read(R"({"takes":["a","b"],"far":["f"],"farFrom":1200,"farToday":true})"));
+		Check(Aside.bFarToday && !Row.bFarToday, "farToday is read, and off where it is not named");
+		Check(!Dice.Pick(Aside, 1200.0).empty() && Dice.Pick(Aside, 1200.1).empty() && Dice.Pick(Aside, 9000.0).empty(), "past the farFrom of a row that keeps today's there: today's plays");
+
 		// Two rows of the same takes (two of today's takes both swapped for one list) share their memory.
 		const DeepSound::Choice Twin = DeepSound::ReadChoice(Read(R"({"takes":["a","b","c","d"]})"));
 		bAgain = false;
@@ -167,6 +172,8 @@ namespace
 		City.push_back({ 5, 10.0, 0.0, 5.0, 1.0 });
 		Groups = DeepSound::FiresTogether(City, 400.0);
 		Check(Groups.size() == 3 && Groups[0].Number == 0 && Groups[0].Size == 4.0, "the next one lit there makes it bigger, its number kept");
+		const DeepSound::Blaze Near_ = DeepSound::ReadBlaze(Read(R"({"take":"t","within":1200})")), Wide = DeepSound::ReadBlaze(Read(R"({"take":"t"})"));
+		Check(Near_.Reach(6000.0) == 1200.0 && Near_.Reach(800.0) == 800.0 && Wide.Reach(6000.0) == 6000.0, "a fire is heard no farther than its own within, where it names one");
 	}
 
 	void Rows()
@@ -377,6 +384,29 @@ namespace
 	}
 }
 
+namespace
+{
+	/** The player's marks on the listening page, 26 December 2026: what he liked better as it was, and what he threw out. */
+	void Marks(const std::string& Mix, const std::string& Deep)
+	{
+		std::string Laid, Error;
+		Check(DeepSound::LayOver(Mix, Deep, Laid, Error), "the two files, one over the other: " + Error);
+		const LandJson::Json M = Read(Laid);
+		DeepSound::Kit Air, Sea;
+		Air.Read(M["air"], false);
+		Sea.Read(M["sea"], true);
+		Check(!Air.Of(Air.Swap, "flak_burst_01") && !Air.Of(Air.Swap, "plane_explode"), "flak and a plane blown up: as they were");
+		for (const char* Name : { "bomb_stick_01", "shell_impact_near", "shell_impact_near_02", "shell_impact_near_03", "shell_impact_far", "explosion_far_01", "explosion_far_02" })
+		{
+			const DeepSound::Choice* Row = Air.Of(Air.Swap, Name);
+			Check(Row && !Air.Dice.Pick(*Row, 500.0).empty() && Air.Dice.Pick(*Row, 1850.0).empty(), std::string("bombs: deep from low down, as they were from the bombers: ") + Name);
+		}
+		Check(Air.CityFires.Reach(6000.0) == 1200.0, "a burning city is not heard from the bombers");
+		Check(Air.Debris.empty() && Sea.Debris.empty(), "nothing is heard falling in the sea (\"sounds horrible like chewing\")");
+		Check(Sea.BlowUp.Any() && Sea.Guns.count("bb") && Sea.ShipFires.Any(), "what he likes stays: the guns, the ship that blows up, the fires");
+	}
+}
+
 int main(int Count, char** Words)
 {
 	const std::string Root = Count > 1 ? Words[1] : ".";
@@ -394,6 +424,7 @@ int main(int Count, char** Words)
 	Rows();
 	OnTheGround(Mix, Deep);
 	TheFiles(Root, Mix, Deep, bSayTakes);
+	Marks(Mix, Deep);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed ? 1 : 0;
 }

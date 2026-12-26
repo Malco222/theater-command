@@ -19004,7 +19004,7 @@ namespace TheaterFx
 		const size_t Tell = FilmTold * static_cast<size_t>(Slot);
 		if (OutFilm.size() >= Tell + FilmTold)
 		{
-			OutFilm[Tell] = 10.0f;
+			OutFilm[Tell] = 9.0f;
 			OutFilm[Tell + 1] = static_cast<float>(B.FilmFrom + (bAhead ? ShotFrames : 0) + ShotPicture(Film));
 			OutFilm[Tell + 2] = static_cast<float>(Of >= 0.0 ? Aside : -Aside);
 			OutFilm[Tell + 3] = static_cast<float>(Over);
