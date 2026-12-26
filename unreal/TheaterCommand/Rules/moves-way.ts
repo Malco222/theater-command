@@ -100,6 +100,7 @@ function crossing(s: Game, w: WayOver): { text: string; tone: string } {
   const lost = w.risk >= SAFE ? ` As things stand about ${Math.round(w.risk * 100)}% of the men would be caught at sea.` : '';
   // (Where the sea itself is the trouble: whether his fleets together could clear it.)
   const navy = w.barred === 'sea' || w.risk >= WAYOVER.risk ? (w.clear ? ' Your fleets together outweigh what you know of the enemy on the way.' : ' You know of more enemy ships on the way than your fleets could drive off.') : '';
+  if (w.waits) return { text: `${w.bar} Until it opens your fleets keep off the crossing, where enemy bombers would only sink ships${w.clear ? '. That month they clear it' : ''}.${w.clear ? '' : navy}`, tone: 'amber' };
   if (w.barred) return { text: `${w.bar ?? 'The crossing is barred today.'}${lost}${navy}`, tone: 'amber' };
   if (w.sky?.closed) return { text: `The crossing is open this month because the sky over ${at(s, w.beach)} is closed: ${s.nations[s.regions[w.beach].ctrl].adj} fighters stay down. Under an open sky they would bar it.${lost}${navy}`, tone: 'amber' };
   if (navy) return { text: `The crossing is open today, but dear.${lost}${navy}`, tone: 'amber' };

@@ -98,6 +98,19 @@ describe('a landing his staff expects to be thrown back', () => {
 const openSky = (g: Game): void => { const d = g as unknown as { seed: number; rng: number }; d.seed += 1000; d.rng = (d.rng + 0x9e3779b9) >>> 0; };
 
 describe('the sky over the beach', () => {
+  // (The playtest's America of July 1945: a crossing to Niigata named, its sky shut for nine months, and the fleets that
+  // covered it lost nine battleships, seven carriers and 214 destroyers to 200 bombers in the Sea of Japan meanwhile.)
+  it('keeps his fleets off a crossing that enemy bombers command, until a landing can sail', () => {
+    load(TOKYO, openSky);
+    const fleet = (): string => { const g = game(), f = g.fleets.find((x) => x.name === 'Pacific Fleet')!; return f.stance === 'port' ? 'in port' : g.seas[f.zone].name; };
+    const off = (): string | undefined => way().rows[0].lines.find((l) => /keep off the crossing/.test(l));
+    const months: unknown[] = [];
+    for (let k = 0; k < 4; k++) { if (k) TC().endMonth(); months.push([TC().view().date, fleet(), !!off()]); if (k === 2) expect(off()).toBe('Japanese fighters hold the sky over Shizuoka, and no invasion fleet can cross under them. Win the sky there first. Until it opens your fleets keep off the crossing, where enemy bombers would only sink ships. That month they clear it.'); }
+    // (in September the bombers over that sea have grown to half as many again as in July; in October his carriers have
+    // come up to Iwo Jima, and the fleets fight for that sky together)
+    expect(months).toEqual([['July 1944', 'Honshu Coast', false], ['August 1944', 'Honshu Coast', false], ['September 1944', 'in port', true], ['October 1944', 'Honshu Coast', false]]);
+  }, 300000);
+
   it('is what opens the crossing in a month when it is closed, and the page says so', () => {
     load(TOKYO);
     const g = game(), [w] = waysOver(g), line = way().rows[0].lines.find((l) => l.startsWith('The crossing is open'))!;

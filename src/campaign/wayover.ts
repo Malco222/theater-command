@@ -22,7 +22,7 @@ import { sightOf } from './intel';
 import { islandOf } from './islands';
 import { whatIf } from './look';
 import { farGround, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch } from './marches';
-import { NAVY, armyReach, foeShores, landingOpts, lookAcross, planCrossing, plannedCrossing, seaKept, seaPath, seaReadingKept, wayWeights } from './navy';
+import { NAVY, armyReach, coverWaits, foeShores, landingOpts, lookAcross, planCrossing, plannedCrossing, seaKept, seaPath, seaReadingKept, skyBar, wayWeights } from './navy';
 import { harbourShut } from './neutralports';
 import { boundBy } from './promised';
 import { planReserves, reservesOf } from './reserves';
@@ -63,6 +63,8 @@ export interface WayOver {
   hops: number;
   /** What bars the crossing today, and the game's own sentence for it; null: it is open. */
   barred: 'lift' | 'sea' | 'sky' | null; bar: string | null;
+  /** True where the fleets that cover it keep off it until the sky over the beach lets a landing go (navy.ts coverWaits): the sea on the way stands open to the enemy meanwhile. */
+  waits: boolean;
   /** The enemy's fighters over the beach; null where too few would come up to bar it. */
   sky: BeachSky | null;
   /** The share of the men caught at sea, as things stand. */
@@ -318,7 +320,9 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
     let best: { w: WayOver; s: number } | null = null, next: { w: WayOver; s: number } | null = null;
     const named = plan ? rows.find((r) => r.q.q.id === plan.from.id && r.b.id === plan.to.id) ?? null : null;
     for (const r of [...rows.slice(0, 4), ...(named && !rows.slice(0, 4).includes(named) ? [named] : [])]) {
-      const w = weigh(g, me, foe, r.kind, r.q.q, r.b, r.hops, r.look, r.q.force, sight[r.b.id] > 0, lift, told);
+      // (His own plan, its sky shut and his fleets out of the bombers' reach until it opens: the sky is what bars it.)
+      const waits = r === named && r.look.barred !== 'lift' && coverWaits(g, me);
+      const w = weigh(g, me, foe, r.kind, r.q.q, r.b, r.hops, r.look, r.q.force, sight[r.b.id] > 0, lift, told, waits);
       w.ashore = ashore; w.sky = skyOf(r.b);
       if (w.after === 'lost' && (w.risk < WAYOVER.risk || w.clear)) {
         w.second = secondWave(g, me, w, rows, forceAt, sight, told);
@@ -375,7 +379,7 @@ function secondWave(g: Game, me: string, w: WayOver, rows: { b: Region; look: No
 }
 
 /** One crossing as his landing card would have it, for a force that is not on the quay yet. */
-function weigh(g: Game, me: string, foe: string, kind: 'home' | 'step', q: Region, b: Region, hops: number, look: NonNullable<ReturnType<typeof lookAcross>>, force: WayCorps[], seen: boolean, lift: number, told: Told[]): WayOver {
+function weigh(g: Game, me: string, foe: string, kind: 'home' | 'step', q: Region, b: Region, hops: number, look: NonNullable<ReturnType<typeof lookAcross>>, force: WayCorps[], seen: boolean, lift: number, told: Told[], waits = false): WayOver {
   // (The corps as they would stand on the quay with their month before them: nothing in the war is moved to ask.)
   const there = force.map((w) => ({ ...w.c, reg: q.id, ap: Math.max(w.c.ap, w.c.apMax ?? 4) }));
   // (His ships carry so many corps a month: the strongest of them go first, and the beach is won or lost by those.)
@@ -387,14 +391,15 @@ function weigh(g: Game, me: string, foe: string, kind: 'home' | 'step', q: Regio
     let chance: number | null = seen ? 1 : null;
     if (!there.length || !seen) return [chance, null];
     if (held.length) {
-      const going = first.map((c) => ({ ...c, str: c.str * (1 - risk) }));
+      // (Fleets that wait for the sky clear the sea first: no landing sails at a dearer price than his staff would pay.)
+      const caught = waits ? Math.min(risk, WAYOVER.risk) : risk, going = first.map((c) => ({ ...c, str: c.str * (1 - caught) }));
       const o = outlookOf(g, assess(g, going, b, landingOpts(g, first, b)), b, going);
       chance = o.exact ? o.chance : o.guess;
     }
     return [chance, (chance ?? 0) >= WAYOVER.win ? ashoreSays(g, first, b, me, told)?.tone ?? null : null];
   });
   return {
-    foe, kind, quay: q.id, beach: b.id, path: look.path, hops, barred: look.barred, bar: look.bar, sky: null, risk, seen, foes: held.length,
+    foe, kind, quay: q.id, beach: b.id, path: look.path, hops, barred: waits ? 'sky' : look.barred, bar: waits ? skyBar(g, b) : look.bar, waits, sky: null, risk, seen, foes: held.length,
     weight: held.reduce((n, u) => n + strength(u), 0), chance, after, force,
     months: Math.max(0, ...force.map((w) => w.months)), lift, planned: false, second: null, ashore: 0, better: null,
     clear, fair: (risk < WAYOVER.risk || clear) && (chance === null || chance >= WAYOVER.win) && after !== 'lost',
