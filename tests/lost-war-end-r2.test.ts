@@ -7,6 +7,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { inExile, setExile } from '../src/campaign/exile';
 import { atWar, capitulate, computeSupply, createGame, declareWar } from '../src/campaign/game';
 import { foughtOn, laidDown, lostWar, orderLayDown } from '../src/campaign/laydown';
+import { liberationMonth } from '../src/campaign/liberation';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -63,6 +64,33 @@ describe('a lost war is his to end', () => {
     expect(lostWar(h)).toBeNull(); // a part of the home country is his again
   });
 
+  // (The third look of the same night: Italy, fallen in April 1945, led on from Tripoli with 75 provinces of Africa; nothing
+  // changed hands from May 1945 on, and nothing could end it.)
+  it('is offered too where much is left overseas and nothing has changed hands for half a year', () => {
+    const wide = (moved: number): Game => {
+      const g = beaten();
+      let n = 0;
+      for (const r of g.regions) { if (r.prev === 'NED') r.prev = null; if ((r.first ?? r.owner) === 'NED' && r.overseas) { r.ctrl = 'NED'; r.since = 1; n++; } }
+      expect(n).toBeGreaterThan(10);
+      g.turn = 20;
+      g.flags['exile:NED'] = 10;
+      const last = g.regions.find((r) => r.ctrl !== 'NED' && r.owner !== 'NED' && !r.overseas)!;
+      last.prev = 'NED'; last.since = moved; // (the last province he lost)
+      return g;
+    };
+    expect(lostWar(wide(15))).toBeNull();
+    const g = wide(14);
+    expect(lostWar(g)).toMatchObject({ home: 0, still: 6, foes: ['GER'] });
+    TC.load(saveGame(g));
+    expect(rowOf()).toBe(ROW);
+    expect(TC.page('lastact').note).toContain('no great power fights beside you. No ground has been won or lost for 6 months. You can lay down your arms');
+    expect(TC.act('dom:lay:yes').ok).toBe(true);
+    // (A province lost in the month he said it doesn't take his word back.)
+    const said = loadGame(TC.save().text)!;
+    said.regions.find((r) => r.ctrl === 'NED' && r.id !== said.nations.NED.capital)!.since = said.turn;
+    expect(lostWar(said)).not.toBeNull();
+  });
+
   it('stands on the list and on the page, and says how the war stands', () => {
     TC.load(lost);
     expect(rowOf()).toBe(ROW);
@@ -111,6 +139,41 @@ describe('a lost war is his to end', () => {
     expect(TC.view().human).toBeNull();
     expect(loadGame(TC.save().text)!.flags.laydown).toBeUndefined();
     expect(TC.page('goals').sections[0]).toMatchObject({ heading: 'YOUR WAR, COUNTED', text: expect.stringMatching(/^The Netherlands fell to Germany in /) });
+  }, 60_000);
+
+  // (Breaking the game on purpose, 26 December 2026: Australia took Batavia into its keeping as the Netherlands fell, and the
+  // month after "freed" the country there, with the player at its head again.)
+  it('stays ended: the country falls with the capital it left as its seat, and is freed there, not at its colony', () => {
+    TC.load(lost);
+    const g0 = loadGame(lost)!, batavia = g0.nations.NED.capital, home = g0.flags['exhome:NED'];
+    expect(g0.regions[batavia].name).toBe('Batavia');
+    TC.act('dom:lay');
+    TC.act('dom:lay:yes');
+    TC.endMonth();
+    const g = loadGame(TC.save().text)!;
+    expect(g.nations.NED).toMatchObject({ alive: false, capital: home });
+    expect(inExile(g, 'NED')).toBe(false);
+    expect(g.regions[batavia].ctrl).toBe('AUS');
+    liberationMonth(Object.assign(g, { turn: g.turn + 2 }));
+    expect(g.nations.NED.alive).toBe(false);
+    expect(g.human).toBeNull();
+  }, 60_000);
+
+  it('signs no armistice for a France led from its colonies: no Vichy keeps a south Germany has held for months', () => {
+    const g = startOpen(createGame(4, 'FRA'));
+    for (let k = 0; !humanUp(g) && k < 400; k++) stepAI(g);
+    beginHuman(g);
+    if (!atWar(g, 'GER', 'FRA')) declareWar(g, 'GER', 'FRA');
+    setExile(g, true);
+    computeSupply(g);
+    capitulate(g, 'FRA', 'GER');
+    expect(inExile(g, 'FRA')).toBe(true);
+    g.flags.laydown = 0; // (its last fall: no government sails on)
+    capitulate(g, 'FRA', 'GER', 'France lays down its arms.');
+    expect(g.nations.FRA.alive).toBe(false);
+    expect(g.nations.VIC.alive).toBe(false);
+    expect(g.regions.some((r) => r.ctrl === 'VIC')).toBe(false);
+    expect(g.headlines.some((h) => /Vichy/.test(h.text) && h.turn === g.turn)).toBe(false);
   }, 60_000);
 
   it('cannot be said in a war that is not lost, and lapses where the war has turned by then', () => {
