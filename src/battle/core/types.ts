@@ -181,6 +181,8 @@ export interface ForceTicket {
   wear?: number;
   /** Land, looks only: its share of men who joined it this month, in new kit (Corps.fresh). Absent, none. */
   fresh?: number;
+  /** Land, looks only: a heavy tank corps (Corps.elite), whose worth the card's share has counted: drawn in its nation's heavy tanks. Absent, none. */
+  heavy?: boolean;
   /** Land (release 2, "Units decide"): what it carries, as its nation has built and researched it (ForceKit). Absent, the history start's mix. */
   kit?: ForceKit;
   /**

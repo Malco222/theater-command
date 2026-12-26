@@ -3591,6 +3591,17 @@ The tool must be given the field as the game lays it (the look words of the ship
 drill costs the same within the measure's noise (`Houses.towns` lets a line over open country ask nothing). In a city about
 half as many bursts are drawn, as most men there see nobody. Test: `tests/land-clearline-r2.test.ts`.
 
+## The tank you see is the tank that fights (release 2, on from the update after 26 December's: row `asfought`)
+
+A campaign battle's tanks were drawn by a list of stand-ins (`live.ts` `standInModel`: nation, year, and a mix), from the
+days when the game had six vehicle models. The rules weigh them by the army's own research (`LandBattle.vehicle`), so three
+units in seven were drawn as another tank than fought. `drawnAs` names what the rules weigh, by a model the game has: the
+short-gunned Panzer IV is the Panzer IV, the T-34-85 the T-34, the plain medium tank of 1942 the nation's own (the M13, the
+Char B1, the 7TP) or its light tank, which the armour sheet weighs the same. A heavy tank corps (`ForceTicket.heavy`) is
+drawn as Tigers where the nation's heavy tank is one; the Soviet KV and the others wait for models of their own. Captured
+tanks are what their last owner had by then, in one tank unit of four at the most. A set piece keeps the historian's tanks.
+Looks only. Test: `tests/land-asfought-r2.test.ts`.
+
 ## Packaging
 
 Stage `Content/Data` (LandBattles, Battle, Sound) and `Content/Models` (Soldiers, Battle) with the game, as

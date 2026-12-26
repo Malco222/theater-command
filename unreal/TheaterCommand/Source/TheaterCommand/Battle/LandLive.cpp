@@ -784,6 +784,12 @@ namespace
 		// seen. Looks only: the fight is the same to the last man. The ship list (Release2Ship.cpp) turns it on;
 		// -TheaterLandRuleClearLine turns it on for a run, -TheaterLandNoClearLine off.)
 		{ TEXT("clearline"), TEXT("Men and tanks fire at what they see"), TEXT("A rifleman, a machine gunner or a tank fires only where his own line to the enemy is open. Behind a hill, a house or a hedge bank he holds his fire, or shoots at the wall that hides the enemy, and a tank drives on to where she can see. Off: shots go through hills and houses. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoClearLine"), false, TEXT("TheaterLandRuleClearLine") },
+		// (The tank you see is the tank that fights, release 2: the land testers' REALISM2-3 and FILMS2-6, 26 December 2026:
+		// three tank units in seven of the campaign were drawn as another tank than the rules weigh, a Tiger that fought as a
+		// Panzer IV, Italians in StuGs. live.ts drawnAs names the model by what the rules weigh, a heavy tank corps in its
+		// heavy tanks (NationKit.h), and at most one tank unit in four as captured ones. Looks only. The ship list
+		// (Release2Ship.cpp) turns it on; -TheaterLandRuleAsFought turns it on for a run, -TheaterLandNoAsFought off.)
+		{ TEXT("asfought"), TEXT("The tank you see is the tank that fights"), TEXT("Each tank unit in a campaign battle is drawn as the tank its army really has by then: what your research and your factories gave it. Tigers come with a heavy tank corps. Off: a mix of tanks from that army's history, whatever they fight as. It changes what you see, not who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoAsFought"), false, TEXT("TheaterLandRuleAsFought") },
 		// (Drawing up while he places his army, release 2: Brian, 26 November 2026 03:45Z, "i should be able to move my
 		// units in a formation before the battle begins during the deployed phase". A control of the setup step and no
 		// battle rule (the design director, 03:50Z): several units dragged as one, a line drawn on his ground, and LINE,
