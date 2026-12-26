@@ -352,8 +352,8 @@ namespace SeaDirector
 		std::vector<Beat> Beats;
 		/** The last shots, newest last: what and of whom; and the seconds of film run, and when it last rose over the fleets. */
 		std::vector<std::pair<Kind, int>> Shown;
-		/** The ships shown while nothing else happened: how, which side's, of what kind and length, and from what bearing off
-		 * their bows. Two sisters shown the same way are the same picture twice. */
+		/** The last forty pictures: how, whose ship, of what kind and length, and from what bearing off her bow. Two sisters shown the
+		 * same way are the same picture twice. */
 		struct Portrait
 		{
 			Kind What = Kind::Alongside;
@@ -363,6 +363,9 @@ namespace SeaDirector
 			bool Is(Kind How, int Whose, const std::string& Of, double Reach) const { return What == How && Side == Whose && Class == Of && std::fabs(Long - Reach) < 2.0; }
 		};
 		std::vector<Portrait> Portraits;
+		/** What a place loses for a picture of her, or of a sister of hers, from nearly the same bearing; and what a moment does. */
+		double Again(const Take& Of, const SeaShow::ShipOut& Ship, double Long) const;
+		double Told(Kind What, const SeaShow::ShipOut& Ship, double Long) const;
 		/** From what bearing off her bow a shot begins, radians. */
 		static double OffBow(const Take& Of, const SeaShow::ShipOut& Ship);
 		double Film = 0.0, RoseAt = -1.0e9;

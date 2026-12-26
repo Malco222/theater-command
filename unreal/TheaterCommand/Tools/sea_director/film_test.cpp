@@ -57,11 +57,12 @@ namespace
 	{
 		SeaDirector::Kind What;
 		int On = -1, With = -1;
-		std::string Whom;
+		std::string Whom, Sort; // (and with her length: a sister of hers looks the same)
 		double At = 0.0, For = 0.0, Lost = 0.0, Kick = 0.0, Share = 0.0, Shake = 0.0;
 		int Frames = 0, Fired = 0, Splashes = 0, Hits = 0;
 		double Turned = 0.0, Clear = 180.0, Manned = 0.0, Muzzle = 0.0; // (at a gun: how far round it is when the picture opens; the least its barrel points past the camera, degrees; seconds its men, and its muzzle, are in the picture)
 		double Black = 0.0; // (seconds of it with the light behind her)
+		double Bear = 0.0, Off = 0.0; // (a second into it: how far round from her bow it sees her, radians, and from how many of her lengths off)
 		double Due = -1.0;  // (when her guns are to fire, as the shot opens; seconds of it after that was called off)
 		double Idle = 0.0;
 		double Dark = 0.0;  // (in light that only grazes her, or none)
@@ -73,6 +74,7 @@ namespace
 		double Sheet1 = -1.0, Top = 0.0, Column = 0.0, Risen = 0.0, Crowd = 0.0, Wet = 1e9, Bore = 1e9; // (when the first of the sheets goes up in it, and the highest; seconds the column is in the picture, and how long it has risen as that opens; men in the picture, for each frame; the nearest a fall, and one of her great guns, comes to the camera, metres)
 		double Rounds = 0.0, Heads = 0.0, High = 0.0; // (among her men: seconds the gun beside it fires; men on their way over her side near the camera, for each frame; the least over the sea)
 		double Steel[2] = {}, Lit[2] = {}; // (on deck under the water: how much of the picture is she, and how much of that the sun is on, a second into it and as the water falls)
+		double Bars[2] = {}; // (and how much of the picture's middle half is something that stands up off her deck, or hangs over it, no farther than 16 metres off)
 		double Shone = 1.0;                // (at a gun: how many of its men the sun reaches as the picture opens, a share)
 	};
 
@@ -91,19 +93,20 @@ namespace
 	};
 
 	/** How much of a picture from aboard her is she herself, no farther than 34 metres off, and how much of that the sun is on: by her
-	 * decks' and roofs' heights. */
-	void Shines(const SeaAboard::Her& Ship, const SeaLiveEye::Shot& P, const Vec& Sun, double& OutSteel, double& OutLit)
+	 * decks' and roofs' heights. And how much of its middle half is a boat, a mast or a seaplane of hers close by. */
+	void Shines(const SeaAboard::Her& Ship, const SeaLiveEye::Shot& P, const Vec& Sun, double& OutSteel, double& OutLit, double& OutBars)
 	{
 		const auto Under = [&Ship](double X, double Y) { double Z = 0.0; return SeaAboard::DeckUnder(*Ship.Decks, X, Y, Z) ? Z : 0.0; };
 		const auto Hers = [&Ship](const Vec& V) { return Vec{ AboardBench::Dot(V, Ship.Lies.Ahead), AboardBench::Dot(V, Ship.Lies.Starboard), AboardBench::Dot(V, Ship.Lies.Up) }; };
 		const Vec Eye = Hers(P.Eye - Ship.Lies.At), Way = Hers((P.Look - P.Eye).Unit()), Right = Vec{ -Way.Y, Way.X, 0.0 }.Unit(), Up{ -Way.Z * Right.Y, Way.Z * Right.X, Way.X * Right.Y - Way.Y * Right.X };
 		const double Wide = std::tan(0.5 * P.Lens * 3.14159265 / 180.0);
-		int Rays = 0, On = 0, In = 0;
+		int Rays = 0, On = 0, In = 0, Middle = 0, Bars = 0;
 		for (int I = -8; I <= 8; ++I)
 			for (int J = -5; J <= 5; ++J)
 			{
 				const Vec D = (Way + Right * (Wide * I / 8.5) + Up * (Wide / 1.78 * J / 5.5)).Unit();
 				++Rays;
+				Middle += std::abs(I) <= 4 ? 1 : 0;
 				bool bOut = false; // (what lies over the camera itself is not in its way)
 				for (double S = 0.5; S < 34.0; S += 0.3)
 				{
@@ -113,6 +116,8 @@ namespace
 					{
 						++On;
 						In += SeaSoak::SunAt(Eye + D * (S - 0.3), Sun, Under) > 0.5 ? 1 : 0;
+						const Vec To = Eye + D * (S - 0.8), Past = Eye + D * (S + 0.3);
+						Bars += std::abs(I) <= 4 && S < 16.0 && std::max(std::fabs(Under(To.X, To.Y) - At.Z), std::fabs(Under(Past.X, Past.Y) - At.Z)) > 0.8 ? 1 : 0;
 						break;
 					}
 					bOut = bOut || !bIn;
@@ -120,6 +125,7 @@ namespace
 			}
 		OutSteel = static_cast<double>(On) / Rays;
 		OutLit = On > 0 ? static_cast<double>(In) / On : 0.0;
+		OutBars = static_cast<double>(Bars) / Middle;
 	}
 
 	bool OnDeck(SeaDirector::Kind What) { return What == SeaDirector::Kind::GunCrew || What == SeaDirector::Kind::OverSide || What == SeaDirector::Kind::Drench; }
@@ -586,7 +592,7 @@ int main(int Argc, char** Argv)
 			};
 			if (Now.What == SeaDirector::Kind::Drench)
 				for (int K = 0; K < 2; ++K)
-					if (const double When = K == 0 ? 1.0 : 3.6; Now.For >= When && Now.For - Dt < When && Aboard.Of(Now.On, Ship)) Shines(Ship, P, SunOn(Ship), Now.Steel[K], Now.Lit[K]);
+					if (const double When = K == 0 ? 1.0 : 3.6; Now.For >= When && Now.For - Dt < When && Aboard.Of(Now.On, Ship)) Shines(Ship, P, SunOn(Ship), Now.Steel[K], Now.Lit[K], Now.Bars[K]);
 			if (Film.AtGun() > 0 && Aboard.Of(Now.On, Ship))
 			{
 				if (Ship.Lay) Ship.Lay(Film.AtGun(), Lies);
@@ -685,6 +691,12 @@ int main(int Argc, char** Argv)
 		{
 			const double Under = std::atan(std::tan(0.5 * P.Lens * 3.14159265 / 180.0) / (16.0 / 9.0)) - std::asin(std::clamp(Way.Z, -1.0, 1.0));
 			if (Under > 0.0) NearestWater = std::min(NearestWater, P.Eye.Z / std::tan(Under));
+		}
+		if (On && Now.Frames == 30)
+		{
+			Now.Bear = std::remainder(std::atan2(P.Eye.X - On->At.X, P.Eye.Y - On->At.Y) - On->Heading * 3.14159265 / 180.0, 2.0 * 3.14159265);
+			Now.Off = std::hypot(P.Eye.X - On->At.X, P.Eye.Y - On->At.Y) / On->Long;
+			Now.Sort = Now.Whom + std::to_string(std::lround(On->Long));
 		}
 		if (On && Now.Frames == 30) Now.Share = 2.0 * std::atan(0.5 * On->Long / std::max((Vec{ On->At.X, On->At.Y, 0.0 } - P.Eye).Length(), 1.0)) * 180.0 / 3.14159265 / P.Lens;
 		for (size_t K = 0; K < Moments.size();)
@@ -809,8 +821,8 @@ int main(int Argc, char** Argv)
 	std::set<int> Whom;
 	double Total = 0.0, Kick = 0.0, Lost = 0.0;
 	int Plunges = 0, Threw = 0, Drenches = 0, Drenched = 0, Fouled = 0;
-	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0, Dim = 0, Dull = 0, Blank = 0;
-	int Short = 0, Long = 0, Twice = 0, Wide = 0, WideHit = 0, Under = 0, UnderHit = 0, CalledOff = 0, Lingers = 0;
+	int Decked = 0, GunShots = 0, Still = 0, Empty = 0, Glared = 0, Cropped = 0, Dim = 0, Dull = 0, Blank = 0, Barred = 0;
+	int Short = 0, Long = 0, Twice = 0, Again = 0, Wide = 0, WideHit = 0, Under = 0, UnderHit = 0, CalledOff = 0, Lingers = 0;
 	std::string KickIn;
 	for (size_t I = 0; I < Shots.size(); ++I)
 	{
@@ -824,6 +836,9 @@ int main(int Argc, char** Argv)
 		if (T.What == SeaDirector::Kind::LastOf)
 			std::printf("    her last: a %s that goes by \"%s\", from her %.0fth second to her %.0fth, %.1f s of film: stands up %.0f degrees, lies over %.0f\n", T.Whom.c_str(), T.How.c_str(), T.Took, T.Sank, T.For, T.Rose, T.Lay);
 		if (I > 0 && Shots[I - 1].What == T.What && Shots[I - 1].On == T.On) ++Twice;
+		// (the same picture as an earlier one: the same sort of shot of the same sort of ship, from within 25 degrees of there and as near)
+		Again += !T.Sort.empty() && std::any_of(Shots.begin(), Shots.begin() + static_cast<std::ptrdiff_t>(I), [&T](const Taken& Of)
+			{ return Of.What == T.What && Of.Sort == T.Sort && std::fabs(std::remainder(Of.Bear - T.Bear, 2.0 * 3.14159265)) < 25.0 * 3.14159265 / 180.0 && Of.Off < 1.4 * T.Off && T.Off < 1.4 * Of.Off; }) ? 1 : 0;
 		// (the last picture may be cut short by the battle's end)
 		const bool bCutShort = bEpic && &T == &Shots.back() && T.For < 2.9;
 		if (!bCutShort && (T.What == SeaDirector::Kind::Broadside || T.What == SeaDirector::Kind::Bridge || T.What == SeaDirector::Kind::LowSide || T.What == SeaDirector::Kind::Shoulder))
@@ -855,9 +870,10 @@ int main(int Argc, char** Argv)
 			Drenches += bCutOff ? 0 : 1;
 			Drenched += !bCutOff && T.WaterIn > 0 && T.Column > 1.0 ? 1 : 0;
 			Fouled += T.Bore < 1.0 ? 1 : 0;
-			std::printf("    drenched: a %s, %.0f s into the battle, for %.1f s: the column %.2f s old as it opens, and in the picture for %.1f s; %d of %d falls in the picture, none nearer than %.0f m; her great guns %.1f m off at least; %.1f men in it, %.1f m over the sea at least, kick %.0f; she fills %.2f and then %.2f of it, the sun on %.2f and %.2f of that; the water %.2f of its width\n",
-				T.Whom.c_str(), T.At, T.For, T.Risen, T.Column, T.WaterIn, T.Water, T.Wet, std::min(T.Bore, 99.0), T.Crowd / std::max(T.Frames, 1), T.High, T.Kick, T.Steel[0], T.Steel[1], T.Lit[0], T.Lit[1], T.White / std::max(T.Hung, 0.01));
+			std::printf("    drenched: a %s, %.0f s into the battle, for %.1f s: the column %.2f s old as it opens, and in the picture for %.1f s; %d of %d falls in the picture, none nearer than %.0f m; her great guns %.1f m off at least; %.1f men in it, %.1f m over the sea at least, kick %.0f; she fills %.2f and then %.2f of it, the sun on %.2f and %.2f of that; the water %.2f of its width; a boat or a mast %.2f and then %.2f of its middle\n",
+				T.Whom.c_str(), T.At, T.For, T.Risen, T.Column, T.WaterIn, T.Water, T.Wet, std::min(T.Bore, 99.0), T.Crowd / std::max(T.Frames, 1), T.High, T.Kick, T.Steel[0], T.Steel[1], T.Lit[0], T.Lit[1], T.White / std::max(T.Hung, 0.01), T.Bars[0], T.Bars[1]);
 			Blank += T.White > 0.8 * T.Hung ? 1 : 0;
+			Barred += T.Bars[0] + T.Bars[1] > 0.5 ? 1 : 0;
 			Dim += T.Steel[0] * T.Lit[0] + T.Steel[1] * T.Lit[1] < 0.15 * (T.Steel[0] + T.Steel[1]) ? 1 : 0;
 		}
 		else if (OnDeck(T.What))
@@ -890,6 +906,7 @@ int main(int Argc, char** Argv)
 	Is(Kick < 900.0, Said("no jolt: %.0f degrees a second squared, ", Kick) + KickIn);
 	Is(Kinds.size() >= 5, Said("%.0f kinds of shot", static_cast<double>(Kinds.size())));
 	Is(Twice <= static_cast<int>(Shots.size()) / 12, Said("hardly ever the same shot of the same ship twice running: %.0f", Twice));
+	if (bGrand) Is(Again * 11 <= static_cast<int>(Shots.size()) * 3, Said("a ship is seldom shown again as she was shown before: %.0f of %.0f", Again, static_cast<double>(Shots.size())));
 	// (one may be missed in any battle: a ship told to hold her fire, her enemy lost in the smoke, when the camera stands there)
 	Is(WideHit * 10 >= Wide * 9 || Wide - WideHit <= 1, Said("a broadside shot has its broadside: %.0f of %.0f", WideHit, Wide));
 	Is(UnderHit * 4 >= Under * 3, Said("a ship under fire has shells falling round her: %.0f of %.0f", UnderHit, Under));
@@ -942,6 +959,7 @@ int main(int Argc, char** Argv)
 		Is(Dim * 4 <= std::max(Drenches, 4), Said("a deck is filmed where the sun is on her: %.0f of %.0f are dark", Dim, Drenches));
 		// (a salvo may stand all round her)
 		Is(Blank * 3 <= std::max(Drenches, 3), Said("the water stands beside something, and is not the whole picture: %.0f of %.0f are white", Blank, Drenches));
+		Is(Barred * 6 <= std::max(Drenches, 6), Said("no lifeboat, mast or seaplane of hers stands in its middle: %.0f of %.0f", Barred, Drenches));
 		Is(Fouled == 0, Said("none of her great guns swings against the camera: %.0f times", Fouled));
 	}
 	else Is(Plunges + Drenches == 0, "nothing of the row \"seadrench\" without it");
