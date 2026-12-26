@@ -481,7 +481,8 @@ describe('Your word follows you: allies who notice', () => {
       // (The notes under the bars name that one country too, and no alliance: "Your allies carry more of the war than you
       // do" and "an enemy of your alliance" stood there.)
       const note = (x: Game): string => press(x, 'table:name').name!.part!.note;
-      expect(note(g)).toBe('Germany carries more of the war than you do, for its size. It has said nothing yet.');
+      // (Four months without a blow of his own: the warning names that country as well.)
+      expect(note(g)).toBe('Germany carries more of the war than you do, for its size. It has said nothing yet. But your army has struck no blow of its own for 4 months. After 6, Germany may call on you when it is hard pressed.');
       const f = idle(true);
       f.nations.ITA.align = 'independent';
       // (The first month reads as one month: "light for 1 months" stood there until the month closed.)
@@ -552,6 +553,24 @@ describe('Your word follows you: allies who notice', () => {
     expect(A.partsOf(owes)!.all[0].work).toBe(was.all[0].work);
     const part = press(g, 'table:name').name!.part!;
     expect([part.badge, part.note]).toEqual(['FADING', 'Your army has struck no blow at an enemy of your alliance for 8 months. An ally that is hard pressed may call on you. One whose war goes well will not mind.']);
+    // (The page warns him before it turns, and promises no thanks that would not come: a pretend Britain led by its staff read
+    // "PULLING YOUR WEIGHT" and "Carry your share for one more month and your allies will remember it" in its fifth month
+    // without a blow of its own, "FADING" in the sixth, and had China's letter in the seventh.)
+    const since = (w: Game, months: number): void => { for (const k of Object.keys(w.flags)) if (k.startsWith('war:') && k.includes('ITA')) w.flags[k] = w.turn - months; };
+    const near = clone(g);
+    since(near, 5);
+    expect(A.partsOf(near)).toMatchObject({ light: false, full: true, quiet: 0, soon: 1 });
+    N.nameBook(near).steady = 2;
+    const warned = press(near, 'table:name').name!.part!;
+    expect([warned.badge, warned.note]).toEqual(['PULLING YOUR WEIGHT', 'Your allies see that you carry your share. But your army has struck no blow of its own for 5 months. After 6, an ally that is hard pressed may call on you.']);
+    since(near, 4);
+    expect(A.partsOf(near)!.soon).toBe(2);
+    since(near, 3); // (a young war: nobody counts yet)
+    expect(A.partsOf(near)!.soon).toBe(0);
+    // (No warning where nothing is about to turn: most of the alliance's war is on his front, or a word of his stands open.)
+    const most = clone(front), given = clone(word);
+    since(most, 5); since(given, 5);
+    expect([A.partsOf(most)!.soon, A.partsOf(given)!.soon]).toEqual([0, 0]);
   });
   it('nobody carries his part by doing nothing, and his own dominions do not count their mother country', () => {
     // (A pretend America was told every three months that it carried its part of a war in which nobody fought.)

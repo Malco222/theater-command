@@ -50,6 +50,8 @@ export interface Parts {
   blow: number;
   /** He carries his share without a blow of his own, by holding most of the alliance's war or while a word of his to an ally stands open: the months since his last blow, where nobody blames him for them and nobody thanks him; else 0. */
   held: number;
+  /** A front without a blow of his own is about to count against him: the months left, where that is one or two and nothing else covers him (his alliance stands still, he carries most of its war, a word of his stands open); else 0. */
+  soon: number;
 }
 
 /** What a country carries of the war against these enemies this month. */
@@ -129,7 +131,10 @@ export function partsOf(g: Game): Parts | null {
   // (Nobody carries his part by doing nothing: where the whole alliance stands still, 'even' is 1 and a pretend America was told
   // every three months that it carried its part of the war, with none of the work.)
   const light = !excuse && (even < P.light || quiet > 0);
-  return { all, even, light, full: !led && even >= P.full && !stale && mine.work / mine.army > P.floor, excuse, quiet, still, blow, held: !light && !still && stale && even >= P.full ? gap : 0 };
+  // (And a warning before the page turns: a pretend Britain led by its staff read "PULLING YOUR WEIGHT" in its fifth month without
+  // a blow of its own, "FADING" in the sixth, and had China's letter in the seventh.)
+  const soon = !light && !still && !most && idle === gap && gap < P.quiet && gap >= P.quiet - 2 ? P.quiet - gap : 0;
+  return { all, even, light, full: !led && even >= P.full && !stale && mine.work / mine.army > P.floor, excuse, quiet, still, blow, held: !light && !still && stale && even >= P.full ? gap : 0, soon };
 }
 
 // ---- The call -----------------------------------------------------------------------------------------------------
