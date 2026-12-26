@@ -194,6 +194,17 @@ describe('a beachhead digs in', () => {
     expect(R(late, 'Anzio').fort ?? null).toBeNull();
   });
 
+  it('nor once Germany is out of the war: no German guns look down on the beach any more', () => {
+    // (A war of 26 December 2026: Germany had given up, and the month after, the beachhead dug in "under German guns".)
+    const g = at(JAN_44);
+    open(g, 'USA');
+    give(g, 'Anzio', 'USA');
+    g.nations.GER.alive = false;
+    endPhase(g, 'USA');
+    expect(R(g, 'Anzio').fort ?? null).toBeNull();
+    expect(told(g, /under German guns/)).toEqual([]);
+  });
+
   it('they are not dug for the Germans, who never lost the place', () => {
     const g = at(JAN_44);
     endPhase(g, 'GER');
