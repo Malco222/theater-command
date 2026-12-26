@@ -9477,8 +9477,9 @@ function todoRows(s: Game): TodoRow[] {
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {
-    const cut = book.deals.filter((d) => d.state === 'cut').length;
-    if (cut) out.push({ k: 'page:trade', t: cut === 1 ? 'A TRADE ROUTE IS CUT' : `${cut} TRADE ROUTES ARE CUT`, tip: 'An agreement pays nothing while its route is cut. Open TRADE AGREEMENTS to see which, and why.', cls: 'cutroute', n: cut, chore: 2, said: `${cut === 1 ? 'a trade route is' : `${cut} trade routes are`} cut (TRADE AGREEMENTS)` });
+    const shut = book.deals.filter((d) => d.state === 'cut'), cut = shut.length;
+    // (The playtest of whole campaigns, 26 December 2026: it stood for fourteen months of a French war and never said whose route.)
+    if (cut) out.push({ k: 'page:trade', t: cut === 1 ? 'A TRADE ROUTE IS CUT' : `${cut} TRADE ROUTES ARE CUT`, tip: `No goods get through from ${listNames(shut.map((d) => theName(s, d.nat)))}: ${cut === 1 ? 'the agreement pays' : 'those agreements pay'} nothing until the way is open again. On TRADE AGREEMENTS you can end ${cut === 1 ? 'it, and sign with a country whose goods get through' : 'them, and sign with countries whose goods get through'}.`, cls: 'cutroute', n: cut, chore: 2, said: `${cut === 1 ? 'a trade route is' : `${cut} trade routes are`} cut (TRADE AGREEMENTS)` });
     else if (book.houses > book.used && book.pc >= book.cost && book.anyReady()) {
       // (It said "A country is ready to sign", in up to 6 of 14 months, and which one stood only on the page.)
       const best = book.bestReady(), who = best ? theName(s, best.nat) : '';
