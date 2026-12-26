@@ -345,6 +345,8 @@ namespace TheaterFx
 		}
 		SmokeForm = SafeNum(Num("game.smoke_form", 0.0), 0.0, 3.0, 0.0);
 		SmokeHeave = SafeNum(Num("game.smoke_heave", 0.0), 0.0, 1.0, 0.0);
+		bSmokeAft = Num("game.smoke_aft", 0.0) > 0.0;
+		bSmokeNear = Num("game.smoke_near", 0.0) > 0.0;
 		TrailWideWhole = TrailWideGone = 0.0;
 		if (TrailNearWhole > 0.0 && Has("game.trail_near_eye_wide.0"))
 		{
@@ -725,6 +727,7 @@ namespace TheaterFx
 		GunRounds.clear();
 		Firings.clear();
 		Trails.clear();
+		FarFilms.clear();
 		TrailEnds.clear();
 		RunsGone.clear();
 		Falls.clear();
@@ -11512,6 +11515,9 @@ namespace TheaterFx
 		B.Born = T;
 		B.From = At + Vec(D.Bell(), D.Bell(), D.Bell()) * (Row.R0 * 0.3);
 		const bool bRibbon = Row.Core > 0.0;
+		bool bOnFrom = false; // (game.smoke_near: whether there is a length before this one, and where and when it was laid)
+		Vec Since;
+		double Before = 0.0;
 		B.Vel = Carry * Row.Carried + Vec(D.Bell(), D.Bell(), 0.5 * D.Bell()) * (3.0 * Row.Lumpy * (bRibbon ? Row.Drift : 1.0));
 		B.Drag = 2.0;
 		B.Rise = Row.Rise * D.U(0.6, 1.4);
@@ -11638,6 +11644,14 @@ namespace TheaterFx
 			}
 			B.Smear = 3.0 * Row.Spacing; // (the most it reaches back: for what is off the screen, and the sun through its edge)
 			const double Behind = Tr.bPuffAt ? (At - Tr.PuffAt).Length() : 1.0e18;
+			if (bSmokeNear && Tr.Prev.bOn && Behind < std::max(3.0 * Row.Spacing, Tr.PuffReach))
+			{
+				// (game.smoke_near: from where on its filmed billows are laid along it; also from a far length to the first near one,
+				// where the strip leaves off)
+				bOnFrom = true;
+				Since = Tr.PuffAt;
+				Before = Tr.Prev.Born;
+			}
 			if (Behind < std::max(3.0 * Row.Spacing, Tr.Prev.Run != Tr.Run ? Tr.PuffReach : 0.0))
 			{
 				B.Back = Tr.Prev;
@@ -11996,9 +12010,39 @@ namespace TheaterFx
 			Tr.Prev.bOn = true;
 			Tr.Prev.CutAt = B.CutAt; // (as Kept: a new piece is uncut)
 		}
+		// (game.smoke_near: what is laid far off, as its billows would be, for when the eye is near; and the first laid near after
+		// a far one, which stood further off than a billow is long, has its billows laid back to that one)
+		const bool bFilms = bFilmAir && bRibbon && (Row.Flame > 0.0 || Row.bFilm);
+		const bool bFromFar = bSmokeNear && bFilms && Tr.FarK <= 1.0 && bOnFrom && (At - Since).Length() > 1.5 * Row.Spacing;
+		const auto Asked = [&](FarFilm& F)
+		{
+			F.Since = bOnFrom ? Since : At;
+			F.Before = bOnFrom ? Before : T;
+			F.Way = Way;
+			F.Speed = std::max(40.0, Carry.Length());
+			F.Step = Row.Spacing / Tr.FarK;
+			F.Long = Row.bFilm ? Row.FilmLong * F.Step : F.Step;
+			F.Glow = Tr.FilmLong > 0.05 ? std::clamp(0.2 * Tr.FilmLong / F.Speed, 0.025, 0.12) : 0.0;
+			F.Held = bSmokeAft && Row.bFilm ? Carry.Length() : 0.0;
+			F.Run = Tr.Run;
+			F.bThins = Row.bOldFilm;
+			F.bFire = Row.Flame > 0.0;
+		};
+		const auto Inked = [&](Bit& Of)
+		{
+			// (a fire put out: the smoke goes from the fire's black to a dirty grey, thinner and thinner, and the feathered
+			// engine's streak takes it on from there. The Mac's pictures of 24 December: the extinguisher's white strip
+			// was "a solid white band" from the wing to past her tail)
+			const double K = Clamp01((T - Tr.KindBorn) / Row.FilmOver), Over = K * K * (3.0 - 2.0 * K);
+			const bool bAfter = Tr.Was.bOn && Tr.BlendFor > 0.0;
+			const Rgb Grey = Row.FilmCol * (1.0 / SlipInk);
+			Of.Col = bAfter ? Tr.Was.Col.Mix(Grey, Over) : Grey;
+			Of.Col2 = Of.Col.Mix(Grey, 0.5);
+			Of.Alpha = (bAfter ? Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over : Row.FilmAlpha) * Thinned * (1.0 + (Row.GoutAlpha - 1.0) * Gout); // (a spent engine's thins to nothing, in puffs)
+		};
 		Tr.PuffAt = At;
 		Tr.bPuffAt = true;
-		if (bFilmAir && bRibbon && (Row.Flame > 0.0 || Row.bFilm) && Tr.FarK <= 1.0)
+		if (bFilms && Tr.FarK <= 1.0)
 		{
 			// (SetFilmFires: a fire's black smoke is pieces of the filmed column, torn aft by the slipstream, in place of the
 			// soft strip's young lengths and their knots and wisps; the kept lengths take over from them as they thin, as
@@ -12007,27 +12051,38 @@ namespace TheaterFx
 			const double Speed = std::max(40.0, Carry.Length());
 			if (Row.bFilm)
 			{
-				// (a fire put out: the smoke goes from the fire's black to a dirty grey, thinner and thinner, and the feathered
-				// engine's streak takes it on from there. The Mac's pictures of 24 December: the extinguisher's white strip
-				// was "a solid white band" from the wing to past her tail)
-				const double K = Clamp01((T - Tr.KindBorn) / Row.FilmOver), Over = K * K * (3.0 - 2.0 * K);
-				const bool bAfter = Tr.Was.bOn && Tr.BlendFor > 0.0;
-				const Rgb Grey = Row.FilmCol * (1.0 / SlipInk);
-				B.Col = bAfter ? Tr.Was.Col.Mix(Grey, Over) : Grey;
-				B.Col2 = B.Col.Mix(Grey, 0.5);
-				B.Alpha = (bAfter ? Tr.Was.Alpha + (Row.FilmAlpha - Tr.Was.Alpha) * Over : Row.FilmAlpha) * Thinned * (1.0 + (Row.GoutAlpha - 1.0) * Gout); // (a spent engine's thins to nothing, in puffs)
+				Inked(B);
 				Tr.Laid.Col = B.Col;
 				Tr.Laid.Col2 = B.Col2;
 				Tr.Laid.bInk = true;
 				Tr.Prev.Col = Tr.Prev.Col2 = B.Col * SlipInk;
 				Tr.Laid.Alpha = Tr.Prev.Alpha = B.Alpha;
 			}
+			if (bFromFar)
+			{
+				FarFilm Far;
+				Far.Laid = B;
+				Asked(Far);
+				FilmAlong(Far, false);
+			}
 			SlipBillow(B, Way, Row.bFilm ? Row.FilmLong * Row.Spacing : Row.Spacing, Row.Spacing / Speed, Tr.FilmLong > 0.05 ? std::clamp(0.2 * Tr.FilmLong / Speed, 0.025, 0.12) : 0.0, Sd);
+			Bits.back().FilmHeld = bSmokeAft && Row.bFilm ? Carry.Length() : 0.0; // (a fire's comes out of the flames, well behind the engine)
 			if (Row.bOldFilm)
 			{
 				Bits.back().FilmThins = 0.5; // (it thins away over the filmed old smoke, Bit::bLumpsFilm; its last rag by itself was a dark speck)
 			}
 			return;
+		}
+		if (bSmokeNear && bFilms && FarFilms.size() < 2048)
+		{
+			FarFilm Far;
+			Far.Laid = B;
+			if (Row.bFilm)
+			{
+				Inked(Far.Laid);
+			}
+			Asked(Far);
+			FarFilms.push_back(Far);
 		}
 		Bits.push_back(B);
 		if (Row.Wisps > 0.0 && D.U() < Row.Wisps && RoomGate() < static_cast<size_t>(MaxPuffs) * 4 / 5)
@@ -19266,6 +19321,93 @@ namespace TheaterFx
 		}
 	}
 
+	void Battle::FilmAlong(const FarFilm& F, bool bWhole)
+	{
+		// (game.smoke_near: as TrailPuff lays them near, one every Step metres from where the length before was laid to where
+		// this one was, each as old as she was past it)
+		const Vec Path = F.Laid.From - F.Since;
+		const int Count = std::clamp(static_cast<int>(std::lround(Path.Length() / std::max(F.Step, 0.1))), 1, 64);
+		for (int I = 1; I <= (bWhole ? Count : Count - 1); ++I)
+		{
+			const double K = static_cast<double>(I) / Count;
+			Bit L = F.Laid;
+			L.From = F.Since + Path * K;
+			L.Born = F.Before + (F.Laid.Born - F.Before) * K;
+			L.TrailRun = 0;
+			L.Billow = 0.0;
+			L.bFarLong = false;
+			Dice D((static_cast<uint64_t>(F.Laid.LumpSeed) << 20) ^ 0x51B1110Full ^ (static_cast<uint64_t>(I) << 54));
+			SlipBillow(L, F.Way, F.Long, F.Step / F.Speed, F.Glow, D);
+			Bit& B = Bits.back();
+			B.TrailRun = F.Run;
+			B.FilmHeld = F.Held;
+			if (F.bThins)
+			{
+				B.FilmThins = 0.5;
+			}
+		}
+	}
+
+	void Battle::NearFilm(double Now)
+	{
+		if (FarFilms.empty())
+		{
+			return;
+		}
+		// (each length by its own distance, the one game.air_far lays in the near form from; the ones whose short life is over
+		// hang on as the lengths that hang near do, and are filmed by themselves: old_film)
+		const double Near = FarTrailFromM * (1.0 - FarTrailBand);
+		struct Took { uint32_t Run; double Born; uint32_t Seed; bool bFire; };
+		std::vector<Took> Gone;
+		size_t Kept = 0;
+		for (size_t I = 0; I < FarFilms.size(); ++I)
+		{
+			const FarFilm& F = FarFilms[I];
+			if (!(Now >= F.Laid.Born) || Now > F.Laid.Born + F.Laid.Life)
+			{
+				continue;
+			}
+			if ((LastEye - F.Laid.From).Length() <= Near && RoomGate() < static_cast<size_t>(MaxPuffs) * 4 / 5)
+			{
+				FilmAlong(F, true);
+				Gone.push_back(Took{ F.Run, F.Laid.Born, F.Laid.LumpSeed, F.bFire });
+				continue;
+			}
+			if (Kept != I)
+			{
+				FarFilms[Kept] = F;
+			}
+			++Kept;
+		}
+		FarFilms.erase(FarFilms.begin() + static_cast<std::ptrdiff_t>(Kept), FarFilms.end());
+		if (Gone.empty())
+		{
+			return;
+		}
+		// (the soft lengths they take the place of, with their knots and wisps, go now; those that hang on under them stay, a
+		// fire's behind its billows as when it is laid near)
+		std::sort(Gone.begin(), Gone.end(), [](const Took& L, const Took& R) { return L.Run != R.Run ? L.Run < R.Run : L.Born < R.Born; });
+		for (Bit& B : Bits)
+		{
+			if (B.TrailRun == 0 || B.FilmWay.Dot(B.FilmWay) > 0.5)
+			{
+				continue;
+			}
+			const auto Is = std::lower_bound(Gone.begin(), Gone.end(), B, [](const Took& L, const Bit& R) { return L.Run != R.TrailRun ? L.Run < R.TrailRun : L.Born < R.Born; });
+			if (Is == Gone.end() || Is->Run != B.TrailRun || Is->Born > B.Born)
+			{
+				continue;
+			}
+			if (B.LumpSeed == Is->Seed * 2654435761u + 1u)
+			{
+				B.Nearer = Is->bFire ? -SlipBehind : B.Nearer;
+				continue;
+			}
+			B.Born = Now - 1.0;
+			B.Life = 0.0; // (Prune takes it, seen or not)
+		}
+	}
+
 	void Battle::SlipBillow(const Bit& Laid, const Vec& Way, double Spacing, double Every, double GlowFor, Dice& D)
 	{
 		// A piece of a burning aircraft's black smoke (SetFilmFires; the owner's "the way it interactions with fire"): the
@@ -19768,6 +19910,15 @@ namespace TheaterFx
 		// (the sun, as the picture is turned: how much of it comes from its side, from above and from behind the eye)
 		const double Cos = std::cos(Turn), Sin = std::sin(Turn);
 		const Vec Right = Eye.Right * Cos + Eye.Up * Sin, Up = Eye.Up * Cos - Eye.Right * Sin;
+		// (Bit::FilmHeld: its foot goes no further ahead than the engine it came out of, which has flown on from it since; its
+		// top stays where it is. The smoke fills the middle three quarters of the picture. Seen from ahead or behind it is as
+		// deep as it is wide, and stays so)
+		double Shorter = 0.0;
+		if (bSlip && B.FilmHeld > 0.0)
+		{
+			const double Behind = std::max(0.0, B.FilmHeld * Age + (At - B.From).Dot(B.FilmWay));
+			Shorter = 0.5 * std::max(0.0, HalfUp - (Behind * Seen + 0.125 * HalfUp) / 0.875 - Half * (1.0 - Seen));
+		}
 		const double Side = Eye.Sun.Dot(Right), Above = std::max(0.0, Eye.Sun.Dot(Up)), Front = std::max(0.0, -Eye.Sun.Dot(Eye.Forward));
 		const double Sky = 0.35 * std::max(0.0, Up.Z) + 0.1; // (and the sky's own, always from above)
 		const double Day = Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0);
@@ -19811,7 +19962,7 @@ namespace TheaterFx
 			FilmSpot(I, U, V);
 			const size_t O = First + static_cast<size_t>(I);
 			const double OnRight = (B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0), OnUp = 1.0 - 2.0 * V;
-			Out[O] = Mid + Right * (OnRight * Half) + Up * (OnUp * HalfUp);
+			Out[O] = Mid + Right * (OnRight * Half) + Up * (OnUp * (HalfUp - Shorter) + Shorter);
 			if (bFormed && Skin <= 1e-3)
 			{
 				// (round across the way it lies and half as round along it, where the next billow goes on)
@@ -24620,6 +24771,7 @@ namespace TheaterFx
 		bEyeWas = true;
 		Run(Now);
 		CutTrails();
+		NearFilm(Now);
 		// (Bit::Serial: what was made since the last Draw lies at the end of Bits in the order it was made; numbered so
 		// before Prune moves anything)
 		for (size_t I = std::min(Numbered, Bits.size()); I < Bits.size(); ++I)

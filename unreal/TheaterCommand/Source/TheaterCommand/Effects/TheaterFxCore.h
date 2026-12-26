@@ -458,6 +458,7 @@ namespace TheaterFx
 		// (smoke in a slipstream, SetFilmFires: FilmWay is which way the fire's wind blows, a unit; the picture's top points
 		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)
 		Vec FilmWay;
+		double FilmHeld = 0.0; // (over 0, metres a second: how fast the engine it came out of flies on from it. Its picture then never reaches out ahead of her, game.smoke_aft)
 		// (an aircraft blowing up, FilmBlast: a billow that is itself alight. FilmHeat seconds is how long its fire lasts,
 		// 0 for smoke that never burnt, FilmBorn how bright it is born; the picture's foot points in to the blast's middle,
 		// so the fire inside shows in its folds after its skin has gone black)
@@ -2066,6 +2067,26 @@ namespace TheaterFx
 		// along the trail, and swung a little to this side and that. Without it every billow was as big as the next, and
 		// from half a kilometre off the trail was a plait. 0, as it was: to the byte)
 		double SmokeHeave = 0.0;
+		// (game.smoke_aft, over 0: a hit engine's filmed smoke begins at the engine and goes back from there. Each picture is
+		// longer than the way she flies before the next one is laid, to close the trail, and lies half to each side of where it
+		// was laid: so the newest ones stood out ahead of her nose. Bit::FilmHeld)
+		bool bSmokeAft = false;
+		/**
+		 * game.smoke_near (AIR-SCENE.md item 220): the trails laid beyond game.air_far's reach are soft strips, and stayed strips
+		 * for as long as they hung where the camera cut to them: a flat grey band with a square end, seconds long, behind an
+		 * aircraft whose new smoke was filmed. Each length laid there, as its filmed billows would be, waits here until the eye is
+		 * near; then they are laid along it in its place, as though the eye had been there all the while.
+		 */
+		bool bSmokeNear = false;
+		struct FarFilm
+		{
+			Bit Laid; // (as SlipBillow would have taken it)
+			Vec Way, Since; // (the way it was flown, and where the length before it was laid)
+			double Before = 0.0, Step = 1.0, Long = 1.0, Glow = 0.0, Speed = 40.0, Held = 0.0; // (when that was; metres from billow to billow; SlipBillow's own; Bit::FilmHeld)
+			uint32_t Run = 0;
+			bool bThins = false, bFire = false;
+		};
+		std::vector<FarFilm> FarFilms;
 		double FormGain(const Vec& Facing, double Day, const View& Eye) const;
 		// (SetLensFade: the land battle's fade by depth in front of the lens, and its near plane. 0, 0: none)
 		double LensGone = 0.0, LensWhole = 0.0, LensPlane = 0.0;
@@ -2402,6 +2423,8 @@ namespace TheaterFx
 		void FilmBurn(Source& S, double Now, const LateRow& Late); // (a land fire's standing flames up to now)
 		int LayBurn(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
 		static double BurnWide(double Across, size_t& Seats); // (how wide the fire of one of its flames is, and at how many seats it burns)
+		void NearFilm(double Now); // (game.smoke_near: the filmed billows of what was laid while the eye was far, now that it is near)
+		void FilmAlong(const FarFilm& F, bool bWhole); // (its billows, evenly along it; the last, where it was laid itself, only if whole)
 		void SlipBillow(const Bit& Laid, const Vec& Way, double Spacing, double Every, double GlowFor, Dice& D); // (a piece of a burning aircraft's smoke in place of the soft strip's Laid)
 		void LandBillow(Bit& B, const Source& S, bool bFlames) const; // (a puff of its smoke made a piece of the sea fire's column: AsBillow's)
 		void RollColumn(Bit& B, const Source& S, double T, bool bFlames) const; // (and that column's own way: it sways, billows, bends over and trails off, OilRow::Roll)

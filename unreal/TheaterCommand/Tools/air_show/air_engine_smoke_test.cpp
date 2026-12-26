@@ -16,6 +16,8 @@
 //   I. battle-fx-air-fine.json over them (item 220, the row flyPassFire): the billows of a thin smoke reach well into one
 //      another, where from below they hung as a string of beads; they come thick and thin by turns; a radiator's vapour
 //      begins from nothing at the engine; of as many pieces; and with its numbers at their rest, to the byte as without it.
+//      No smoke stands ahead of the engine it comes from; and when the camera cuts to her from far off, the billows are there
+//      on that picture, where a flat strip hung for seconds.
 //
 // Usage: air_engine_smoke_test <Content/Effects>
 //        air_engine_smoke_test --source <Source/TheaterCommand>: the scene's side, read from its source.
@@ -125,6 +127,7 @@ namespace
 		int SoftNear = 0;  // soft pieces within 25 m behind the engine
 		int SootNear = 0;  // the dark ones of them (a flame's own heart is a soft piece too, and bright)
 		double FilmFrom = -1.0e9; // the foremost point a piece of filmed smoke reaches
+		double Nose = -1.0e9; // and the foremost its smoke shows, which fills the middle three quarters of its picture
 		// the flame's first points against the rest of its picture: strength and width, and how far they are from the engine
 		double RootThick = 0.0, CornerThick = 0.0, RootWide = 0.0, RootOff = 0.0;
 		double Wide5 = 0.0, Wide20 = 0.0; // how wide the widest flame's body is 5 m and 20 m behind the engine
@@ -157,8 +160,9 @@ namespace
 		}
 	}
 
-	/** Flies her for ForS seconds with Kind behind her (Then from ThenAt on, if named) and looks from each place at the end. */
-	std::vector<Seen> Fly(const JsonRecipe& R, const char* Kind, double ForS, const std::vector<Place>& Places, bool bFilm = true, const char* Then = nullptr, double ThenAt = 0.0)
+	/** Flies her for ForS seconds with Kind behind her (Then from ThenAt on, if named) and looks from each place at the end. With
+	 * CutS, the camera has been three kilometres off until that many seconds before the end, and cuts to the first place then. */
+	std::vector<Seen> Fly(const JsonRecipe& R, const char* Kind, double ForS, const std::vector<Place>& Places, bool bFilm = true, const char* Then = nullptr, double ThenAt = 0.0, double CutS = -1.0)
 	{
 		TheaterFx::Battle Fx;
 		Fx.Setup(&R, +[](void*, double, double) { return 0.0; }, nullptr, 7);
@@ -195,7 +199,7 @@ namespace
 				Fx.TrailStart(Now, 9, Engine, Carry, Then, 31.6);
 			}
 			else Fx.TrailMove(Now, 9, Engine, Carry);
-			Fx.Draw(Now, ViewFrom(Places.front()));
+			Fx.Draw(Now, ViewFrom(CutS >= 0.0 && T < ForS - CutS ? Place{ Vec(0.0, -3000.0, 0.0), Vec(), 50.0 } : Places.front()));
 		}
 		std::vector<Seen> All;
 		for (const Place& P : Places)
@@ -286,6 +290,7 @@ namespace
 					S.Billows.push_back({ -Middle, LongBy });
 					S.Widths.push_back({ -Middle, WideBy });
 					if (Thick >= 40) S.FilmFrom = std::max(S.FilmFrom, Ahead);
+					if (Thick >= 40) S.Nose = std::max(S.Nose, Middle + 0.75 * (Ahead - Middle));
 					const double Half_ = std::fabs((At[Per - 1] - At[0]).Dot(V.Up)) + std::fabs((At[Per - 1] - At[0]).Dot(V.Right));
 					for (size_t I = 0; I < Per; ++I)
 					{
@@ -455,6 +460,45 @@ namespace
 			Check(Turns > 1.2 && Turns < 2.5, Said("%s: thick and thin by turns", F.What), Said("swollen %.2f times as much where it is thickest", Turns));
 			Check(std::abs(A[0].Drawn - B[0].Drawn) <= 2 && std::abs(A[1].Drawn - B[1].Drawn) <= 2 && B[0].bNumbers && B[1].bNumbers, "of as many pieces", Said("%d and %d, before %d and %d", B[0].Drawn, B[1].Drawn, A[0].Drawn, A[1].Drawn));
 		}
+		// (and whatever moment of the way from one billow to the next it is: her smoke begins at her engine and goes back)
+		for (const Flight& F : Flights)
+		{
+			double Was = -1.0e9, Is = -1.0e9, Least = 1.0e9;
+			for (int Step = 0; Step < 6; ++Step)
+			{
+				const double ForS = 14.0 + Step / 60.0;
+				Was = std::max(Was, Fly(Now, F.Kind, ForS, From, true, F.Then, 9.0)[1].Nose);
+				const double Here = Fly(Fine, F.Kind, ForS, From, true, F.Then, 9.0)[1].Nose;
+				Is = std::max(Is, Here);
+				Least = std::min(Least, Here);
+			}
+			Check(Is < 1.0 && (F.Longer <= 0.0 || Least > -1.0), Said("%s: its smoke begins at the engine, none of it ahead of her", F.What), Said("from %.1f to %.1f m ahead; before up to %.1f", Least, Is, Was));
+		}
+		// (a camera that cuts to her from three kilometres off, on that picture and a moment after: her smoke is what it would be
+		// had it been there all the while. It was the far form's soft strip for as long as that hung)
+		for (const Flight& F : Flights)
+		{
+			const Seen All = Fly(Fine, F.Kind, 14.0, From, true, F.Then, 9.0)[1];
+			const auto Hole = [](Seen S)
+			{
+				double Most = 0.0, Last = 0.0;
+				std::sort(S.Billows.begin(), S.Billows.end());
+				for (const auto& B : S.Billows)
+				{
+					if (B.first > 0.0 && B.first < 400.0) { Most = std::max(Most, B.first - Last); Last = B.first; }
+				}
+				return std::max(Most, 400.0 - Last);
+			};
+			for (const double CutS : { 0.0, 0.05, 0.4, 2.0 })
+			{
+				const Seen A = Fly(Now, F.Kind, 14.0, From, true, F.Then, 9.0, CutS)[1], B = Fly(Fine, F.Kind, 14.0, From, true, F.Then, 9.0, CutS)[1];
+				const int Soft = B.Drawn - B.Film - B.Flames, SoftAll = All.Drawn - All.Film - All.Flames;
+				// (on the very picture of the cut the last stretch to the engine, up to one far length, is still the strip's)
+				Check(Hole(B) < (CutS > 0.0 ? 1.3 * Hole(All) : 60.0) && B.Drawn <= All.Drawn * 5 / 4 && B.bNumbers, Said("%s, %.2f s after a cut to her: billows all along, and no more pieces than had it been near", F.What, CutS),
+					Said("%.0f m from one to the next at most and %d pieces; near all the while %.0f and %d, before %.0f and %d", Hole(B), B.Drawn, Hole(All), All.Drawn, Hole(A), A.Drawn));
+				Check(Hole(A) > 2.0 * Hole(B) && Soft <= SoftAll, Said("%s, %.2f s after a cut to her: no strip left in their place", F.What, CutS), Said("%d soft pieces; near all the while %d", Soft, SoftAll));
+			}
+		}
 		// (the strip alone: the spurt at the leak, a soft round of its own, is laid as it was)
 		JsonRecipe Bare = Now, BareFine = Fine;
 		for (JsonRecipe* R : { &Bare, &BareFine })
@@ -467,6 +511,8 @@ namespace
 			Said("%.0f at the engine and %.0f behind; before %.0f and %.0f", B[1].VapourAt, B[1].VapourOn, A[1].VapourAt, A[1].VapourOn));
 		JsonRecipe Rest = Now;
 		Rest.Set("game.smoke_heave", 0.0);
+		Rest.Set("game.smoke_aft", 0.0);
+		Rest.Set("game.smoke_near", 0.0);
 		Rest.Set("air_trails.glycol.young_s", 0.0);
 		for (const char* Kind : { "glycol", "smoke", "fire" })
 		{
