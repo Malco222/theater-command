@@ -974,13 +974,13 @@ describe('a fight, not a blink (the design director, ruling 226)', () => {
     }
   });
   it("the card names a worn defence only below 85, read as its meter reads (the UI director, b408)", () => {
-    expect(wornWords(1)).toBe('the defence at full strength');
+    expect(wornWords(1)).toBe('the defense at full strength');
     expect(wornWords(0.9)).toBe('');
     expect(wornWords(0.85)).toBe('');
     expect(wornWords(0.85 - 1e-9)).toBe('');
-    expect(wornWords(0.84)).toBe('the defence worn to four fifths strength');
-    expect(wornWords(0.65)).toBe('the defence worn to two thirds strength');
-    expect(wornWords(0.5)).toBe('the defence worn to half strength');
+    expect(wornWords(0.84)).toBe('the defense worn to four fifths strength');
+    expect(wornWords(0.65)).toBe('the defense worn to two thirds strength');
+    expect(wornWords(0.5)).toBe('the defense worn to half strength');
   });
   it('every practice card is a contest: the staff gives it between 4 and 8 in 10 (the design director, b406)', () => {
     for (const p of PRACTICE_GROUNDS) {

@@ -471,7 +471,7 @@ namespace AirDesk
 		// a raid cuts 4% of an army's organisation at most)
 		if (OnTroops())
 		{
-			Out.Chance += std::string(" \xC2\xB7 ") + (ColumnTheirs() ? "their" : "your") + " column's organisation cut by " + Tenths(MarksCutNow) + " so far";
+			Out.Chance += std::string(" \xC2\xB7 ") + (ColumnTheirs() ? "their" : "your") + " column's organization cut by " + Tenths(MarksCutNow) + " so far";
 		}
 		// The tug-of-war bar (it took the place of the strength fill and its start mark: the UI director, 14:47Z).
 		KnotShown = KnotEase(KnotShown, KnotOf(H, MyIndex, Winner()), Real);
