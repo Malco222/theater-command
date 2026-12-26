@@ -681,7 +681,8 @@ export function civicSum(g: Game, nat: string, keeps = false, each?: CivicPay): 
     const own = r.owner === nat;
     // A damaged town's shops and offices take that much less until it is repaired (citydamage.ts); farms lie outside it.
     // (A merchant governor: the shops and the taxes pay more.)
-    const keep = civicKeep(g, r);
+    // (Asked where a line stands that pays: most of a great power's provinces have none.)
+    let keep = -1;
     for (const l of CIVIC.lines) {
       const at = g.flags[key(l.id, r.id)] ?? 0;
       if (at <= 0) continue;
@@ -690,6 +691,7 @@ export function civicSum(g: Game, nat: string, keeps = false, each?: CivicPay): 
       const lv = at >= TOP ? titled(g, at) : at;
       if (l.money) {
         const pays = l.money * lv * placeWorth(r) * (own ? 1 : OCCUPIED);
+        if (keep < 0) keep = civicKeep(g, r);
         s.commerce += pays * keep;
         each?.(r, 'commerce', pays);
       }
@@ -705,6 +707,7 @@ export function civicSum(g: Game, nat: string, keeps = false, each?: CivicPay): 
       if (!own) continue;
       if (l.tax) {
         const pays = l.tax * lv;
+        if (keep < 0) keep = civicKeep(g, r);
         s.tax += pays * keep;
         each?.(r, 'tax', pays);
       }
@@ -901,14 +904,15 @@ export interface CivicOrder { region: number; line: string; label: string; town:
  * the treasury it has, down to `leave`, by the chooser every computer country builds by (civicNext), asked of all its
  * home towns and not only the richest 30. A smaller budget is the same list cut short. Each is truly ordered here,
  * through orderCivic, so that the next is chosen as it would be after it, and all of it is taken back before this
- * returns: the war is left as it was.
+ * returns: the war is left as it was. `shut`: a town where nothing should be begun now, by its province.
  */
-export function civicPlan(g: Game, nat: string, leave: number, keeps = false): CivicOrder[] {
+export function civicPlan(g: Game, nat: string, leave: number, keeps = false, shut?: (region: number) => boolean): CivicOrder[] {
   const n = g.nations[nat], out: CivicOrder[] = [];
   if (!civicRules(g) || !n?.alive || n.capital < 0) return out;
   const home = civicAdvice(g, nat).home.map((id) => g.regions[id]);
   const built = levelsBuilt(g, n, home);
   let open = notSpoken(g, nat, home);
+  if (shut) open = open.filter((r) => !shut(r.id));
   const pp = n.pp, queued = n.queue.length, next = g.nextBuild;
   try {
     for (;;) {

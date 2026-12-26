@@ -47,6 +47,11 @@ Shares of a clear day's (`SeaFilmSky::Under`):
 | Low | 1 | 0.90 | 0.85 | 0.97 | a third |
 | Deck | 0.42 | 1 | 0.60 | 0.59 | none: it is even |
 
+The real water (row `realsea`) also mirrors the sky higher up (`Over`, `Falls`): half to three fifths of the horizon's light
+under towers, a low sun or a deck, a third on a fair day, where a clear sky has a fifth. Without it the sea lay black under
+bright clouds. The figures are sums over the four pictures; the deck's are lighter than its picture, because the ships on that
+sea are lit by a whole sky's lamp and the water has to go with them.
+
 The shadows are a cumulus day's of as much cover (`SeaSky::ShadeOf`), not the picture's own clouds, which stand nowhere: a
 shadow does not lie under the cloud that seems to throw it, and nobody can see that from a ship.
 

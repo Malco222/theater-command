@@ -130,6 +130,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 			Guns.Add(Spot);
 		}
 	}
+	const TArray<FSeatGround> Seats = SeatGroundsNear(Near); // (tc.Map.TrueSeats: the shipyards and the airfields)
 	// (A river in a wood is open to the sky: no tree stands in it or on its very bank, and on the bank toward the eye, which
 	// looks north over the table, none so near that its crown lies over the water.)
 	struct FWater { FVector2D A, Along; double Long, HalfA, HalfB; };
@@ -171,12 +172,13 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 	{
 		const FVector2D Here(X, Y);
 		const int32 RegionId = Terrain.Region[IndexAt(X, Y)];
-		if (TreeClearingsKept.IsValidIndex(RegionId) && TreeClearingsKept[RegionId].ContainsByPredicate([&Here](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < 7.8 * 7.8; }))
+		if (TreeClearingsKept.IsValidIndex(RegionId) && TreeClearingsKept[RegionId].ContainsByPredicate([&Here, &Kept = TreeClearingsKept[RegionId]](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < FMath::Square(ArmyClearing(static_cast<int32>(&Spot - Kept.GetData()))); }))
 		{
 			return true;
 		}
 		if (Guns.ContainsByPredicate([&Here](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < 4.6 * 4.6; })
-			|| Crossings.ContainsByPredicate([&Here](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < 1.5 * 1.5; }))
+			|| Crossings.ContainsByPredicate([&Here](const FVector2D& Spot) { return FVector2D::DistSquared(Spot, Here) < 1.5 * 1.5; })
+			|| Seats.ContainsByPredicate([&Here](const FSeatGround& Seat) { return Seat.Off(Here) < 0.9; }))
 		{
 			return true;
 		}

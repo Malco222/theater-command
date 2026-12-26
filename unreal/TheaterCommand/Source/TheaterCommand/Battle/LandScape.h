@@ -243,6 +243,8 @@ namespace LandScape
 		/** How much of what lies over the land the ground's own surface draws there, 0 to 1 (Ground::MapFields: none beyond the
 		 * map's rim, none without "fieldrows"): a region or the snow leaves so much of it out of its colours. */
 		double Ours = 0.0;
+		/** And how much of the mud that vehicles and boots tear out of snow, 0 to 1 ("snowmud"). */
+		double Torn = 0.0;
 	};
 
 	/** One clutter thing's choice: its kind (a LandField::Base from Tuft on; Count for nothing) and the things a square
@@ -382,6 +384,11 @@ namespace LandScape
 		 * the trial "beetrows" LandField stands it there itself. */
 		virtual bool IsBeet(int /*Crop*/) const { return false; }
 		virtual bool BeetAt(const Spot& S) const { return IsBeet(S.Crop); }
+		/** What a metre of such a row is there, if not beet: a clutter of the region's own (a garden's potatoes, its cabbages). */
+		virtual LandField::Base RowOf(const Spot& /*S*/) const { return LandField::Base::Beet; }
+		/** Whether a crop is townsfolk's gardens: their rows run the plots' length, square to the parcel's grain, and stand on
+		 * the rules' open ground as in its fields. */
+		virtual bool IsGarden(int /*Crop*/) const { return false; }
 		/** Whether a parcel of this crop is cut into strips that lie each their own way: then LiesAt is asked at every place. */
 		virtual bool LiesInStrips(int /*Crop*/) const { return false; }
 		/** What lies in rows at a place, and the way they run (Angle, radians from east: the parcel's grain when asked). */
@@ -556,6 +563,10 @@ namespace LandScape
 	/** Whether a bush of a land's picture stands where so much of the second ground shows (Region::OverAt), First its place in
 	 * their order (0 to 1): fewest where the ground is barest. Battle/LandRowsChip.inl's Laid has the same. */
 	inline double BushAt(double First, double Share) { return Clamp01(6.0 * (1.05 - First - Share)); }
+
+	/** A kit model without what is painted Of (within a step or two): the pale sand some were built on, which lies as a plate
+	 * on ground of any other colour. All three of its levels. */
+	void Without(LandField::BaseMesh& M, const Tone& Of);
 
 	/** A low thorn bush of dry country a metre in radius, for the clutter: a dome of stiff twigs with small grey-green leaves
 	 * on them, its sand hummock left to the ground's own paint. */

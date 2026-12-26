@@ -10,6 +10,8 @@ namespace ShipCrew
 		constexpr double Pi = 3.14159265358979, Gravity = 9.81;
 		/** How far back a crew is played on from (seconds), and in what steps. */
 		constexpr double Longest = 240.0, Slice = 0.2;
+		/** So long after the gong everyone has been at his post for a while. */
+		constexpr double Settled = 50.0;
 		/** A man's height in the picture is reckoned from this (metres). */
 		constexpr double ManHigh = 1.75;
 
@@ -68,7 +70,7 @@ namespace ShipCrew
 			const double Len = Long(Ahead);
 			Ahead = Len > 1e-4 ? Place { Ahead.X / Len, Ahead.Y / Len, Ahead.Z / Len } : Place { 1.0, 0.0, 0.0 };
 			Stance S;
-			S.At = On.Point(Mine);
+			S.At = On.Point(M.Kick != 0.0 ? Plus(Mine, Ahead, -M.Kick) : Mine);
 			S.Ahead = On.Way(Ahead);
 			S.Up = On.Way(Up);
 			S.Tall = M.Tall;
@@ -114,6 +116,22 @@ namespace ShipCrew
 			if (Wears.empty()) Wears = New.Wears[static_cast<size_t>(Job::Hand)];
 			if (Wears.empty()) Wears.push_back(0);
 		}
+		if (bStations)
+		{
+			// (before the gong, and until they have come to their posts, those with a helmet have their caps on)
+			const size_t Many = New.Looks.size();
+			New.Capped.assign(Many, -1);
+			for (size_t L = 0; L < Many; ++L)
+			{
+				if (New.Looks[L].Helmet == 0) continue;
+				LookRow Capped = New.Looks[L];
+				Capped.Name += ", his cap on";
+				Capped.Helmet = 0;
+				Capped.Same = static_cast<int>(L);
+				New.Capped[L] = static_cast<int>(New.Looks.size());
+				New.Looks.push_back(std::move(Capped));
+			}
+		}
 		All.push_back(std::move(New));
 		return static_cast<int>(All.size()) - 1;
 	}
@@ -134,6 +152,7 @@ namespace ShipCrew
 		New.Her = Her;
 		New.Of = Of;
 		New.Seed = Seed | 1u;
+		New.bCruises = bStations;
 	}
 
 	int Fleet::Hands(int Id) const
@@ -163,6 +182,25 @@ namespace ShipCrew
 		return It != Ships.end() && std::any_of(It->second.Told.begin(), It->second.Told.end(), [](const Happening& H) { return H.What == Happening::Is::Lose; });
 	}
 
+	void Fleet::Burns(int Id, std::vector<double>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end()) return;
+		for (const Happening& H : It->second.Told)
+			if (H.What == Happening::Is::Strike && H.Hard >= 2.0) Out.push_back(H.Along * It->second.Her->Long);
+	}
+
+	bool Fleet::AtRail(int Id, int Side, std::vector<double>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun()) return false;
+		for (const Man& M : It->second.Men.Men())
+			if (M.State == Man::Is::AtRail && M.Side == Side) Out.push_back(M.At.X);
+		return true;
+	}
+
 	void Fleet::Fights(int Id, bool bFires)
 	{
 		const auto It = Ships.find(Id);
@@ -186,6 +224,104 @@ namespace ShipCrew
 		if (Her.Men.Begun()) return Her.Men.At(Gun);
 		// (not seen yet: her men are where her modeller stood them, unless she is lost)
 		return Lost(Id) || static_cast<size_t>(Gun) >= Her.Her->AtGuns.size() ? 0 : Her.Her->AtGuns[static_cast<size_t>(Gun)];
+	}
+
+	bool Fleet::AtGun(int Id, int Gun, std::vector<GunHand>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun()) return false;
+		const Aboard& Her = It->second;
+		if (Gun < 1 || Lost(Id)) return true;
+		for (const Man& M : Her.Men.Men())
+		{
+			if (M.State != Man::Is::AtPost || M.Post < 0 || Her.Her->Posts[static_cast<size_t>(M.Post)].Gun != Gun) continue;
+			GunHand H;
+			H.Feet = MineOf(M, Her.How, H.Facing);
+			H.bSits = M.Now == Move::Sit;
+			H.Head = static_cast<double>(M.Tall) * (H.bSits ? 1.16 : M.Now == Move::Sidle ? 1.57 - 0.27 * M.Low : 1.64);
+			Out.push_back(H);
+		}
+		return true;
+	}
+
+	bool Fleet::Running(int Id, std::vector<Runner>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun()) return false;
+		const Aboard& Her = It->second;
+		if (!Her.Men.Runs()) return true;
+		for (const Man& M : Her.Men.Men())
+		{
+			if (M.State != Man::Is::Called || M.Berth < 0) continue;
+			const std::vector<Stretch>& On = Her.Her->Gong.Berths[static_cast<size_t>(M.Berth)].Way;
+			if (M.Stage == 0 && M.Now != Move::Run && M.Now != Move::RunB && M.Now != Move::RunC && M.Now != Move::RunD) continue;
+			Runner R;
+			R.Feet = M.At;
+			R.Facing = M.Facing;
+			R.bLadder = M.bLadder;
+			Place Was = M.At;
+			for (size_t K = M.Stage; K < On.size(); ++K)
+			{
+				R.Left += Long(Plus(On[K].To, Was, -1.0));
+				Was = On[K].To;
+			}
+			if (R.Left > 0.05) Out.push_back(R);
+		}
+		return true;
+	}
+
+	bool Fleet::DoorsOf(int Id, std::vector<DoorNow>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || !It->second.Men.Begun()) return false;
+		const std::vector<Doorway>& Hers = It->second.Her->Gong.Doors;
+		for (size_t K = 0; K < Hers.size(); ++K)
+		{
+			if (Hers[K].bShut) Out.push_back({ static_cast<int>(K), Hers[K].Sill, It->second.Men.Open(K) });
+		}
+		return !Out.empty();
+	}
+
+	bool Fleet::Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out)
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || Lost(Id) || !(Every > 0.0)) return false;
+		Aboard Her = It->second; // (a copy: what these do has not happened)
+		const auto IsGong = [](const Happening& H) { return H.What == Happening::Is::Stations; };
+		if (GongIn >= 0.0 && std::none_of(Her.Told.begin(), Her.Told.end(), IsGong))
+		{
+			Happening Gong;
+			Gong.What = Happening::Is::Stations;
+			Gong.At = Clock + GongIn;
+			const auto After = std::find_if(Her.Told.begin(), Her.Told.end(), [&Gong](const Happening& H) { return H.At > Gong.At; });
+			Her.Told.insert(After, Gong);
+		}
+		for (int K = 0; K <= Many; ++K)
+		{
+			Play(Her, Clock + K * Every);
+			std::vector<Foreseen>& Then = Out.emplace_back();
+			const std::vector<Man>& Hands = Her.Men.Men();
+			for (size_t M = 0; M < Hands.size(); ++M)
+			{
+				const Man& One = Hands[M];
+				if (One.State == Man::Is::Dead || One.State == Man::Is::Away || One.State == Man::Is::Down || One.State == Man::Is::OnRope) continue;
+				Foreseen F;
+				F.Feet = MineOf(One, Her.How, F.Facing);
+				const bool bLow = One.Now == Move::SitDeck, bSits = One.Now == Move::Sit;
+				F.High = static_cast<float>(One.Tall * (bLow ? 0.80f : bSits ? 1.16f : 1.64f));
+				F.Whose = static_cast<int>(M);
+				F.Gun = One.Post >= 0 ? Her.Her->Posts[static_cast<size_t>(One.Post)].Gun : 0;
+				F.bLadder = One.bLadder;
+				F.bRuns = One.State == Man::Is::Called && (One.Stage > 0 || One.Now == Move::Run || One.Now == Move::RunB || One.Now == Move::RunC || One.Now == Move::RunD);
+				F.bThere = One.State == Man::Is::AtPost && !One.bCalled;
+				Then.push_back(F);
+			}
+		}
+		return true;
 	}
 
 	void Fleet::Begin(double Now, const Eye& From)
@@ -279,16 +415,21 @@ namespace ShipCrew
 		if (!Her.Men.Begun() || Now < Her.Clock - 0.5 || Now > Her.Clock + Longest)
 		{
 			double From = Now;
-			for (const Happening& H : Her.Told) From = std::min(From, H.At - 0.1);
+			for (const Happening& H : Her.Told)
+			{
+				if (H.What != Happening::Is::Stations || H.At > Now - Settled) From = std::min(From, H.At - 0.1);
+			}
 			From = std::max(From, Now - Longest);
-			Her.Men.Begin(*Her.Her, Her.Seed, From);
+			const bool bRung = std::any_of(Her.Told.begin(), Her.Told.end(), [From](const Happening& H) { return H.What == Happening::Is::Stations && H.At < From; });
+			Her.Men.Begin(*Her.Her, Her.Seed, From, Her.bCruises && !bRung);
 			Her.Clock = From;
 			Her.Played = 0;
 			Her.NextOver = 0.0;
 			Her.Last.clear();
 			// (the blows before that are long over; that she was lost is not)
-			while (Her.Played < Her.Told.size() && Her.Told[Her.Played].At < From && Her.Told[Her.Played].What == Happening::Is::Strike) ++Her.Played;
+			while (Her.Played < Her.Told.size() && Her.Told[Her.Played].At < From && (Her.Told[Her.Played].What == Happening::Is::Strike || Her.Told[Her.Played].What == Happening::Is::Stations)) ++Her.Played;
 		}
+		Her.Men.Lay(Her.How.Guns);
 		while (Her.Clock < Now)
 		{
 			const double To = std::min(Now, Her.Clock + Slice);
@@ -300,6 +441,7 @@ namespace ShipCrew
 				case Happening::Is::Strike: Her.Men.Strike(H.Along, H.Side, H.Hard); break;
 				case Happening::Is::BlowUp: Her.Men.BlowUp(H.Along); break;
 				case Happening::Is::FiresOut: Her.Men.FiresOut(); break;
+				case Happening::Is::Stations: Her.Men.Call(); break;
 				case Happening::Is::Lose:
 					Her.Men.Lose(H.Side, H.bQuick);
 					Her.Men.FromBelow(H.Below);
@@ -390,7 +532,7 @@ namespace ShipCrew
 		Water.erase(std::remove_if(Water.begin(), Water.end(), [](const Loose& L) { return L.Until < 0.0; }), Water.end());
 	}
 
-	void Fleet::Put(Picture& Out, Tally& Count, int Of, Job For, uint32_t Seed, bool bSwims, const Stance& Now, const Stance* Was) const
+	void Fleet::Put(Picture& Out, Tally& Count, int Of, Job For, uint32_t Seed, bool bSwims, bool bCap, const Stance& Now, const Stance* Was) const
 	{
 		const Place To = Plus(Now.At, Seen.At, -1.0);
 		const double Off = Long(To);
@@ -402,7 +544,8 @@ namespace ShipCrew
 		Count.Near += How == Size::Near ? 1 : 0;
 		const Kind& Navy = All[static_cast<size_t>(Of)];
 		const std::vector<int>& Wears = Navy.Wears[static_cast<size_t>(For)];
-		const int Look = bSwims ? Navy.Swims : Wears[(Seed >> 4) % Wears.size()];
+		int Look = bSwims ? Navy.Swims : Wears[(Seed >> 4) % Wears.size()];
+		if (bCap && static_cast<size_t>(Look) < Navy.Capped.size() && Navy.Capped[static_cast<size_t>(Look)] >= 0) Look = Navy.Capped[static_cast<size_t>(Look)];
 		const auto Row = Count.RowOf.emplace((Of * 64 + Look) * 4 + static_cast<int>(How), Out.Rows.size());
 		if (Row.second)
 		{
@@ -467,6 +610,71 @@ namespace ShipCrew
 		}
 	}
 
+	void Fleet::Fits(const Aboard& Her, Picture& Out) const
+	{
+		const double Points = ManHigh * Seen.PerMetre / Her.Off;
+		if (Points < 9.0) return;
+		const Lying &Now = Her.How, &Was = Her.bWas ? Her.Was : Her.How;
+		for (const Ladder& L : Her.Her->Gong.Ladders)
+		{
+			auto Bar = [&](const Place& A, const Place& B, double Thick) { Out.Ladders.push_back({ Now.Under(L.Foot.X).Point(A), Now.Under(L.Foot.X).Point(B), Was.Under(L.Foot.X).Point(A), Was.Under(L.Foot.X).Point(B), Thick }); };
+			// Two bars and a rung to every foot of height. Where he steps off it onto a deck both go on over its head for his hands, a
+			// little wider there for him to pass between them (Move::Crest), and bend over at the top; a wall's rim he takes hold of.
+			const auto On = [&L](double Aside, double In, double Z) { return Place { L.Foot.X - Aside * L.OutY - In * L.OutX, L.Foot.Y + Aside * L.OutX - In * L.OutY, Z }; };
+			const double High = L.Top - L.Foot.Z;
+			// (her own ladder may go on up by itself)
+			const bool bGrabs = !L.bRim && (L.bThought || L.Top < L.Head + 0.45);
+			for (const double S : { -0.21, 0.21 })
+			{
+				const double Neck = L.bThought ? L.Head - 0.10 : std::min(L.Top, L.Head) - 0.20, Wide = S < 0.0 ? -0.25 : 0.25;
+				if (L.bThought) Bar(On(S, 0.0, L.Foot.Z + 0.05), On(S, 0.0, bGrabs ? Neck : L.Head - 0.02), 0.018);
+				if (!bGrabs) continue;
+				Bar(On(S, 0.0, Neck), On(Wide, 0.0, L.Head + 0.18), 0.018);
+				Bar(On(Wide, 0.0, L.Head + 0.18), On(Wide, 0.0, L.Head + 0.92), 0.018);
+				if (Points < 26.0) continue;
+				Bar(On(Wide, 0.0, L.Head + 0.92), On(Wide, 0.04, L.Head + 0.98), 0.018);
+				Bar(On(Wide, 0.04, L.Head + 0.98), On(Wide, 0.13, L.Head + 0.98), 0.018);
+			}
+			if (!L.bThought || Points < 26.0) continue;
+			const int Rungs = std::max(1, static_cast<int>(High / 0.305));
+			for (int K = 0; K < Rungs; ++K)
+			{
+				const double Z = L.Top - 0.30 * K - 0.02;
+				Bar(On(-0.21, 0.0, Z), On(0.21, 0.0, Z), 0.011);
+			}
+		}
+		for (size_t K = 0; K < Her.Her->Gong.Doors.size(); ++K)
+		{
+			const Doorway& D = Her.Her->Gong.Doors[K];
+			const double Open = Her.Men.Open(K);
+			if (!D.bShut || Open <= 0.0) continue;
+			auto Lay = [&](const Place& At, const Place& Faces, double Deep, bool bDark)
+			{
+				const Frame &A = Now.Under(D.Sill.X), &B = Was.Under(D.Sill.X);
+				Panel P;
+				P.At = A.Point(At);
+				P.Out = A.Way(Faces);
+				P.Up = A.Up;
+				P.WasAt = B.Point(At);
+				P.WasOut = B.Way(Faces);
+				P.WasUp = B.Up;
+				P.Deep = Deep;
+				P.Wide = D.Wide;
+				P.High = D.High;
+				P.bDark = bDark;
+				Out.Doors.push_back(P);
+			};
+			// The dark where her model has the leaf, and the leaf itself swung out about its hinge.
+			const Place Away { D.OutX, D.OutY, 0.0 }, Along { -D.OutY, D.OutX, 0.0 };
+			Place Middle = D.Sill;
+			Middle.Z += D.Foot + 0.5 * D.High;
+			Lay(Plus(Middle, Away, D.Proud + 0.012), Away, 0.02, true);
+			const double A = 1.95 * Open * Open * (3.0 - 2.0 * Open), C = std::cos(A), S = std::sin(A);
+			const Place Leaf { Along.X * -C + Away.X * S, Along.Y * -C + Away.Y * S, 0.0 }, Faces { Away.X * C + Along.X * S, Away.Y * C + Along.Y * S, 0.0 };
+			Lay(Plus(Plus(Plus(Middle, Along, 0.5 * D.Wide), Leaf, 0.5 * D.Wide), Away, D.Proud + 0.045), Faces, 0.05, false);
+		}
+	}
+
 	void Fleet::End(Picture& Out)
 	{
 		for (Picture::Row& Row : Out.Rows) Row.Men.clear();
@@ -474,6 +682,8 @@ namespace ShipCrew
 		Out.Hoses.clear();
 		Out.Ropes.clear();
 		Out.Water.clear();
+		Out.Ladders.clear();
+		Out.Doors.clear();
 		Out.Men = Out.Ships = Out.InWater = 0;
 		const double Dt = std::clamp(Clock - Before, 0.0, 30.0);
 		std::vector<Aboard*> Near;
@@ -544,13 +754,16 @@ namespace ShipCrew
 					continue;
 				}
 				const Stance S = StandsAt(M, Mine, Facing, On);
-				Put(Out, Count, Her.Of, M.For, M.Seed, false, S, bSame ? &Kept.Last : nullptr);
+				// (set down elsewhere at once, about a gun that is laid anew at a film's cut: he has not raced there)
+				const bool bSet = bSame && std::hypot(Mine.X - Kept.Mine.X, Mine.Y - Kept.Mine.Y) > 0.4 + 10.0 * Dt;
+				Put(Out, Count, Her.Of, M.For, M.Seed, false, M.bCap, S, bSame && !bSet ? &Kept.Last : nullptr);
 				Kept.Last = S;
 				Kept.Mine = Mine;
 				Kept.Group = M.Group;
 				Kept.Whose = M.Seed;
 			}
 			Runs(Her, Out);
+			if (Her.bCruises) Fits(Her, Out);
 			Her.Was = Her.How;
 			Her.bShown = Her.bWas = true;
 		}
@@ -570,7 +783,7 @@ namespace ShipCrew
 			S.Ahead = { std::cos(L.Facing), std::sin(L.Facing), 0.0 };
 			S.Tall = L.Tall;
 			Shown(M, S.A, S.B, S.Share);
-			Put(Out, Count, L.Of, Job::Hand, L.Seed, true, S, L.bLast ? &L.Last : nullptr);
+			Put(Out, Count, L.Of, Job::Hand, L.Seed, true, false, S, L.bLast ? &L.Last : nullptr);
 			L.Last = S;
 			L.bLast = true;
 			++Out.InWater;

@@ -267,6 +267,7 @@ namespace
 		while (T < EndT - 1e-9)
 		{
 			Clock.bStrike = Show.StrikeOn();
+			Clock.bLights = Desk.AtTheLights();
 			std::string Tag;
 			const double Asked = Clock.Step(Dt, Desk.Head(), Scale, Tag);
 			const double Run = Cut.Step(Asked, Clock.PlayerRun(), Clock.FastShare(), Clock.Home(), Dt, Scale);
@@ -317,7 +318,10 @@ namespace
 		Check(Now.EmptyShare() <= 0.02 && Now.EmptyShare() <= Was.EmptyShare() + 1e-9, "nothing chosen: there is always something to look at", Said("all but empty %.1f%% of the time, was %.1f%%", 100.0 * Now.EmptyShare(), 100.0 * Was.EmptyShare()));
 		Check(Now.BareShare() <= 0.15 && Now.BareShare() <= std::max(Was.BareShare(), 0.05) + 0.01, "and it is near enough to tell what it is", Said("nothing of 60 px %.1f%% of the time, was %.1f%%", 100.0 * Now.BareShare(), 100.0 * Was.BareShare()));
 		Check(Camera::Nth(Now.Largest, 0.5) >= std::min(80.0, Camera::Nth(Was.Largest, 0.5)), "the largest aircraft as large as before, or 80 pixels", Said("%.0f px, was %.0f", Camera::Nth(Now.Largest, 0.5), Camera::Nth(Was.Largest, 0.5)));
-		if (!Now.Middling.empty()) Check(Camera::Nth(Now.Middling, 0.05) >= 0.8, "and a formation's aircraft in the picture, as large as its type is framed at or nearly, not the largest alone", Said("its middle aircraft %.2f of it, %.2f in the smallest twentieth of the time", Camera::Nth(Now.Middling, 0.5), Camera::Nth(Now.Middling, 0.05)));
+		// (a stream by night is no formation: each bomber some hundreds of metres from the next, so of those the look is on
+		// the middle one may stand just outside. A handful near enough to tell what they are is what is asked there)
+		if (Rec.Board.Dark.bGiven) Check(Camera::Nth(Now.Counts, 0.05) >= 3.0 && Camera::Nth(Now.Largest, 0.05) >= 60.0, "by night a handful of the stream in the picture, near enough to tell what they are", Said("in the poorest twentieth of the time %.0f aircraft, the largest %.0f px", Camera::Nth(Now.Counts, 0.05), Camera::Nth(Now.Largest, 0.05)));
+		else if (!Now.Middling.empty()) Check(Camera::Nth(Now.Middling, 0.05) >= 0.8, "and a formation's aircraft in the picture, as large as its type is framed at or nearly, not the largest alone", Said("its middle aircraft %.2f of it, %.2f in the smallest twentieth of the time", Camera::Nth(Now.Middling, 0.5), Camera::Nth(Now.Middling, 0.05)));
 		Check(Camera::Nth(Now.Steps, 0.99) <= std::max(6.0, Camera::Nth(Was.Steps, 0.99)) && Camera::Nth(Now.Steps, 1.0) <= 40.0, "it moves evenly between its cuts", Said("the uneven part of a frame's step %.2f px in the 99th of 100, %.1f px at most", Camera::Nth(Now.Steps, 0.99), Camera::Nth(Now.Steps, 1.0)));
 		Check(Now.Cuts <= std::ceil(Now.Real / 60.0), "a cut a minute at most", Said("%.0f in %.0f real s", Now.Cuts, Now.Real));
 		Check(Now.Astray + Broken.Astray == 0, "after a shot of the game's own it is back with the formation it held, or at a real fight", Said("%.0f of %.0f times astray", Now.Astray + Broken.Astray, Now.Shots + Broken.Shots));

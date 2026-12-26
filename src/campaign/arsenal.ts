@@ -43,6 +43,8 @@ import { theGroupName } from './groupname';
 import { QUICK, quick, quickNeeds, quickTurns, worksAreFactories } from './quickbuild';
 import { busyWords, buildsWing, captured, cityTurns, corpsTurns, kindSlot, pickSite, wingSite, worksAt } from './lines';
 import { joinsWords, noRoomAtAll, whyNoPlace } from './billets';
+import { homeIsles } from './homeisles';
+import { armyIdle } from './world';
 import { orderLost } from './wish';
 
 export type Wing = 'ftr' | 'bmr';
@@ -229,7 +231,7 @@ export function hasAircraftWorks(g: Game, nat: string, wing: Wing): boolean {
 }
 
 /** The month a shut works opens for this kind, or null where it never builds it (the same reckoning as whyNoWorks). */
-function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
+export function worksOpensAt(g: Game, nat: string, wing: Wing): number | null {
   const w = SMALL().works[nat];
   const from = w?.[wing] ?? null;
   if (!w || from === null) return null;
@@ -688,7 +690,7 @@ export function offers(g: Game, nat: string, sel = -1): Offer[] {
 }
 
 /** How the refusal of a corps the reserve of men cannot fill begins. */
-export const NO_MEN = 'The reserve has not the men';
+export const NO_MEN = 'The reserve is short of men';
 
 /** Why no place at home can raise a corps of this kind: every line at work (release 2, lines.ts), or no such place. */
 const noSite = (g: Game, nat: string, kind: string, need: number): string =>
@@ -769,7 +771,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const listed = corpsCost(g, nat, kind), cost = handDownPrice(g, nat, kind, at, listed);
     const held = gate(`corps:${kind}`);
     // (Why not in the town he picked: its line is taken, it lacks the factories, or it raises no troops at all.)
-    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${city(r)} has not the ${plural(need, 'factory', 'factories')} this needs` : elsewhere(at);
+    const apart = at !== sel && r && canRaiseKind(g, nat, r, kind) ? `: ${city(r)} is busy` : need && at !== sel && r && canRaise(g, nat, r) ? `: ${city(r)} has too few factories, for this takes ${need}` : elsewhere(at);
     out.push({
       key: `corps:${kind}`, group: 'army', label: spec.label, blurb: spec.blurb, size: plural(spec.divs, 'division'), cost, months: corpsTurns(g, kind, at, spec.months),
       upkeep: budgeted(g) ? corpsUpkeep(kind, spec.divs) : 0, at,
@@ -1373,7 +1375,8 @@ export function aiProgramme(g: Game, nat: string): void {
   if (!P || !budgeted(g) || nat === g.human || !n?.alive || !n.atWar.length || stopOf(g) < P.fromStop) return;
   const wants = programmeWants(g, nat);
   if (!wants.length) return;
-  const men = menSpare(g, nat) >= (specOf(g, 'inf')?.divs ?? 1);
+  // (Release 2, isleguard.ts, behind its switch: an island country's staff that raises no corps this month keeps no corps' price back from its yards.)
+  const men = menSpare(g, nat) >= (specOf(g, 'inf')?.divs ?? 1) && !(homeIsles(g, nat) && armyIdle(g, nat));
   const keep = PRODUCTION.aiReserve + (men ? corpsList(g, nat, 'inf') : 0);
   const inc = income(g, nat);
   let spare = inc - upkeepTotal(g, nat);

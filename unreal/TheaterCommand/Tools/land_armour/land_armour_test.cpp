@@ -1,5 +1,6 @@
 // The vehicles' worn skin and strapped-on kit, checked without the engine (release 2, the row "armourskin":
-// Battle/LandArmourSkin, Battle/LandGear, LandKit's LaySkin). Usage: land_armour_test Content/Models/Battle [Name ...]
+// Battle/LandArmourSkin, Battle/LandGear, LandKit's LaySkin), and the far shapes' own sheets (the row "farworn", Battle/
+// LandFarSkin). Usage: land_armour_test [--far=folder of unpacked .far files] Content/Models/Battle [Name ...]
 //   1. a model read with her .skin is the same shape to the bit as without it: every triangle's corners, normals and
 //      burning, near and far; only her points are more and her coat clean;
 //   2. her places lie on her sheet, and what the chip is told of each point is finite and in its range;
@@ -7,7 +8,10 @@
 //   4. no two of a troop have been used alike, and each is the same the next time;
 //   5. what is strapped on stands on her, off her hatches and clear of itself, is wound as the kit winds, and differs
 //      from tank to tank; a gun and a motorcycle carry none;
-//   6. the chip stays in its range over what it can be given, a burnt one is as dark as her soot, a wet one darker.
+//   6. the chip stays in its range over what it can be given, a burnt one is as dark as her soot, a wet one darker;
+//   7. (--far) a model read with her .far too is the same near, to the bit, and the same shape far; every far point that lies
+//      on her sheet lies on spots that are somebody's; each instanced piece is told of point for point; the sheet's paint is
+//      her near coat's (as pale over all, and as uneven where she is camouflaged); its smaller copies are whole.
 #include "Battle/LandArmourChip.h"
 #include "Battle/LandArmourSkin.h"
 #include "Battle/LandGear.h"
@@ -27,6 +31,8 @@
 namespace
 {
 	int Checks = 0, Failed = 0;
+	std::string FarFolder; // (--far)
+	double FarPainted = 0.0; // (their pictures on the chip, bytes)
 
 	void Check(bool bOk, const std::string& What)
 	{
@@ -85,6 +91,163 @@ namespace
 		return N > 0.0 ? Sum / N : 0.0;
 	}
 
+	/** Her clean coat over all her near points that a file's paint covers, weighed by the ground each stands for: how pale it
+	 * is over all and how uneven (0 to 255). */
+	struct Tone
+	{
+		double Weight = 0.0, Sum = 0.0, Squares = 0.0;
+		void Add(double Value, double By)
+		{
+			Weight += By;
+			Sum += Value * By;
+			Squares += Value * Value * By;
+		}
+		double Middle() const { return Weight > 0.0 ? Sum / Weight : 0.0; }
+		double Uneven() const { return Weight > 0.0 ? std::sqrt(std::max(0.0, Squares / Weight - Middle() * Middle())) : 0.0; }
+	};
+	double Pale(const uint8_t* Of) { return 0.3 * Of[0] + 0.59 * Of[1] + 0.11 * Of[2]; }
+	double Ground(const LandKit::Mesh& M, size_t First)
+	{
+		double E[2][3];
+		for (size_t K = 0; K < 2; ++K)
+		{
+			for (size_t W = 0; W < 3; ++W)
+			{
+				E[K][W] = M.Points[M.Triangles[First + 1 + K] * 3 + W] - M.Points[M.Triangles[First] * 3 + W];
+			}
+		}
+		const double X = E[0][1] * E[1][2] - E[0][2] * E[1][1], Y = E[0][2] * E[1][0] - E[0][0] * E[1][2], Z = E[0][0] * E[1][1] - E[0][1] * E[1][0];
+		return 0.5 * std::sqrt(X * X + Y * Y + Z * Z);
+	}
+
+	/** The seventh: her far shape's own sheet. Worn: her, read without it, not yet dirtied. */
+	void CheckFar(const std::string& Name, const std::string& Text, const std::string& Skin, const LandKit::Dress& D, const LandKit::Model& Worn)
+	{
+		std::string Far, Why;
+		LandFarSkin::Told Told;
+		if (!Read(FarFolder + "/" + Name + ".far.raw", Far) || !LandFarSkin::Read(Far, Told))
+		{
+			Check(false, Name + ": her far sheet is not there, or is none (run Tools/land_armour/far.py " + Name + ")");
+			return;
+		}
+		LandKit::Model M;
+		if (!M.Load(Text, D, Why, &Skin, &Far) || M.Flat.Empty())
+		{
+			Check(false, Name + ": her far sheet does not fit her far mesh (run Tools/land_armour/far.py " + Name + ") " + Why);
+			return;
+		}
+		const size_t Wide = static_cast<size_t>(M.Flat.Size);
+		Check(M.Flat.Paint.size() == Wide * Wide * 4 && M.Flat.Dirt.size() == Wide * Wide * 4 && M.Flat.Lean.size() == Wide * Wide * 4, Name + ": her far sheet's three pictures are whole");
+		bool bNear = true, bFar = true, bLies = true;
+		for (size_t B = 0; B < M.Bodies.size(); ++B)
+		{
+			const LandKit::Mesh &A = M.Bodies[B].Near, &Was = Worn.Bodies[B].Near, &F = M.Bodies[B].Far;
+			bNear = bNear && A.Points == Was.Points && A.Normals == Was.Normals && A.Colours == Was.Colours && A.Spots == Was.Spots && A.Triangles == Was.Triangles && A.Soot == Was.Soot;
+			bFar = bFar && SameShape(Worn.Bodies[B].Far, F) && F.Spots.size() == F.Count() * 2 && F.Smoke.size() == F.Count();
+		}
+		Check(bNear, Name + ": near she is the same with her far sheet as without");
+		Check(bFar, Name + ": far she is the same shape");
+		// (whose the spots are, from the bodies as they are drawn: a spot under a triangle's middle must have been painted, so
+		// it is as pale as something of hers, and what stuff it is, is one of hers)
+		Tone Near, Sheet;
+		for (const LandKit::Body& Body : M.Bodies)
+		{
+			const LandKit::Mesh &A = Body.Near, &F = Body.Far;
+			for (size_t K = 0; K + 2 < A.Triangles.size() && bNear; K += 3)
+			{
+				const double Of = Ground(A, K);
+				for (size_t C = 0; C < 3; ++C)
+				{
+					if (A.Triangles[K + C] < A.Paints.size())
+					{
+						Near.Add(Pale(&A.Colours[A.Triangles[K + C] * 4]), Of / 3.0);
+					}
+				}
+			}
+			for (size_t K = 0; K + 2 < F.Triangles.size() && bFar; K += 3)
+			{
+				double X = 0.0, Y = 0.0;
+				bool bOn = true;
+				for (size_t C = 0; C < 3; ++C)
+				{
+					const float U = F.Spots[F.Triangles[K + C] * 2], V = F.Spots[F.Triangles[K + C] * 2 + 1];
+					bLies = bLies && U >= 0.0f && U <= 1.0f && V >= 0.0f && V <= 1.0f;
+					bOn = bOn && (U > 0.0f || V > 0.0f) && F.Triangles[K + C] < F.Paints.size();
+					X += U / 3.0;
+					Y += V / 3.0;
+				}
+				if (bOn && bLies)
+				{
+					const size_t At = std::min(static_cast<size_t>(Y * static_cast<double>(Wide)), Wide - 1) * Wide + std::min(static_cast<size_t>(X * static_cast<double>(Wide)), Wide - 1);
+					bLies = bLies && M.Flat.Lean[At * 4 + 3] < M.PaintNames.size();
+					Sheet.Add(Pale(&M.Flat.Paint[At * 4]), Ground(F, K));
+				}
+			}
+		}
+		Check(bLies, Name + ": her far points lie on her far sheet, on paints of hers");
+		Check(std::fabs(Sheet.Middle() - Near.Middle()) < 14.0, Name + ": her far sheet is as pale as her near coat (" + std::to_string(Sheet.Middle()) + " against " + std::to_string(Near.Middle()) + ")");
+		Check(Sheet.Uneven() > 0.5 * Near.Uneven(), Name + ": and as uneven (" + std::to_string(Sheet.Uneven()) + " against " + std::to_string(Near.Uneven()) + ")");
+
+		// What the chip is given: the pictures with their copies, and the instanced pieces' points.
+		std::vector<std::vector<uint8_t>> Copies[3];
+		LandArmour::FarPictures(M, Copies);
+		bool bCopies = true;
+		for (const std::vector<std::vector<uint8_t>>& Each : Copies)
+		{
+			size_t Side = Wide;
+			for (const std::vector<uint8_t>& Copy : Each)
+			{
+				bCopies = bCopies && Side > 0 && Copy.size() == Side * Side * 4;
+				Side = Side == 1 ? 0 : Side / 2;
+			}
+			bCopies = bCopies && Side == 0;
+		}
+		for (const std::vector<uint8_t>& Copy : Copies[2])
+		{
+			for (size_t K = 3; K < Copy.size(); K += 4)
+			{
+				bCopies = bCopies && Copy[K] <= 7;
+			}
+		}
+		Check(bCopies, Name + ": her far pictures' smaller copies are whole, and name stuffs there are");
+		LandArmour::DirtFar(M, LandArmour::Field());
+		LandKit::FarSplit Split;
+		LandKit::SplitFar(M, Split);
+		bool bPieces = !Split.Empty();
+		double On = 0.0, All = 0.0;
+		for (const LandKit::FarPiece& Piece : Split.Pieces)
+		{
+			if (Piece.Empty())
+			{
+				continue;
+			}
+			LandArmour::Points P;
+			std::vector<uint8_t> Colours;
+			LandArmour::PointsOf(M, Split, Piece, P, Colours);
+			const size_t N = Piece.Merged.Count();
+			bPieces = bPieces && Colours.size() == N * 4 && Colours.size() == Piece.Merged.Colours.size();
+			for (const std::vector<float>& Pair : P.Pair)
+			{
+				bPieces = bPieces && Pair.size() == N * 2;
+			}
+			for (size_t K = 0; K < N && bPieces; ++K)
+			{
+				// (the merged piece is moved, not turned, against her own axes: the same way from its first point to each)
+				const double Dx = (Piece.Merged.Points[K * 3] - Piece.Merged.Points[0]) - (P.Pair[1][K * 2] - P.Pair[1][0]);
+				const double Dy = (Piece.Merged.Points[K * 3 + 1] - Piece.Merged.Points[1]) - (P.Pair[1][K * 2 + 1] - P.Pair[1][1]);
+				const double Dz = (Piece.Merged.Points[K * 3 + 2] - Piece.Merged.Points[2]) - (P.Pair[2][K * 2] - P.Pair[2][0]);
+				bPieces = bPieces && std::fabs(Dx) < 0.002 && std::fabs(Dy) < 0.002 && std::fabs(Dz) < 0.002;
+				const bool bOnSheet = Colours[K * 4 + 3] == 255;
+				bPieces = bPieces && (bOnSheet || Colours[K * 4 + 3] < 128) && std::fabs(P.Pair[0][K * 2]) <= 1.0f && std::fabs(P.Pair[0][K * 2 + 1]) <= 1.0f;
+				On += bOnSheet ? 1.0 : 0.0;
+				All += 1.0;
+			}
+		}
+		Check(bPieces, Name + ": each far piece is told of point for point");
+		Check(On > 0.5 * All, Name + ": most of her far points wear the sheet (" + std::to_string(100.0 * On / std::max(All, 1.0)) + " %)");
+		FarPainted += static_cast<double>(Wide * Wide) * 12.0 * 4.0 / 3.0;
+	}
+
 	void CheckModel(const std::string& Folder, const std::string& Name)
 	{
 		std::string Text, Skin, Why;
@@ -138,6 +301,11 @@ namespace
 		Check(bPlaces, Name + ": every near point has its place on her sheet");
 		Check(bLinks, Name + ": her track's links whole");
 		Check(bTold, Name + ": what the chip is told is in its range");
+
+		if (!FarFolder.empty())
+		{
+			CheckFar(Name, Text, Skin, D, Worn);
+		}
 
 		LandKit::Model Sandy = Worn;
 		const double Clean = Mean(Worn);
@@ -327,9 +495,15 @@ namespace
 
 int main(int Count, char** Words)
 {
+	if (Count > 1 && std::string(Words[1]).rfind("--far=", 0) == 0)
+	{
+		FarFolder = std::string(Words[1]).substr(6);
+		++Words;
+		--Count;
+	}
 	if (Count < 2)
 	{
-		std::printf("land_armour_test Content/Models/Battle [Name ...]\n");
+		std::printf("land_armour_test [--far=folder] Content/Models/Battle [Name ...]\n");
 		return 2;
 	}
 	const std::string Folder = Words[1];
@@ -350,6 +524,10 @@ int main(int Count, char** Words)
 	for (const std::string& Name : Names)
 	{
 		CheckModel(Folder, Name);
+	}
+	if (!FarFolder.empty())
+	{
+		std::printf("the far sheets of %zu models: %.1f MB on the chip, were all in one battle\n", Names.size(), FarPainted / 1048576.0);
 	}
 	std::printf("land armour: %d checks, %d failed, %zu models\n", Checks, Failed, Names.size());
 	return Failed ? 1 : 0;

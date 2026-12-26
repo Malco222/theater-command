@@ -122,13 +122,13 @@ function bookSky(g: Game, zone: number, turn: number): BookSky | null {
 /** The odds of each sky for a zone and month, in tenths: [clear, cloud, closed]. */
 export const oddsOf = (zone: number, turn: number): [number, number, number] => WEATHER.zones[zone].odds[monthOf(turn)];
 
-const dealt = new WeakMap<object, { key: string; skies: Sky[] }>();
+const dealt = new WeakMap<object, { seed: Game['seed']; turn: number; book: boolean; skies: Sky[] }>();
 
 /** Every zone's sky in one month, dealt from the seed (never the game's own dice) or taken from history's list. */
 function skiesOf(g: Game, turn: number): Sky[] {
-  const key = `${g.seed}:${turn}:${stopDef(g).book ? 1 : 0}`;
+  const book = !!stopDef(g).book;
   const hold = turn === g.turn ? dealt.get(g) : undefined;
-  if (hold && hold.key === key) return hold.skies;
+  if (hold && hold.turn === turn && hold.seed === g.seed && hold.book === book) return hold.skies;
   const skies = WEATHER.zones.map((z, i): Sky => {
     const b = bookSky(g, i, turn);
     if (b) return b.sky;
@@ -136,7 +136,7 @@ function skiesOf(g: Game, turn: number): Sky[] {
     const [clear, cloud] = oddsOf(i, turn);
     return roll < clear ? 'clear' : roll < clear + cloud ? 'cloud' : 'closed';
   });
-  if (turn === g.turn) dealt.set(g, { key, skies });
+  if (turn === g.turn) dealt.set(g, { seed: g.seed, turn, book, skies });
   return skies;
 }
 

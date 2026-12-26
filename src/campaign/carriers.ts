@@ -15,6 +15,7 @@
 // Every number is in data/campaign/carriers.json. None of this touches the history campaigns.
 
 import { byHand } from './depth';
+import { decksWait } from './deckswait';
 import { Rng, hashString } from '../core/rng';
 import {
   AIR, AIRWAR, CARRIERS, afloat, airFleetsOf, airPool, airRange, airWar, assessAir, carrierOf, carrierRules, fieldRoom, fly, forecastAir, homeOf, isOffensive, joinPilots, poolIn,
@@ -886,8 +887,9 @@ export function plannedStrike(g: Game, nat: string, fleet: string, harbour: stri
  * harbour with nothing in reach puts to sea for the month to strike, where its side would be much the stronger.
  * A few of the land bombers may go for ships too. A strike is flown only where the forecast says it should pay.
  * 'not' are the land groups a landing plan has named for its sky this month: they fly nothing else (air.ts, planSky).
+ * `late` is the player's own carriers that waited for him, flown as he ends his month (deckstaff.ts).
  */
-export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 'all', not?: Set<number>): void {
+export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 'all', not?: Set<number>, late = false): void {
   // The player's carriers go with his navy and his land bombers with his air force: each flies for him only where
   // he has handed that desk to his staff (depth.ts), and then it is asked for by itself.
   const his = what === 'decks' ? byHand(g, nat, 'navy') : what === 'land' ? byHand(g, nat, 'air') : nat === g.human;
@@ -908,6 +910,9 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
   for (const c of what === 'land' ? [] : fleetsOf(g, nat)) {
     // (A carrier in passage to a new base flies nothing on its way: release 2, the far chart; air.ts whyNotMission.)
     if (c.ships.cv <= 0 || c.stance === 'passage') continue;
+    // (Your own carriers wait for you, deckswait.ts, where it reads: as his month opens the admirals fly nothing from a
+    // carrier fleet the player keeps under his own orders; `late`, as he ends it, they fly those fleets and no others.)
+    if (decksWait(g, c) !== late) continue;
     const lead = wingOf(g, c.id, 'bmr'), cap = wingOf(g, c.id, 'ftr');
     if (!fit(lead) || lead.bmr < 6) continue;
     const escorts = fit(cap) && cap.ftr > 0 ? [cap] : [];
@@ -944,4 +949,19 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
     send(b);
     most--;
   }
+}
+
+/**
+ * (Your own carriers wait for you, deckswait.ts.) The strike the admirals would fly for this carrier fleet as things
+ * stand, were its aircraft theirs to fly: the mission and its target, or null where its strike wing has flown this
+ * month, has other orders or is not ready, or nothing in its reach would pay. Changes nothing.
+ */
+export function decksWould(g: Game, c: Fleet): { m: AirMission; t: number } | null {
+  if (!carrierRules(g) || c.ships.cv <= 0 || c.stance === 'passage' || !g.nations[c.nat]?.alive || !g.nations[c.nat].atWar.length) return null;
+  const A = CARRIERS.ai;
+  const fit = (f: AirFleet | undefined): f is AirFleet => !!f && f.flew !== g.turn && f.mission === 'support' && f.ready >= A.ready && !inCampaign(g, f);
+  const lead = wingOf(g, c.id, 'bmr'), cap = wingOf(g, c.id, 'ftr');
+  if (!fit(lead) || lead.bmr < 6) return null;
+  const b = bestBlow(g, c.nat, lead, fit(cap) && cap.ftr > 0 ? [cap] : [], new Set<string>(), false, !!A.trade);
+  return b ? { m: b.m, t: b.t } : null;
 }

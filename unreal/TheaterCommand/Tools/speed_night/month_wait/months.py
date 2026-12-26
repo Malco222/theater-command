@@ -4,16 +4,17 @@
 Why (25 December 2026). The game plays the other countries' month in a helper of its own: the Mac's JavaScript shell
 (jsc, part of the system), spoken to down a pipe, one line in and one line out (Rules/RulesHost.cpp). So a month's end
 can be timed without the game: the same shell, the same rules file, the same lines. That allows what a flight cannot:
-the rules as they are and the rules with the shorter wait (the thread "Shorten the wait between months") over the same
-saved wars, minutes apart on the same Mac, and whether both leave the same war behind, to the letter.
+the rules as they are, the rules with the shorter wait (the thread "Shorten the wait between months") and the rules
+with that thread's third round on top, over the same saved wars, minutes apart on the same Mac, and whether all leave
+the same war behind, to the letter.
 
     python3 -I months.py <the game's folder, unreal/TheaterCommand> <where the figures go> [<seconds at most>]
 
-It reads the rules of the installed version out of git (the commit named in shorter-wait.patch.json), lays the change
+It reads the rules of the installed version out of git (the commit named in shorter-wait.patch.json), lays each change
 over them (known by their sha256 before and after, or it is not used) and opens each saved war beside this script with
-both. If git has not got that commit, the game folder's own rules are timed alone. The clock is the game's own: from
-the line sent to the answer read, so a figure here is the "N ms over endMonth" of a flight's speed log. Two copies of
-the rules (29 MB) lie in the folder of the figures while it runs and are taken away again. Nothing of the game, of its
+all of them. If git has not got that commit, the game folder's own rules are timed alone. The clock is the game's own:
+from the line sent to the answer read, so a figure here is the "N ms over endMonth" of a flight's speed log. Three
+copies of the rules (44 MB) lie in the folder of the figures while it runs and are taken away again. Nothing of the game, of its
 saves or of git is written to, and no window opens.
 
 Under each month stands on which of the Mac's cores the shell worked and how fast (whichcores.py in the folder above):
@@ -39,8 +40,10 @@ BUNDLE = 'Content/Rules/campaign-rules.js'
 MONTHS_A_WAR = 2
 ONE_ANSWER = 180.0  # (s: a shell that says nothing for so long is stopped)
 MONTH_NAMES = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
+# The changes to the installed rules, and what a figure with each is called.
+CHANGES = (('new', 'shorter-wait.patch.json', 'with the shorter wait'), ('third', 'third-round.patch.json.gz', 'with the third round too'))
 # The wars, the slowest known first. Which rules go first changes from war to war: the Mac grows warmer as it works.
-WARS = (('sui-1944-03-late-war', 'Switzerland, idle', ('old', 'new')), ('ger-1943-09-late-war', 'Germany, played', ('new', 'old')))
+WARS = (('sui-1944-03-late-war', 'Switzerland, idle', ('old', 'new', 'third')), ('ger-1943-09-late-war', 'Germany, played', ('third', 'new', 'old')))
 # What the game tells the rules before they load (CampaignSession.cpp: the whole world, the home front, the BUILD door, HOLD THIS LINE).
 TOLD = 'globalThis.TC_FAR = 1; globalThis.TC_HOME_FRONT = 1; globalThis.TC_BUILD_DOOR = 1; globalThis.TC_HOLD_ORDER = 1;'
 # The game's own doorway (HelperDoorway in Rules/RulesHost.cpp), its log lines left out.
@@ -86,6 +89,15 @@ def sha(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
+def change_of(name):
+    """One of the changes beside this script, or None where it was not brought along."""
+    path = os.path.join(HERE, name)
+    if not os.path.exists(path):
+        return None
+    with (gzip.open if name.endswith('.gz') else open)(path, 'rt', encoding='utf-8') as f:
+        return json.load(f)
+
+
 def month(turn):
     """The month a turn plays: turn 1 is September 1939."""
     at = 8 + turn - 1
@@ -99,11 +111,9 @@ def ships_on(game):
     return [words for words, on in rows if on == 'true']
 
 
-def two_rules(game, folder):
-    """The two rules files as {'old': path, 'new': path}; only 'old' where the change could not be laid over them."""
-    with open(os.path.join(HERE, 'shorter-wait.patch.json'), encoding='utf-8') as f:
-        change = json.load(f)
-    text = None
+def all_rules(game, folder):
+    """The rules files as {'old': path, 'new': path, 'third': path}; without those whose change could not be laid over them."""
+    text, change, paths = None, change_of('shorter-wait.patch.json'), {}
     try:
         r = subprocess.run(['git', '-C', game, 'show', change['commit'] + ':unreal/TheaterCommand/' + BUNDLE], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
         if r.returncode == 0:
@@ -113,18 +123,23 @@ def two_rules(game, folder):
     if text is None or sha(text) != change['old_sha256']:
         say('speed-months-jsc: git here has not got the rules of %s: the game folder\'s own rules are timed alone' % change['commit'][:9])
         return {'old': os.path.join(game, BUNDLE)}
-    paths = {side: os.path.join(folder, 'rules-%s.js' % side) for side in ('old', 'new')}
-    lines = text.split('\n')
-    for before, gone, come in reversed(change['replacements']):
-        lines[before:before + gone] = come
-    new = '\n'.join(lines)
-    if sha(new) != change['new_sha256']:
-        say('speed-months-jsc: the change did not lie over the rules as it should: the rules as they are, timed alone')
-        paths.pop('new')
-    for side, body in (('old', text), ('new', new)):
-        if side in paths:
-            with open(paths[side], 'w', encoding='utf-8', newline='') as f:
-                f.write(body)
+    bodies = {'old': text}
+    for side, name, called in CHANGES:
+        change = change_of(name)
+        if change is None:
+            continue
+        lines = text.split('\n')
+        for before, gone, come in reversed(change['replacements']):
+            lines[before:before + gone] = come
+        body = '\n'.join(lines)
+        if change['old_sha256'] == sha(text) and change['new_sha256'] == sha(body):
+            bodies[side] = body
+        else:
+            say('speed-months-jsc: %s did not lie over the rules as it should: the months %s are left out' % (name, called))
+    for side, body in bodies.items():
+        paths[side] = os.path.join(folder, 'rules-%s.js' % side)
+        with open(paths[side], 'w', encoding='utf-8', newline='') as f:
+            f.write(body)
     return paths
 
 
@@ -204,7 +219,7 @@ def main():
     doorway = os.path.join(folder, 'doorway.js')
     with open(doorway, 'w', encoding='utf-8') as f:
         f.write(DOORWAY)
-    rules = two_rules(game, folder)
+    rules = all_rules(game, folder)
     rows = ships_on(game)
     try:
         for war, whose, order in WARS:
@@ -226,20 +241,23 @@ def main():
                     f.write('%s\t%s\t%s\t%.0f\t%s\t%d\t%s\n' % (war, side, name, ms, after, waiting, core))
         say('speed-months-jsc: the wait at a month\'s end late in a war, in seconds, %d rules of the ship list on:' % len(rows))
         for war, whose, _ in WARS:
-            old, new = got.get((war, 'old'), []), got.get((war, 'new'), [])
-            for i in range(max(len(old), len(new))):
-                a, b = old[i] if i < len(old) else None, new[i] if i < len(new) else None
-                line = '%-18s %-15s' % (whose, (a or b)[0])
+            old = got.get((war, 'old'), [])
+            for i in range(max(len(got.get((war, side), [])) for side in ('old', 'new', 'third'))):
+                a = old[i] if i < len(old) else None
+                others = [(called, got[war, side][i]) for side, _, called in CHANGES if i < len(got.get((war, side), []))]
+                line = '%-18s %-15s' % (whose, (a or others[0][1])[0])
                 line += '  as it is %5.1f' % (a[1] / 1e3) if a else ''
-                line += '  with the shorter wait %5.1f' % (b[1] / 1e3) if b else ''
-                if a and b:
-                    line += '  (%.1f times)  %s' % (a[1] / b[1], 'the same war after it' if a[2] == b[2] else 'NOT THE SAME WAR AFTER IT')
-                    wrong += a[2] != b[2]
+                for called, b in others:
+                    line += '  %s %5.1f' % (called, b[1] / 1e3) + (' (%.1f times)' % (a[1] / b[1]) if a else '')
+                if a and others:
+                    parted = [called for called, b in others if b[2] != a[2]]
+                    line += '  the same war after it' if not parted else '  NOT THE SAME WAR AFTER IT ' + ' and '.join(parted)
+                    wrong += len(parted)
                 say('  ' + line)
                 if a and a[4]:
                     say('      as it is: ' + a[4])
     finally:
-        for name in ('rules-old.js', 'rules-new.js', 'doorway.js'):
+        for name in ('rules-old.js', 'rules-new.js', 'rules-third.js', 'doorway.js'):
             if os.path.exists(os.path.join(folder, name)):
                 os.remove(os.path.join(folder, name))
     return 1 if wrong or not got else 0

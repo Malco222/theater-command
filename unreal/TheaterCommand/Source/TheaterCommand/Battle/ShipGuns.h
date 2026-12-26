@@ -148,6 +148,8 @@ namespace ShipGuns
 		Splash,     // a shell into the sea ahead of a low torpedo plane: At, Size (calibre), Ship
 		Hit,        // rounds striking a plane (the kit's AirHit): Key (the plane), At, Normal, Vel (the plane's), Kit; What
 		            //   "kill" for the rounds that bring down one the battle says the ships' guns got (as its fall begins)
+		Lay,        // (LaysOn) a light gun with its crew on a plane but not firing this frame, or one its crew waits for: Key (its
+		            //   first stream), At (its muzzle), Aim (the plane), Ship
 	};
 
 	struct Shot
@@ -196,6 +198,11 @@ namespace ShipGuns
 		 * ships' first. */
 		int MostStreams = 64;
 		double RoundsMost = 4.0;
+		/** The ships on whose models the scene turns the guns (their numbers): of these it is told (ShotKind::Lay) which plane
+		 * every manned light gun is on while it does not fire, and which one coming in it waits for, from LaysFrom times its
+		 * reach. None by default; with any, everything else is as it was. */
+		std::vector<int> LaysOn;
+		static constexpr double LaysFrom = 1.6;
 		/**
 		 * "Ships throw up a wall of anti-aircraft fire" (the Battle rules card's flyShipFlak; Brian, 15 December 2026:
 		 * "when the torpedo or dive bombers are going after a ship have tons of anti aircraft gun flak like real like").

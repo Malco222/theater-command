@@ -1,0 +1,169 @@
+{
+	"_what": "Rifles, machine guns, aircraft's guns, rounds striking an aircraft and two aircraft running into each other, deeper and each with several takes (the ship list's row \"armsound\", -TheaterArmsSound). Submachine guns keep mix.json's: the player liked the old ones better (his mark of 26 December). Laid over mix.json and, where it is on, mix-deep.json (Battle/BattleMix.cpp); mix-alarm.json lies over it. Every take is real recordings laid over each other: most of the guns were recorded at two metres on the Australian War Memorial's range (Lee-Enfield, Bren, Lewis, Thompson, MP 38), the .50 and the rest are the pack's own with the low thump and the echo they lacked. How each is cut: sound/arms-1225/recipes in the shared folder; credits: Sounds/Real/CREDITS.md.",
+	"_licence": "The takes hold Australian War Memorial recordings (CC BY-NC 3.0 AU, non-commercial): their files stay out of the public repository and reach the Mac in a bundle. Where one is missing the game is silent for it, so the row needs its recordings.",
+	"byNation": {
+		"rifle": {
+			"GER": ["arms_kar98_01", "arms_kar98_02", "arms_kar98_03"],
+			"POL": ["arms_kar98_01", "arms_kar98_02", "arms_kar98_03"],
+			"CHN": ["arms_kar98_01", "arms_kar98_02", "arms_kar98_03"],
+			"UK": ["arms_enfield_01", "arms_enfield_02", "arms_enfield_03", "arms_enfield_04"],
+			"CAN": ["arms_enfield_01", "arms_enfield_02", "arms_enfield_03", "arms_enfield_04"],
+			"AUS": ["arms_enfield_01", "arms_enfield_02", "arms_enfield_03", "arms_enfield_04"],
+			"USA": ["arms_garand_01", "arms_garand_02", "arms_garand_03", "arms_garand_04"],
+			"SOV": ["arms_rifle_01", "arms_rifle_02", "arms_rifle_03"],
+			"JAP": ["arms_rifle_01", "arms_rifle_02", "arms_rifle_03"],
+			"FRA": ["arms_rifle_01", "arms_rifle_02", "arms_rifle_03"],
+			"ITA": ["arms_rifle_01", "arms_rifle_02", "arms_rifle_03"],
+			"FIN": ["arms_rifle_01", "arms_rifle_02", "arms_rifle_03"],
+			"*": ["arms_rifle_01", "arms_rifle_02", "arms_rifle_03"],
+			"_note": "Mauser 98k, Lee-Enfield and Garand by their own recordings; arms_rifle, the Lee-Enfield a little lower, stands in for the Mosin, Arisaka, Lebel and Carcano, so that two armies in one battle are told apart by ear"
+		},
+		"mg": {
+			"GER": ["arms_mg42_01", "arms_mg42_02", "arms_mg42_03", "arms_mg42_04"],
+			"SOV": ["arms_maxim_01", "arms_lewis_01", "arms_lewis_02", "arms_lewis_03"],
+			"UK": ["arms_bren_01", "arms_bren_02", "arms_bren_03", "arms_bren_04"],
+			"CAN": ["arms_bren_01", "arms_bren_02", "arms_bren_03", "arms_bren_04"],
+			"AUS": ["arms_bren_01", "arms_bren_02", "arms_bren_03", "arms_bren_04"],
+			"USA": ["arms_bar_01", "arms_bar_02", "arms_bar_03", "arms_browning_01", "arms_browning_02", "arms_browning_03"],
+			"*": ["arms_bren_01", "arms_bren_02", "arms_bren_03", "arms_bren_04"],
+			"_note": "The Bren by itself; the Lewis stands in for the DP-27 (both about 550 a minute); the BAR is the Garand's report at the BAR's slow rate (the same .30-06 round), the Browning a real one fired from a tank under those reports. The MG 34 (tanks and mounts) is the Mauser's report, the same 7.92 mm round, at the MG 34's rate"
+		}
+	},
+	"land": {
+		"mgClose": {
+			"GER": ["arms_mg42_01", "arms_mg42_02", "arms_mg42_03", "arms_mg42_04"],
+			"parts": {
+				"arms_bar_01": [0.0, 0.635],
+				"arms_bar_02": [0.0, 0.644],
+				"arms_bar_03": [0.0, 0.64],
+				"arms_besa_01": [0.0, 0.782],
+				"arms_besa_02": [0.0, 0.767],
+				"arms_bren_01": [0.0, 0.631],
+				"arms_bren_02": [0.0, 0.633],
+				"arms_bren_03": [0.0, 1.017],
+				"arms_bren_04": [0.0, 1.143],
+				"arms_browning_01": [0.0, 1.155],
+				"arms_browning_02": [0.0, 1.156],
+				"arms_browning_03": [0.0, 1.147],
+				"arms_fifty_01": [0.0, 0.984],
+				"arms_fifty_02": [0.0, 0.99],
+				"arms_lewis_01": [0.0, 0.68],
+				"arms_lewis_02": [0.0, 0.781],
+				"arms_lewis_03": [0.0, 0.771],
+				"arms_maxim_01": [1.85, 2.71],
+				"arms_mg34_01": [0.0, 0.961],
+				"arms_mg34_02": [0.0, 0.969],
+				"arms_mg42_01": [0.073, 1.212],
+				"arms_mg42_02": [0.031, 1.949],
+				"arms_mg42_03": [0.024, 1.295],
+				"arms_mg42_04": [0.025, 0.966],
+				"arms_slowmg_01": [0.0, 0.942],
+				"arms_slowmg_02": [0.0, 0.947]
+			},
+			"moreParts": {"arms_maxim_01": [[0.03, 0.66], [0.9, 1.6]], "arms_mg42_01": [[0.31, 1.19], [0.5, 1.19]]},
+			"_parts": "From the first round to just before the next would come (each round's instant measured): a burst is cut there and rings out in its own tail (land.acoustics.tails)"
+		},
+		"tankMg": {
+			"GER": ["arms_mg34_01", "arms_mg34_02"],
+			"USA": ["arms_browning_01", "arms_browning_02", "arms_browning_03"],
+			"UK": ["arms_besa_01", "arms_besa_02"],
+			"SOV": ["arms_maxim_01", "arms_lewis_01", "arms_lewis_02", "arms_lewis_03"],
+			"*": ["arms_browning_01", "arms_browning_02", "arms_browning_03"],
+			"roof": {"USA": ["arms_fifty_01", "arms_fifty_02"]}
+		},
+		"teamMg": {
+			"HmgMG42": ["arms_mg42_01", "arms_mg42_02", "arms_mg42_03"],
+			"HmgMG34": ["arms_mg34_01", "arms_mg34_02"],
+			"HmgM1919": ["arms_browning_01", "arms_browning_02", "arms_browning_03"],
+			"HmgM1917": ["arms_browning_01", "arms_browning_02", "arms_browning_03"],
+			"HmgVickers": ["arms_bren_03", "arms_bren_04"],
+			"HmgMaxim": ["arms_maxim_01"],
+			"HmgType92": ["arms_slowmg_01", "arms_slowmg_02"],
+			"HmgHotchkiss": ["arms_slowmg_01", "arms_slowmg_02"],
+			"HmgBreda37": ["arms_slowmg_01", "arms_slowmg_02"]
+		},
+		"cracks": {"single": ["bullet_crack", "crack_woods_01", "arms_crack_01", "arms_crack_02", "arms_crack_03", "arms_crack_04", "arms_crack_05"]},
+		"acoustics": {
+			"tails": {
+				"takes": {
+					"arms_bar_01": [0.635, 0, 0],
+					"arms_bar_02": [0.644, 0, 0],
+					"arms_bar_03": [0.64, 0, 0],
+					"arms_besa_01": [0.782, 0, 0],
+					"arms_besa_02": [0.767, 0, 0],
+					"arms_bren_01": [0.631, 0, 0],
+					"arms_bren_02": [0.633, 0, 0],
+					"arms_bren_03": [1.017, 0, 0],
+					"arms_bren_04": [1.143, 0, 0],
+					"arms_browning_01": [1.155, 0, 0],
+					"arms_browning_02": [1.156, 0, 0],
+					"arms_browning_03": [1.147, 0, 0],
+					"arms_fifty_01": [0.984, 0, 0],
+					"arms_fifty_02": [0.99, 0, 0],
+					"arms_lewis_01": [0.68, 0, 0],
+					"arms_lewis_02": [0.781, 0, 0],
+					"arms_lewis_03": [0.771, 0, 0],
+					"arms_maxim_01": [2.71, 0, 0],
+					"arms_mg34_01": [0.961, 0, 0],
+					"arms_mg34_02": [0.969, 0, 0],
+					"arms_mg42_01": [1.212, 0, 0],
+					"arms_mg42_02": [1.949, 0, 0],
+					"arms_mg42_03": [1.295, 0, 0],
+					"arms_mg42_04": [0.966, 0, 0],
+					"arms_slowmg_01": [0.942, 0, 0],
+					"arms_slowmg_02": [0.947, 0, 0]
+				}
+			}
+		}
+	},
+	"air": {
+		"gunsByCalibre": {
+			"inTurn": true,
+			"_inTurn": "Each list's takes in turn, one take on each time a gun's next is due (Battle/ArmsSound.h)",
+			"rifle": {"takes": ["arms_wing303_01", "arms_wing303_02", "arms_wing303_03"]},
+			"handHeldRifle": {"takes": ["arms_hand303_01", "arms_hand303_02", "arms_hand303_03"]},
+			"heavy": {
+				"wing": ["arms_wing50_01", "arms_wing50_02", "arms_wing50_03"],
+				"turret": ["arms_turret50_01", "arms_turret50_02", "arms_turret50_03"],
+				"handHeld": ["arms_turret50_01", "arms_turret50_02", "arms_turret50_03"],
+				"partByTake": {
+					"arms_wing50_01": [0, 0.94],
+					"arms_wing50_02": [0, 0.94],
+					"arms_wing50_03": [0, 0.94],
+					"arms_turret50_01": [0, 0.94],
+					"arms_turret50_02": [0, 0.94],
+					"arms_turret50_03": [0, 0.94]
+				}
+			},
+			"cannon": {"take": ["arms_cannon_01", "arms_cannon_02", "arms_cannon_03"], "part": [0, 0.7]}
+		},
+		"gunEnds": {
+			"within": 700,
+			"most": 4,
+			"lasts": 1.0,
+			"_how": "A gun that stops: its last rounds and what the air gives back, begun as the burst is let go (Battle/ArmsSound.h, Rings). Brian, 26 December 2026: \"i like i tbut the gun ends abruptly sometimes\". The ridden aircraft's own always; another's within `within` metres, at most `most` begun in any `lasts` seconds",
+			"wing": {"takes": ["arms_wing50_end_01", "arms_wing50_end_02", "arms_wing50_end_03"]},
+			"turret": {"takes": ["arms_turret50_end_01", "arms_turret50_end_02", "arms_turret50_end_03"]},
+			"handHeld": {"takes": ["arms_turret50_end_01", "arms_turret50_end_02", "arms_turret50_end_03"]},
+			"rifle": {"takes": ["arms_wing303_end_01", "arms_wing303_end_02", "arms_wing303_end_03"]},
+			"handHeldRifle": {"takes": ["arms_hand303_end_01", "arms_hand303_end_02", "arms_hand303_end_03"]},
+			"cannon": {"takes": ["arms_cannon_end_01", "arms_cannon_end_02", "arms_cannon_end_03"]}
+		},
+		"roundsPassing": {"takes": ["bullet_crack", "arms_crack_01", "arms_crack_02", "arms_crack_03", "arms_crack_04", "arms_crack_05"]},
+		"roundsHit": {
+			"takes": ["arms_plane_hit_01", "arms_plane_hit_02", "arms_plane_hit_03", "arms_plane_hit_04", "arms_plane_hit_05", "arms_plane_hit_06", "arms_plane_hit_07", "arms_plane_hit_08", "arms_plane_hit_09", "arms_plane_hit_10"],
+			"_takes": "Real bullets on steel plate, recorded beside the target, over a thin steel door struck hard. No recording of rounds going through an aircraft's skin has been found"
+		},
+		"collide": {
+			"takes": ["arms_collide_01", "arms_collide_02", "arms_collide_03"],
+			"far": ["arms_collide_far_01", "arms_collide_far_02"],
+			"farFrom": 700,
+			"db": 2,
+			"family": "aircraft",
+			"big": true,
+			"within": 500,
+			"gap": 1.0,
+			"_how": "Two aircraft run into each other (the way down \"struck\" or \"collide\"): one crash for the pair where they touch, after its flash by the distance. Real car and metal crashes, a building's fall for the weight, steel scrap for the skin tearing"
+		}
+	}
+}

@@ -115,28 +115,30 @@ export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow 
   const N = g.regions.length, M = S.months;
   const ours = (c: string): boolean => c === nat || allied(g, nat, c);
   const foe = (c: string): boolean => atWar(g, nat, c) || !!also?.has(c);
-  const held = g.regions.map((r) => fieldCtrl(g, r));
+  // (Whose each province is, asked as the walks below come to it: they see a small part of the chart.)
+  const heldBy = new Array<string | undefined>(N);
+  const held = (id: number): string => (heldBy[id] ??= fieldCtrl(g, g.regions[id]));
   // Marches from the place, by land, over ground either side holds (neutral ground stops an army).
   const far = new Int16Array(N).fill(-1);
   const q = [at.id];
   far[at.id] = 0;
   for (let i = 0; i < q.length; i++) {
     if (far[q[i]] >= M) continue;
-    for (const j of g.regions[q[i]].nb) if (far[j] < 0 && (ours(held[j]) || foe(held[j]))) { far[j] = far[q[i]] + 1; q.push(j); }
+    for (const j of g.regions[q[i]].nb) if (far[j] < 0 && (ours(held(j)) || foe(held(j)))) { far[j] = far[q[i]] + 1; q.push(j); }
   }
   // His ground in one piece with ground he holds within those marches: where his trains can bring a reserve from.
   const rail = new Uint8Array(N);
-  const w = q.filter((id) => foe(held[id]));
+  const w = q.filter((id) => foe(held(id)));
   for (const id of w) rail[id] = 1;
   // Whose own country lies within the marches, still in his hands: his reserves come to his own door in greater number.
   const door = new Set<string>();
-  for (const id of w) { const r = g.regions[id]; if (!r.overseas && r.owner === held[id]) door.add(r.owner); }
+  for (const id of w) { const r = g.regions[id]; if (!r.overseas && r.owner === held(id)) door.add(r.owner); }
   // Who brings reserves from his own country (ruling 233(s)): the holder of the place, alone. Where the place is in
   // the hands of the force's own side there is no such holder: then whoever holds ground within the marches (it is his front).
   const host = new Set<string>();
-  if (foe(held[at.id])) host.add(held[at.id]);
-  else for (const id of w) host.add(held[id]);
-  for (let i = 0; i < w.length; i++) for (const j of g.regions[w[i]].nb) if (!rail[j] && foe(held[j])) { rail[j] = 1; w.push(j); }
+  if (foe(held(at.id))) host.add(held(at.id));
+  else for (const id of w) host.add(held(id));
+  for (let i = 0; i < w.length; i++) for (const j of g.regions[w[i]].nb) if (!rail[j] && foe(held(j))) { rail[j] = 1; w.push(j); }
   const mine = new Set(force.map((c) => c.id));
   const out: Reckoning = { theirs: 0, near: 0, reserve: 0, corps: 0, behind: 0, ours: 0, force: 0, beside: 0, rows: [], friends: 0, follow, chance: 1, divs: { theirs: 0, ours: 0 } };
   for (const c of force) { out.force += stands(g, c, at); out.divs.ours += c.divs * c.str; }
@@ -152,12 +154,12 @@ export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow 
   // whether any of that ground lies within the marches (then it is this place's own front, and it counts in full).
   const inLine = (c: Corps, r: Region): { tied: boolean; here: boolean } => {
     let tied = r.units.some((u) => !u.dead && atWar(g, c.nat, u.nat)), here = tied;
-    for (const j of r.nb) if (atWar(g, c.nat, held[j])) { tied = true; if (far[j] >= 0) here = true; }
+    for (const j of r.nb) if (atWar(g, c.nat, held(j))) { tied = true; if (far[j] >= 0) here = true; }
     return { tied, here: here || r.id === at.id };
   };
   const told = eye && 'told' in eye ? eye.told : null;
   if (eye && told) {
-    const his = q.filter((id) => id !== at.id && foe(held[id]));
+    const his = q.filter((id) => id !== at.id && foe(held(id)));
     out.inland = { all: his.length, seen: his.filter((id) => eye.sight[id] !== SIGHT.none).length };
   }
   // The ground within those marches that ground of his own side's joins to the place (the player's card alone asks).
@@ -165,7 +167,7 @@ export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow 
   if (joined) {
     out.apart = 0;
     let ring = [at.id];
-    for (let d = 1; d <= M; d++) { const next: number[] = []; for (const id of ring) for (const j of g.regions[id].nb) if (!joined.has(j) && ours(held[j])) { joined.add(j); next.push(j); } ring = next; }
+    for (let d = 1; d <= M; d++) { const next: number[] = []; for (const id of ring) for (const j of g.regions[id].nb) if (!joined.has(j) && ours(held(j))) { joined.add(j); next.push(j); } ring = next; }
   }
   for (let id = 0; id < N; id++) {
     if (far[id] < 0 && !rail[id]) continue;
@@ -202,7 +204,7 @@ export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow 
       };
       const lineOf = (e: string, units: boolean): { tied: boolean; here: boolean } => {
         let tied = units && r.units.some((u) => !u.dead && atWar(g, e, u.nat)), here = tied;
-        for (const j of r.nb) if (atWar(g, e, held[j])) { tied = true; if (far[j] >= 0) here = true; }
+        for (const j of r.nb) if (atWar(g, e, held(j))) { tied = true; if (far[j] >= 0) here = true; }
         return { tied, here: here || r.id === at.id };
       };
       for (const x of reckonSeen(g, eye, r, (u) => field(u) && foe(u.nat) && !mine.has(u.id))) {

@@ -6198,20 +6198,20 @@
    "flame_over": 0.35,
    "flame_glow": 0.4,
    "house_wide_m": [
-    38,
-    62
+    24,
+    40
    ],
    "house_glow": 0.1,
-   "house_glow_wide": 2.6,
-   "house_glow_each": 1,
+   "house_glow_wide": 3.4,
+   "house_glow_each": 2,
    "house_glow_young": [
-    0.26,
+    0.13,
     26
    ],
    "house_takes_s": 5,
    "line_tall": [
-    1.3,
-    1.9
+    1.6,
+    2.4
    ],
    "line_foot": 0.35,
    "line_up": 0.15,
@@ -6230,10 +6230,11 @@
    ],
    "film_reach_m": 38,
    "house_flame": [
-    0.25,
-    0.55
+    0.42,
+    0.7
    ],
-   "house_above": 0.15
+   "house_above": 0.15,
+   "house_above_from": 0.8
   },
   "ablaze": {
    "_rule": "fx-air r2 (art director, Midway 06): a ship burning afloat, the scene's OilFire kind 'ablaze' for a ship lost to fire (AirStage's How 'burn'). A burning carrier's smoke stood hundreds of metres to kilometres high and bent over with the wind: from her deck fires (no burning slick and no flames of its own: her deck Burns are the flames), a narrow root about her beam wide, climbing hard to 250 to 300 m and leaning down the wind as the push dies, then on up slowly as it drifts, a long leaning plume. Black and dense low, browner grey and thinner high (pale_up_m, pale_up_most, pale_up_pow, pale_up_colour, thin_up: by its height over the fire a puff goes that share of the way to pale_up_colour and thins), lit on its sun side (sun_side, lit_colour, going toward pale_up_lit as it pales). An older kit without the row draws it as sunk.",
@@ -6395,7 +6396,7 @@
    "_lumps": "As oil_fires.sunk._lumps."
   },
   "wall": {
-   "_rule": "24 December 2026, AIR-SCENE.md item 152 (Brian of a burning carrier: \"looks really bad\", \"Make it look great\"): a ship ablaze from end to end, the kit's ShipFire, which reads the keys from \"line\" on (TheaterFxCore.h, OilRow, says what each is). Her length is what the smoke's and the flames' shares are of (head_r, r0, r1: of the reach, 0.6 of it), so a destroyer's is the smaller fire. Fourteen heads along the line, their puffs by turns, make one wall and not fourteen stalks; short lives in most of them (short_odds) feather its top; line_up low, so that the smoke starts in the flames. lamp is as strong as it is because the engine's lamps shine off the sea a tenth as brightly as they light (FBattleEffects::MakeLamp). Read with the filmed fire on (SetFilm); without it ShipFire is OilFire's round place, drawn by this row's heads.",
+   "_rule": "24 December 2026, AIR-SCENE.md item 152 (Brian of a burning carrier: \"looks really bad\", \"Make it look great\"): a ship ablaze from end to end, the kit's ShipFire, which reads the keys from \"line\" on (TheaterFxCore.h, OilRow, says what each is). Her length is what the smoke's and the flames' shares are of (head_r, r0, r1: of the reach, 0.6 of it), so a destroyer's is the smaller fire. Fourteen heads along the line, their puffs by turns, make one wall and not fourteen stalks; short lives in most of them (short_odds) feather its top; wind_widen lets the smoke swell in a strong wind (as drawn up to 2.6 m/s, twice as wide in 11), which else drew a destroyer's apart into black balls; line_up low, so that the smoke starts in the flames. lamp is as strong as it is because the engine's lamps shine off the sea a tenth as brightly as they light (FBattleEffects::MakeLamp). Read with the filmed fire on (SetFilm); without it ShipFire is OilFire's round place, drawn by this row's heads.",
    "run_s": 3.5,
    "run_grow_s": 3.0,
    "run_ragged_s": 0.9,
@@ -6524,6 +6525,9 @@
     0.17,
     0.26
    ],
+   "wind_widen": 0.5,
+   "wind_whole": 0.092,
+   "wind_most": 2.0,
    "film_glow": [
     0.3,
     0.6

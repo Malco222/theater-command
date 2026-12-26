@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -136,6 +137,11 @@ namespace LandField
 		 * every ground as passed.
 		 */
 		std::string Trial;
+		/** The hands that make the ground (tc.Speed.QuickField, set by LandBattle): given a number of pieces that have nothing
+		 * to do with one another and what makes one of them, it makes them all, on any cores and in any order, and comes back
+		 * when the last is done. None: one after another. The ground is the same either way, to the bit (the cloud test's
+		 * LAND_FIELD_HANDS). */
+		std::function<void(int Count, const std::function<void(int)>& Make)> Share;
 		/** The rivers' water drawn at the rules' own level, sea level less 2 m, as before release 1.5's mend (a deep cut
 		 * through hills); else 2 m under its lowest bank near by ("-TheaterLandOldRiverBed"). */
 		bool bOldRiverBed = false;
@@ -349,8 +355,9 @@ namespace LandField
 		Mesh Far;
 		/** The houses, church, barns and stone walls standing on this tile, drawn at any distance unless it has a BuiltFar. */
 		Mesh Built;
-		/** Where a region's field walls stand close (Italy's have half a million triangles between them): the same with each
-		 * wall drawn plainly, for the eye that is BuiltFrom metres and more away. Empty on every other tile. */
+		/** Where a region's field walls stand close (Italy's have half a million triangles between them), and where a trench has
+		 * its sandbags: the same with each wall and each bag drawn plainly, for the eye that is BuiltFrom metres and more away.
+		 * Empty on every other tile. */
 		Mesh BuiltFar;
 		static constexpr double BuiltFrom = 300.0;
 		/** The metres between the near level's ground points (for choosing a level). */
@@ -483,6 +490,8 @@ namespace LandField
 		Clut10,
 		Clut11,
 		Clut12,
+		Clut13,
+		Clut14,
 		Count
 	};
 	/** The kit's slots, Kit0 to Kit63 one after another (a region names its slot K as Kit0 + K, from its first twenty; the
@@ -731,6 +740,14 @@ namespace LandField
 		 * over it, a shell hole's thrown soil, to fade into it (a hole's edge was a hard olive outline on a pale field
 		 * of stubble: the second cut's stills, 21 November). Any thread. */
 		Rgb8 ColourAt(double X, double Y) const;
+		/** The same as the surface draws it on the whole (FieldMap::Paint): under snow with the soil and the grass that show
+		 * through it, and the mud the vehicles tore out. For what is as broad as the drawn shapes: a track's mark, or what
+		 * light the field throws back. Elsewhere ColourAt. The first call under snow makes the fields' map. Any thread. */
+		Rgb8 ShownAt(double X, double Y) const;
+		/** What a city has laid over the ground there (LandScape::Region::PavedAt): nothing, a street's setts and flags, or the
+		 * trodden grit, ash and broken brick of a yard behind its houses. Any thread. */
+		enum class Town : uint8_t { None, Setts, Grit };
+		Town TownAt(double X, double Y) const;
 		/** Whether ripe or green corn stands here (wheat, barley, oats in a field's crop, not its stubble or a meadow's
 		 * grass): where a tank's tracks lay it flat between them. Any thread. */
 		bool CornAt(double X, double Y) const;
@@ -813,6 +830,7 @@ namespace LandField
 		/** How many metres from the map's rim what lies over the land comes in (from RimFrom on, over RimOver more): beyond
 		 * the map the tiles' own colours carry it. The surface reckons the same. */
 		static constexpr double RimFrom = 4.0, RimOver = 60.0;
+		/** (under snow made once and kept, for ShownAt) */
 		FieldMap MapFields() const;
 		/**
 		 * A tile's mesh's colours for the painted surface (FieldMap::Paint): at each point what its colour is over its field's
@@ -896,6 +914,7 @@ namespace LandField
 		const char* EarthWord() const;
 
 	private:
+		FieldMap MakeMap() const;
 		struct Impl;
 		std::unique_ptr<Impl> In;
 	};

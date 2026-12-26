@@ -17,6 +17,7 @@
 #include <initializer_list>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -271,6 +272,22 @@ public:
 	void Empty() { M.clear(); }
 };
 
+/** A set, as the headers the screens draw in name it (Battle/LandSoldiers.h since the join of 25 December 2026). */
+template <class T>
+class TSet
+{
+public:
+	std::set<T> S;
+	void Add(const T& Of) { S.insert(Of); }
+	bool Contains(const T& Of) const { return S.count(Of) > 0; }
+	int32 Num() const { return static_cast<int32>(S.size()); }
+	bool IsEmpty() const { return S.empty(); }
+	void Reset() { S.clear(); }
+	void Empty() { S.clear(); }
+	auto begin() const { return S.begin(); }
+	auto end() const { return S.end(); }
+};
+
 template <class T> std::remove_reference_t<T>&& MoveTemp(T&& Of) { return static_cast<std::remove_reference_t<T>&&>(Of); }
 
 struct FMath
@@ -379,6 +396,22 @@ public:
 };
 template <class T> using TSharedRef = TSharedPtr<T>;
 template <class T, class... A> TSharedPtr<T> MakeShared(A&&... Args) { return TSharedPtr<T>(std::make_shared<T>(std::forward<A>(Args)...)); }
+
+/** One owner's pointer (the same header). The screens only pass it on, so what it points at may be unknown here. */
+template <class T> class TUniquePtr
+{
+public:
+	std::unique_ptr<T> P;
+	TUniquePtr() = default;
+	TUniquePtr(std::nullptr_t) {}
+	explicit TUniquePtr(T* Of) : P(Of) {}
+	bool IsValid() const { return P != nullptr; }
+	T* operator->() const { return P.get(); }
+	T& operator*() const { return *P; }
+	T* Get() const { return P.get(); }
+	explicit operator bool() const { return P != nullptr; }
+};
+template <class T, class... A> TUniquePtr<T> MakeUnique(A&&... Args) { return TUniquePtr<T>(new T(std::forward<A>(Args)...)); }
 
 template <class T> class TWeakObjectPtr
 {

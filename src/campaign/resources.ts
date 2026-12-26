@@ -8,7 +8,7 @@ import { inExile } from './exile';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import data from '../../data/campaign/resources.json';
 import { civicSum } from './buildings';
-import { KIND, type Corps, type Game, type Kind, type Region, type ShipClass, type Stores, type Terrain } from './types';
+import { KIND, type Corps, type Fleet, type Game, type Kind, type Region, type ShipClass, type Stores, type Terrain } from './types';
 import { allied, atWar, bloc, headline } from './game';
 import { CLASSES, atSea, boatsOut, closedTo, laneCounts, laneLoss, oreRoute, seaRoutes, zoneOf } from './navy';
 import { bargainLanes, carvedShare, replacedDeal } from './bargains';
@@ -23,6 +23,7 @@ import { bombWorn, oilHeld } from './aircampaigns';
 import { atomWorn } from './atom';
 import { goodsShare } from './squeeze';
 import { noScript } from './noscript';
+import { restBurn } from './grounded';
 
 export type Good = 'oil' | 'sup';
 
@@ -250,10 +251,10 @@ export function navyAllowance(g: Game, nat: string): number {
  * peacetime allowance burns that and no more (`navyAllowance`), and false for the count of what a war would ask,
  * which fills the depots on the first day and sizes the tanks: there every ship burns as it lies, as it always did.
  */
-function oilUse(g: Game, nat: string, books = false): { fast: number; fastDivs: number; foot: number; footDivs: number; air: number; planes: number; sea: number; atSea: number; port: number; inPort: number } {
+function oilUse(g: Game, nat: string, books = false): { fast: number; fastDivs: number; foot: number; footDivs: number; air: number; planes: number; rest: number; resting: number; sea: number; atSea: number; port: number; inPort: number } {
   const N = RES.oil.need;
   const allowance = books ? navyAllowance(g, nat) : 0;
-  const u = { fast: 0, fastDivs: 0, foot: 0, footDivs: 0, air: 0, planes: 0, sea: 0, atSea: 0, port: 0, inPort: 0 };
+  const u = { fast: 0, fastDivs: 0, foot: 0, footDivs: 0, air: 0, planes: 0, rest: 0, resting: 0, sea: 0, atSea: 0, port: 0, inPort: 0 };
   // (The far side: a corps burns what it holds, as it fights with what it holds. A row kept under a division's full
   // strength, a tank regiment of a quarter of a division or a brigade, burns that share of a division's fuel and is
   // counted as that much of a division: Japan's thirteen tank regiments of December 1941 burned as thirteen tank
@@ -264,7 +265,13 @@ function oilUse(g: Game, nat: string, books = false): { fast: number; fastDivs: 
     const rate = N.corps[c.kind] ?? N.corps._default, divs = sized ? c.divs * (c.full ?? 1) : c.divs;
     if (c.kind === 'arm' || c.kind === 'mot') { u.fast += rate * divs; u.fastDivs += divs; } else { u.foot += rate * divs; u.footDivs += divs; }
   }
-  for (const f of g.airFleets) if (f.nat === nat) { u.planes += f.ftr + f.bmr; u.air += (f.ftr + f.bmr) * N.air; }
+  // (Release 2, grounded.ts: in the month's own books a group that rests and refits burns a resting group's share, on
+  // a line of its own. The count of what a war would ask, which sizes the tanks, takes every group as flying.)
+  for (const f of g.airFleets) {
+    if (f.nat !== nat) continue;
+    const planes = f.ftr + f.bmr, share = books ? restBurn(g, f) : 1;
+    if (share < 1) { u.resting += planes; u.rest += planes * N.air * share; } else { u.planes += planes; u.air += planes * N.air; }
+  }
   for (const f of g.fleets) {
     if (f.nat !== nat) continue;
     let burn = 0, hulls = 0;
@@ -282,6 +289,22 @@ function oilUse(g: Game, nat: string, books = false): { fast: number; fastDivs: 
     } else { u.port += allowance > 0 ? burn : burn * N.port; u.inPort += hulls; }
   }
   return u;
+}
+
+/**
+ * What one fleet burns in a month of war as the month's books count it where no peacetime allowance reads (oilUse
+ * above, line for line), and what it would burn lying in harbour: the two figures of the OIL page's "Ships at sea burn
+ * 9.1 a month, and in harbour they would burn 2.3", fleet by fleet (the Pacific playtest of 25 December 2026: "the
+ * bigger saving on the page has no button"). Nothing in the books reads this.
+ */
+export function fleetBurn(g: Game, f: Fleet): { now: number; harbour: number } {
+  const N = RES.oil.need;
+  let burn = 0;
+  for (const c of CLASSES) burn += f.ships[c] * N.ships[c];
+  const harbour = burn * N.port;
+  if (!atSea(f)) return { now: harbour, harbour };
+  const idle = f.ships.ss - boatsOut(g, f);
+  return { now: idle > 0 ? burn - idle * N.ships.ss * (1 - N.port) : burn, harbour };
 }
 
 /** What a province gives in supplies: what its ground grows and what its working factories turn out. */
@@ -318,6 +341,7 @@ function outLines(g: Game, nat: string, good: Good, asked?: boolean): ResLine[] 
       { key: 'fast', label: 'Tanks and lorried troops', amount: u.fast * k, count: u.fastDivs },
       { key: 'foot', label: 'The rest of the army', amount: u.foot * k, count: u.footDivs },
       { key: 'air', label: 'Aircraft', amount: u.air * k, count: u.planes },
+      { key: 'rest', label: 'Aircraft stood down', amount: u.rest * k, count: u.resting },
       { key: 'sea', label: 'Ships at sea', amount: u.sea * k, count: u.atSea },
       { key: 'port', label: 'Ships in harbour', amount: u.port * k, count: u.inPort },
     ].filter((l) => l.amount > 1e-9);
@@ -476,6 +500,34 @@ function carried(g: Game, row: LaneRow): Region[] {
     const r = g.byName[name];
     // (Held as the oil book counts a field held: prizes.ts.)
     if (r?.oil && prizeTaker(g, r, 'oil') === row.to) out.push(r);
+  }
+  return out;
+}
+
+/**
+ * The sea whose closing stops this lane this month, or -1: the lane sails, something else stops it, or it is no lane of
+ * these books. (The Pacific playtest of 25 December 2026: the OIL page said "The Luzon Strait is closed to the ships of
+ * Japan" and no more; runningdry.ts says who is there and what would open it.)
+ */
+export function laneShutSea(g: Game, id: string): number {
+  const row = RES.lanes.find((l) => l.id === id);
+  if (!row?.closes || !g.nations[row.to] || laneStopBy(g, row)?.by !== 'sea') return -1;
+  for (const k of row.zones) { const z = zoneOf(g, k); if (z >= 0 && closedTo(g, z, row.to)) return z; }
+  return -1;
+}
+
+/**
+ * The seas whose closing stops a sea lane of this nation's, each once: of the lanes that sail this month, and of those
+ * that only a closed sea stops. A lane stopped by a place, a seller or the freeze is not counted: its seas carry nothing.
+ */
+export function laneSeasOf(g: Game, to: string): number[] {
+  const out: number[] = [];
+  if (!g.nations[to]) return out;
+  for (const row of RES.lanes) {
+    if (row.to !== to || !row.closes) continue;
+    const stop = laneStopBy(g, row);
+    if (stop && stop.by !== 'sea') continue;
+    for (const k of row.zones) { const z = zoneOf(g, k); if (z >= 0 && !out.includes(z)) out.push(z); }
   }
   return out;
 }

@@ -129,6 +129,51 @@ namespace LandArmour
 		}
 	}
 
+	void PointsOf(const LandKit::Model& M, const LandKit::FarSplit& Split, const LandKit::FarPiece& Piece, Points& Out, std::vector<uint8_t>& OutColours)
+	{
+		for (std::vector<float>& P : Out.Pair)
+		{
+			P.clear();
+		}
+		OutColours.clear();
+		Points One;
+		for (const int B : Piece.Bodies)
+		{
+			const LandKit::Mesh& Drawn = Split.Level(M, B);
+			const bool bNear = Split.StandIn[static_cast<size_t>(B)] != 0;
+			PointsOf(M, M.Bodies[static_cast<size_t>(B)], Drawn, One);
+			const std::vector<uint8_t>& Paint = Drawn.Clean.size() == Drawn.Colours.size() ? Drawn.Clean : Drawn.Colours;
+			for (size_t K = 0; K < Drawn.Count(); ++K)
+			{
+				// (a point past the file's own is a mark's)
+				const bool bMark = K >= Drawn.Paints.size();
+				const bool bLies = !bNear && !bMark && Drawn.Spots.size() > K * 2 + 1 && (Drawn.Spots[K * 2] > 0.0f || Drawn.Spots[K * 2 + 1] > 0.0f);
+				OutColours.insert(OutColours.end(), { Paint[K * 4], Paint[K * 4 + 1], Paint[K * 4 + 2], static_cast<uint8_t>(bLies ? 255 : bMark ? 114 : 57) });
+			}
+			for (size_t P = 0; P < 4; ++P)
+			{
+				Out.Pair[P].insert(Out.Pair[P].end(), One.Pair[P].begin(), One.Pair[P].end());
+			}
+		}
+	}
+
+	void FarPictures(const LandKit::Model& M, std::vector<std::vector<uint8_t>> (&Out)[3])
+	{
+		std::vector<uint8_t> Lean = M.Flat.Lean;
+		std::vector<uint8_t> Of(256, static_cast<uint8_t>(Plain));
+		for (size_t I = 0; I < std::min<size_t>(M.PaintNames.size(), Of.size()); ++I)
+		{
+			Of[I] = static_cast<uint8_t>(StuffOf(M.PaintNames[I]));
+		}
+		for (size_t K = 3; K < Lean.size(); K += 4)
+		{
+			Lean[K] = Of[Lean[K]];
+		}
+		Out[0] = LandFarSkin::Copies(M.Flat.Size, M.Flat.Paint, false);
+		Out[1] = LandFarSkin::Copies(M.Flat.Size, M.Flat.Dirt, false);
+		Out[2] = LandFarSkin::Copies(M.Flat.Size, Lean, true);
+	}
+
 	void DirtFar(LandKit::Model& Look, const Field& On)
 	{
 		using namespace LandArmourChipCpp;
@@ -164,6 +209,10 @@ namespace LandArmour
 		for (LandKit::Body& B : Look.Bodies)
 		{
 			LandKit::Mesh& M = B.Far;
+			if (!Look.Flat.Empty())
+			{
+				M.Clean = M.Colours; // (what has no place on her far sheet is dirtied by the chip, from this)
+			}
 			const bool bRolls = B.bTrack || std::find(Look.Wheels.begin(), Look.Wheels.end(), B.Part) != Look.Wheels.end();
 			const float Hub = B.bTrack ? 0.30f : static_cast<float>(B.Pivot.Z) * 0.85f;
 			for (size_t K = 0; K < M.Count(); ++K)

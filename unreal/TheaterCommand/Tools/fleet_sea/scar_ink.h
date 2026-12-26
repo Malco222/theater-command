@@ -5,6 +5,7 @@
 // "shipplates"), the same way: Battle/ShipPlateInk.inl's own text.
 #include "Battle/ShipPlateCore.h"
 #include "Battle/ShipScarCore.h"
+#include "Battle/ShipSeaCore.h"
 
 #include <vector>
 
@@ -18,4 +19,8 @@ namespace ScarInk
 	 * Foot: how many metres of her a point of the picture covers along each of her three ways. Lean: what her facing leans by, in
 	 * her own frame. Plates, Strakes: ShipPlateCore's. */
 	void Plate(const float (&At)[3], const float (&Face)[3], const float (&Foot)[3], float (&Paint)[3], float (&Finish)[2], float (&Lean)[3], int Kind, int Piece, const ShipPlateCore::Four& Plates, const ShipPlateCore::Four& Strakes);
+	/** The sea's light on it and the wet along her waterline (the row "shipsealight"; Battle/ShipSeaInk.inl's own text), laid
+	 * after the plating. Sun: toward the sun, in her frame. Light, Glow: ShipSeaCore's. Wets Paint and Finish in place; Gives:
+	 * what the paint sends on of the light off the water, to be added to what the lamps give (times the paint left at the end). */
+	void Sea(const float (&At)[3], const float (&Face)[3], const float (&Sun)[3], float (&Paint)[3], float (&Finish)[2], float (&Gives)[3], int Kind, float Pixel, float HalfLong, const ShipSeaCore::Four& Light, const ShipSeaCore::Four& Glow, float Now);
 }

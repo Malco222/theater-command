@@ -1,6 +1,7 @@
 #include "Campaign/CampaignCameraPawn.h"
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignFilmLook.h"
+#include "Campaign/TheaterSpeed.h"
 
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -231,8 +232,15 @@ void ACampaignCameraPawn::Tick(float DeltaSeconds)
 		TargetFocus.Y = FMath::Clamp(TargetFocus.Y, bBoxed ? BoundsMin.Y : -HalfExtent.Y, bBoxed ? BoundsMax.Y : HalfExtent.Y);
 	}
 
-	Focus = FMath::VInterpTo(Focus, TargetFocus, DeltaSeconds, Glide > 0.0f ? Glide : (bHurry ? 26.0f : 9.0f));
-	Zoom = FMath::FInterpTo(Zoom, TargetZoom, DeltaSeconds, Glide > 0.0f ? Glide : (bHurry ? 20.0f : 8.0f));
+	// (Speed: tc.Speed.SteadyGlide. A calm travel is not eaten by a frame that stood still: see TheaterSpeed::GlideStep.)
+	float Ease = DeltaSeconds;
+	if (Glide > 0.0f)
+	{
+		TheaterSpeed::NoteGlide(DeltaSeconds, FVector::Dist2D(Focus, TargetFocus), GetDistance(), Glide);
+		Ease = TheaterSpeed::GlideStep(DeltaSeconds);
+	}
+	Focus = FMath::VInterpTo(Focus, TargetFocus, Ease, Glide > 0.0f ? Glide : (bHurry ? 26.0f : 9.0f));
+	Zoom = FMath::FInterpTo(Zoom, TargetZoom, Ease, Glide > 0.0f ? Glide : (bHurry ? 20.0f : 8.0f));
 	Yaw = FMath::FInterpTo(Yaw, TargetYaw, DeltaSeconds, 9.0f);
 	Tilt = FMath::FInterpTo(Tilt, TargetTilt, DeltaSeconds, 9.0f);
 	ApplyView();

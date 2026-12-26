@@ -108,6 +108,6 @@ export function battlePoints(kind: FightKind, divs: number, guns: number): numbe
 
 /** One sentence for a report: what this hit did to the town and where it now stands. */
 export function damageWords(name: string, added: number, now: number): string {
-  const pct = (x: number): string => `${x < 1 ? '<1' : Math.round(x)}%`;
+  const pct = (x: number): string => (x < 1 ? 'less than 1%' : `${Math.round(x)}%`);
   return `${name} took ${pct(added)} more damage and is now ${pct(now)} in ruins: its factories and its pay are down by as much until it is repaired.`;
 }

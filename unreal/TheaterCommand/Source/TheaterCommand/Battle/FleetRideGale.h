@@ -121,8 +121,8 @@ namespace FleetRideGale
 	 * model's waterline (metres), WaistOut and SternOut how far out from her middle line those edges are (metres; a boat's
 	 * casing where her men stand, BoatDeck::Edge). Long and Beam: the model's (or her class's); Speed: her class's in the
 	 * show (a fleet destroyer's 14 m/s, a surfaced boat's 7) or the month's sub scene's (escorts 7.7 to 8.2 m/s).
-	 * Trim: [SHOW] how far under her model's waterline the game draws her at rest: a surfaced boat rides at trim awash,
-	 * ConvoyLooksCore's StepBoat lowering her model by its casing's height over DeckAwash (0.5 m) unless her tanks are blown
+	 * Trim: [SHOW] how far under her model's waterline the game draws her at rest: a surfaced boat rides low,
+	 * ConvoyLooksCore's StepBoat lowering her model by its casing's height over SurfacedDeck (1.2 m) unless her tanks are blown
 	 * (forced up, or striking), when she rides at her model's waterline; a ship 0. gale_test runs StepBoat and fails if
 	 * these have moved.
 	 * [MODEL] the lowest deck there in the model file (gale_decks.py measures it again: within 5 cm). The corvette and the
@@ -146,9 +146,9 @@ namespace FleetRideGale
 		{ "destroyer (GER)", "Destroyer_GER", 123.0, 11.8, 14.0, 7.751, 3.62, 3.62, 5.9, 4.37, false, 0.0 },
 		{ "frigate (River class) [EST decks]", "", 91.9, 11.1, 8.2, 6.0, 3.5, 2.4, 5.55, 4.1, false, 0.0 },
 		{ "corvette (Flower class) [EST decks]", "", 62.5, 10.1, 7.7, 5.0, 2.0, 2.0, 5.05, 3.7, false, 0.0 },
-		{ "U-boat surfaced (Type VIIC)", "Submarine_GER", 67.0, 6.2, 7.0, 2.194, 1.52, 1.52, 1.2, 0.85, true, 1.27 },
-		{ "submarine surfaced (USA)", "Submarine_USA", 95.0, 8.3, 7.0, 3.595, 2.42, 2.42, 1.9, 1.35, true, 2.1 },
-		{ "submarine surfaced (any other navy)", "Submarine", 80.0, 7.0, 7.0, 2.575, 1.82, 1.82, 1.5, 1.05, true, 1.5 },
+		{ "U-boat surfaced (Type VIIC)", "Submarine_GER", 67.0, 6.2, 7.0, 2.194, 1.52, 1.52, 1.2, 0.85, true, 0.57 },
+		{ "submarine surfaced (USA)", "Submarine_USA", 95.0, 8.3, 7.0, 3.595, 2.42, 2.42, 1.9, 1.35, true, 1.4 },
+		{ "submarine surfaced (any other navy)", "Submarine", 80.0, 7.0, 7.0, 2.575, 1.82, 1.82, 1.5, 1.05, true, 0.8 },
 	};
 	inline constexpr int DeckCount = static_cast<int>(sizeof(Decks) / sizeof(Decks[0]));
 	/** [EST] The speed a ship is slowed to in a gale when she heaves to or keeps steerage way (m/s): the freeboard tests run
@@ -179,14 +179,14 @@ namespace FleetRideGale
 		{ { 0.0000, 0.0000, 0.0000 }, { 0.0000, 0.0044, 0.0094 }, { 0.0000, 0.0000, 0.0000 } }, // destroyer (GER)
 		{ { 0.0000, 0.0000, 0.0000 }, { 0.0000, 0.0019, 0.0119 }, { 0.0056, 0.0300, 0.0475 } }, // frigate (River class) [EST decks]
 		{ { 0.0000, 0.0000, 0.0000 }, { 0.0413, 0.0994, 0.1487 }, { 0.0119, 0.0575, 0.1081 } }, // corvette (Flower class) [EST decks]
-		{ { 0.2425, 0.2744, 0.3119 }, { 0.4106, 0.4506, 0.4700 }, { 0.4250, 0.4650, 0.4494 } }, // U-boat surfaced (Type VIIC)
-		{ { 0.1369, 0.2050, 0.2537 }, { 0.4113, 0.4431, 0.4669 }, { 0.4037, 0.4531, 0.4412 } }, // submarine surfaced (USA)
-		{ { 0.2181, 0.2575, 0.3013 }, { 0.3912, 0.4325, 0.4569 }, { 0.3956, 0.4519, 0.4275 } }, // submarine surfaced (any other navy)
+		{ { 0.1019, 0.1631, 0.1981 }, { 0.1606, 0.2206, 0.2737 }, { 0.1306, 0.2544, 0.2525 } }, // U-boat surfaced (Type VIIC)
+		{ { 0.0506, 0.1100, 0.1531 }, { 0.1544, 0.2156, 0.2775 }, { 0.1256, 0.2631, 0.2544 } }, // submarine surfaced (USA)
+		{ { 0.0950, 0.1562, 0.1925 }, { 0.1481, 0.2119, 0.2619 }, { 0.1187, 0.2500, 0.2300 } }, // submarine surfaced (any other navy)
 	};
 	/**
 	 * [TEST] The same at the show's cap, 13.8 m/s (Beaufort 6.48, the most wind below Beaufort 7; its sea the show's own,
 	 * fully raised, 4.00 m, which is the sea the scene draws there): bow, waist, stern. Step 5's own check below Beaufort 7
-	 * (amended 25 November) pins boats and corvettes as measured: a boat at trim awash is meant to wash, and a corvette's
+	 * (amended 25 November) pins boats and corvettes as measured: a boat at her low trim is meant to wash, and a corvette's
 	 * waist is wet a little. Destroyers' forecastles, waists and quarterdecks stay dry here (gale_test checks it, and at
 	 * 12.3 m/s). Pinned as GreenMost is.
 	 */
@@ -201,8 +201,8 @@ namespace FleetRideGale
 		{ 0.0000, 0.0000, 0.0000 }, // destroyer (GER)
 		{ 0.0000, 0.0000, 0.0000 }, // frigate (River class) [EST decks]
 		{ 0.0000, 0.0169, 0.0031 }, // corvette (Flower class) [EST decks]
-		{ 0.1919, 0.3937, 0.3794 }, // U-boat surfaced (Type VIIC)
-		{ 0.1006, 0.3856, 0.3506 }, // submarine surfaced (USA)
-		{ 0.1744, 0.3625, 0.3513 }, // submarine surfaced (any other navy)
+		{ 0.0737, 0.1169, 0.1062 }, // U-boat surfaced (Type VIIC)
+		{ 0.0356, 0.1150, 0.1050 }, // submarine surfaced (USA)
+		{ 0.0663, 0.1031, 0.0981 }, // submarine surfaced (any other navy)
 	};
 }

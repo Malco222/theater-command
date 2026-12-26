@@ -803,6 +803,25 @@ namespace LandScape
 			}
 	}
 
+	void Without(LandField::BaseMesh& M, const Tone& Of)
+	{
+		for (LandField::Mesh* Each : { &M.Near, &M.Mid, &M.Far })
+		{
+			const auto Is = [Each, &Of](uint32_t P) {
+				const LandField::Rgb8& C = Each->Colours[P];
+				return std::fabs(C.R - Of.R) <= 5.0 && std::fabs(C.G - Of.G) <= 5.0 && std::fabs(C.B - Of.B) <= 5.0;
+			};
+			std::vector<uint32_t> Left;
+			Left.reserve(Each->Triangles.size());
+			for (size_t T = 0; T + 2 < Each->Triangles.size(); T += 3)
+			{
+				const uint32_t* const Tri = &Each->Triangles[T];
+				if (!Is(Tri[0]) || !Is(Tri[1]) || !Is(Tri[2])) Left.insert(Left.end(), Tri, Tri + 3);
+			}
+			Each->Triangles.swap(Left);
+		}
+	}
+
 	void ThornBush(LandField::BaseMesh& M, uint64_t BushSeed, const Tone& Foot, const Tone& Leaf)
 	{
 		M.Near = LandField::Mesh();

@@ -93,6 +93,27 @@ int main()
 		+ std::to_string(Over) + " over a report, " + std::to_string(FarOff) + " far off");
 	const Box Full = Place(200.0, 100.0, 180.0, 50.0, { 0.0, 0.0, 300.0, 200.0 }, { { 0.0, 0.0, 300.0, 200.0 } });
 	Check(Full.Left >= 0.0 && Full.Right <= 300.0 && Full.Top >= 0.0 && Full.Bottom <= 200.0, "no place free: inside all the same");
+	// The attacks he sent in, for the after card (row `nexttime`): each once, with what stood by his pointer the first time.
+	Ledger Book;
+	const Read Costly = { Word::Costly, 1.8, 2, 0 }, Good = { Word::Good, 0.6, 0, 0 }, Dear = { Word::Dear, 3.0, 4, 1 };
+	Check(Book.Sent() == 0 && Book.Bad() == 0, "nothing sent, nothing told");
+	Book.Took({ 1, 2 }, 7, &Costly);
+	Book.Took({ 2, 1 }, 7, &Good);
+	Check(Book.Sent() == 1 && Book.Bad() == 1, "the same units at the same enemy again are one attack, and the first word stands");
+	Book.Took({ 1 }, 7, &Good);
+	Book.Took({ 1, 2 }, 8, &Dear);
+	Check(Book.Sent() == 3 && Book.Bad() == 2, "other units, or another enemy, are another");
+	Book.Took({ 3 }, 9, nullptr);
+	Check(Book.Sent() == 4 && Book.Bad() == 2, "one sent before the answer is counted, and not blamed");
+	Book.Heard({ 4 }, 9, Dear);
+	Book.Heard({ 3 }, 8, Dear);
+	Check(Book.Sent() == 4 && Book.Bad() == 2, "an answer about another pair changes nothing");
+	Book.Heard({ 3 }, 9, Dear);
+	Book.Heard({ 3 }, 9, Good);
+	Check(Book.Sent() == 4 && Book.Bad() == 3, "its own answer, once it is there, is its word for good");
+	Book.Took({}, 9, &Dear);
+	Book.Took({ 5 }, -1, &Dear);
+	Check(Book.Sent() == 4, "nobody sent, or at nobody: no attack");
 	std::printf("land odds: %d checked, %d failed\n", Checked, Failed);
 	return Failed ? 1 : 0;
 }

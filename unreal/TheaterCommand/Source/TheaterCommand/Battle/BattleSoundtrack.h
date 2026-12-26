@@ -4,8 +4,12 @@
 #include "Battle/BattleScore.h"
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "HAL/PlatformTime.h"
 #include "Sound/SoundEffectSubmix.h" // (whole, for the strong pointer below: a file that only names the class does not compile)
 #include "UObject/StrongObjectPtr.h"
+
+#include <atomic>
+#include <vector>
 
 class ACampaignGameMode;
 class UAudioComponent;
@@ -41,6 +45,37 @@ namespace BattleSoundtrack
 	};
 	/** score.json's text (empty where it is missing) and the engine's numbers out of it; read once a battle. */
 	FNumbers Read(FString& OutText);
+
+	/** A recording's file, Content/Data/Score/<Name>.ogg, whole. On any thread. */
+	bool ReadBytes(const FString& Name, std::vector<uint8_t>& Out);
+
+	inline float FromDb(double Db) { return static_cast<float>(FMath::Pow(10.0, Db / 20.0)); }
+
+	/** What making the frames costs the sound threads, for the log. */
+	struct FCost
+	{
+		std::atomic<int64> Bites{ 0 }, Frames{ 0 }, Cycles{ 0 }, Longest{ 0 };
+
+		void Add(uint64 From, int32 InFrames)
+		{
+			const int64 Took = static_cast<int64>(FPlatformTime::Cycles64() - From);
+			Bites.fetch_add(1, std::memory_order_relaxed);
+			Frames.fetch_add(InFrames, std::memory_order_relaxed);
+			Cycles.fetch_add(Took, std::memory_order_relaxed);
+			if (Took > Longest.load(std::memory_order_relaxed))
+			{
+				Longest.store(Took, std::memory_order_relaxed);
+			}
+		}
+
+		FString Say() const
+		{
+			const double Seconds = static_cast<double>(Frames.load(std::memory_order_relaxed)) / BattleScore::Rate;
+			const double Ms = FPlatformTime::ToMilliseconds64(static_cast<uint64>(Cycles.load(std::memory_order_relaxed)));
+			return FString::Printf(TEXT("%.0f s made in %lld bites, %.2f ms of work a second of sound, the longest bite %.2f ms"), Seconds, Bites.load(std::memory_order_relaxed),
+				Seconds > 0.0 ? Ms / Seconds : 0.0, FPlatformTime::ToMilliseconds64(static_cast<uint64>(Longest.load(std::memory_order_relaxed))));
+		}
+	};
 
 	/** How far a near blast has the battle's beds dipped at Now (real seconds), dB: the deep battle sounds' own dip (row
 	 * "deepsound": the land mixer's DeepDip, the sea kit's Deep.Dip) in a version of the game that has them, else 0. */

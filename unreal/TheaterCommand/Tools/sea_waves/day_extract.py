@@ -135,7 +135,7 @@ def main():
              "SunElevation = FMath::Clamp(SunElevation, 12.0, 70.0);")
         out.own("\tOutHour = Hour;\n\tOutFrom = SunAzimuth;\n\tOutUp = SunElevation;\n}")
         # (the filmed skies, row "seaclouds": never up here, so its shares of the lamps and the haze are one)
-        out.own("static const bool bFilmDay = false;\nstatic const FFilmDayStandIn FilmDay;")
+        out.own("static const bool bFilmDay = false, bFilmNight = false;\nstatic const FFilmDayStandIn FilmDay;")
         # TakeTheRoom's fog
         out.own("inline void RoomFog(UExponentialHeightFogComponent* Fog, double UnitsPerMetre)\n{")
         take("run", "sea", "Fog->SetStartDistance(2000.0f * static_cast<float>(UnitsPerMetre));", "BattleLook::AirHaze(*Fog, UnitsPerMetre);")

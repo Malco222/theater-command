@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The sea battle's own GatherWakes, LayFoam, LayOil, LayRealSea and LightRealSea, cut out of Battle/SeaBattle.cpp for scene_test.cpp.
+"""The sea battle's own GatherWakes, LayFoam, LayOil, TakeSeaScars, LayRealSea and LightRealSea, cut out of Battle/SeaBattle.cpp for scene_test.cpp.
 
 Tools/sea_waves/marks_extract.py does the cutting (each piece found exactly once, with a #line back to the game's file);
 this asks it for the real water's pieces beside the ones they stand on.
@@ -32,6 +32,7 @@ marks_extract.BODIES = [
     "SeaOil::Wind ASeaBattle::OilWind() const",
     "void ASeaBattle::LayOil()",
     "void ASeaBattle::LayFoam(",
+    "void ASeaBattle::TakeSeaScars(",
     "void ASeaBattle::LayRealSea()",
     "void ASeaBattle::LightRealSea()",
 ]

@@ -106,7 +106,11 @@ describe('a cut-off island garrison withers and is never a free prize (ruling 17
     // It cannot attack, march or sail, and no ship lifts it off: the card and the refused order say why.
     expect(whyNotOrder(g, c)).toBe(WITHERED);
     expect(corpsMood(g, c).restLine).toBe('Cut off and out of stores. It has withered to a quarter of its strength and holds on there. It gets no rest and no drafts, and cannot attack, until stores reach it by sea.');
-    expect(whyNotShip(g, c, g.byName['Truk'])).toBe('Only a corps that has not moved this month can embark.');
+    // (The Pacific playtest of 24 December 2026, A57: both refusals read "has not moved this month" for a corps that had
+    // stood eight months. They give the card's reason, with its name.)
+    const HELD = 'Kwajalein garrison (a test row) is cut off and out of stores on Kwajalein: it cannot attack, march or sail until stores reach it by sea.';
+    expect(whyNotShip(g, c, g.byName['Truk'])).toBe(HELD);
+    expect(whyNotLand(g, [c], g.byName['Wake'])).toBe(HELD);
     expect(evacuate(g, c)).toBe(false);
     expect(whyNotEvacuate(g, c)).toBe('Kwajalein garrison (a test row) is cut off and out of stores on Kwajalein: it cannot be lifted off until stores have reached it by sea.');
     // It stood where it was, and its works are its own still: a garrison with no moves left is not one that marched.

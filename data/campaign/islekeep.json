@@ -1,0 +1,8 @@
+{
+  "_about": "Taken islands keep a guard (src/campaign/islekeep.ts and heldisles.ts, the switch 'islekeep'; release 2, 25 December 2026): the grand campaign on the whole-world map. A computer staff's ships take nobody from an island its side took in the war while what stays there is less than a guard the enemy must stop for, and they relieve an island of its own that stands short of it before they land anybody anywhere. No number of its own decides how large that guard is: it is the strongest wave the enemy has standing in one harbour within a landing's reach (navy.json landing.range), as the island's holder reckons it and no more than the island has room for, times the share at which that wave, fighting from its boats (navy.json landing.assault), would not have the odds a staff asks of its own landings (open.json descent.odds). This file holds the rule's words alone.",
+  "says": {
+    "on": "Taken islands keep a guard: a computer country's landing force stays on an island it has taken until the men left there could stop the strongest landing the enemy has within reach.",
+    "off": "Taken islands keep a guard is switched off: a landing force sails on at once and leaves a small base detachment behind, as before.",
+    "no": "Taken islands keep a guard is a rule of the grand campaign on the whole world."
+  }
+}

@@ -12,15 +12,23 @@
 // - aces: named aces and veteran bomber crews ("some way to see when an ace is in the battle or a veteran bombing
 //   crew ... perform better ... distinct difference"): an ace scores at his own, higher rate and is named when he scores
 //   and if he falls; a veteran crew's gunners shoot straighter and the crew holds on through damage (aces.ts).
+// - rejoin (25 December 2026; Brian, 24 December: "making sure the gameplay during the battles is easy and fun yet
+//   realistic"): a fighter group in the player's hand whose task is over takes up the next by itself: one he sent at an
+//   enemy goes back to its bombers once that enemy is beaten, a defender's turns on the next raider (sim.ts takeUp).
+// - crash: an aircraft going down out of control through a tight box of bombers may run into one and take her down too,
+//   a loss on top of what the guns brought down, unless her pilots see it coming in time to push clear (Brian, 25
+//   December 2026: "if a plane is spiring out of of formation and going down it can hit and take down another plane",
+//   "have the other planes aware and try to avoid if possible", "enemy planes going down can take out bombers to if
+//   they cant control it"; crash.ts).
 //
 // The 3D game's Battle rules card sets them once a battle (TC.airRules, the battle bridge; rows flyRealUnits,
-// flyDayLuck and flyAces, shipped on in Release2Ship.cpp). A cloud run or a test can force them by TC_AIRRULES in its
-// environment or (globalThis as any).TC_AIRRULES = 'units,day,aces' (a comma list), as TC_FLY forces the raid kinds.
+// flyDayLuck, flyAces, flyRejoin and flyCrashes; which are shipped on is in Release2Ship.cpp). A cloud run or a test can force them by TC_AIRRULES in its
+// environment or (globalThis as any).TC_AIRRULES = 'units,day,aces,rejoin,crash' (a comma list), as TC_FLY forces the raid kinds.
 
-export type AirRule = 'units' | 'day' | 'aces';
-export const AIR_RULES: AirRule[] = ['units', 'day', 'aces'];
+export type AirRule = 'units' | 'day' | 'aces' | 'rejoin' | 'crash';
+export const AIR_RULES: AirRule[] = ['units', 'day', 'aces', 'rejoin', 'crash'];
 
-let set: Record<AirRule, boolean> = { units: false, day: false, aces: false };
+let set: Record<AirRule, boolean> = { units: false, day: false, aces: false, rejoin: false, crash: false };
 
 /**
  * The switches: given some, sets those (the others keep what they were); either way answers which are on now, the
@@ -38,5 +46,5 @@ export const airRuleOn = (k: AirRule): boolean => airRules()[k];
 
 /** Every switch back off (the tests' own reset). */
 export function airRulesOff(): void {
-  set = { units: false, day: false, aces: false };
+  set = { units: false, day: false, aces: false, rejoin: false, crash: false };
 }

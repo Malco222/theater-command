@@ -71,19 +71,34 @@ int main(int Count, char** Words)
 		Same(At.Word, "NO LOSSES YET", "nothing lost yet");
 		Check(At.Way == 0, "nobody ahead yet");
 		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 0, "German", true, 0, 0, -1);
-		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are still to fall", "the raid behind, its bombs aboard");
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are still to fall", "its bombs aboard: the losses, no verdict yet");
+		Check(At.Way == 0, "nobody ahead while the bombs are still to count");
 		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 1, "American", true, 0, 0, -1);
-		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 1, American 16" + Dot + "The bombs are still to fall", "the same to the defender");
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 1, American 16" + Dot + "The bombs are still to fall", "the same to the defender");
+		// (no clock on the raid, nothing falling: the rules' scale as it stands)
+		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 0, "German", false, 0, 0, -1);
+		Check(At.Word == "BEHIND SO FAR" && At.Way == -1, "behind where no bombs are to come");
+		// (a fight for the sky has no bombs to wait for)
+		At = StandingOf(Over("superiority", "Kent"), Lost(16, 1, 0.0, 0.42), 0, "German", true, 0, 0, -1);
+		Check(At.Word == "BEHIND SO FAR" && At.Way == -1, "a fight for the sky is weighed at once");
 		// (Midway: fewer enemy aircraft down than his, and ahead by the carriers alone. The ships are said)
 		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 3", "ahead by the ships");
+		// (the film critic's A7, 25 December 2026: a carrier lost to fire floats upright under her flames to the battle's end,
+		// and the plate said "sunk: 1" over her. She is ablaze; "sunk" is kept for the ends that go under)
+		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1, false, 1);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 2, ablaze: 1", "a ship that burns out is not told as sunk");
+		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, false, 1);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 1, ablaze: 1", "the one ship lost is ablaze: no word of a sinking");
+		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, false, 5);
+		Check(At.Why.find("sunk") == std::string::npos && At.Why.find("ablaze: 1") != std::string::npos, "never more ablaze than lost");
 		// (what the bombs did still to be seen: said so, and no more)
 		At = StandingOf(Fleet, Lost(25, 6, 0.0, 0.46), 0, "Japanese", false, 0, 0, -1, true);
-		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "The attack on the ships is going in", "the torpedoes on their way");
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "The attack on the ships is going in", "the torpedoes on their way");
 		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, true);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 1, sunk: 1", "the first of them down");
 		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 0, "German", false, 0, 0, -1, true);
-		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are falling", "the bombs on their way down");
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are falling", "the bombs on their way down");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 0, "German", false, 0, 0, 1);
 		Check(At.Word == "YOU LOST" && At.Way == -1, "the raid lost");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 1, "American", false, 0, 0, 1);
@@ -122,6 +137,14 @@ int main(int Count, char** Words)
 		Heard.Say("contact", "Dawn Flight is in a fight.", 0, 1, true);
 		Heard.Say("contact", "Dusk Flight is in a fight.", 0, 2, true);
 		Heard.Say("contact", "Red Flight is in a fight.", 1, 7, false);
+		{
+			AirHudWords::Feed Back;
+			Back.Say("air:back", "Dawn Flight goes back to the bombers.", 0, 1, true);
+			Check(AirHudWords::LineOf(AirHudWords::Newest(Back.Lines(), 1).front(), "Dawn Flight") == "Dawn Flight goes back to the bombers.", "one squadron back in its own words");
+			Back.Say("air:back", "Dusk Flight goes back to the bombers.", 0, 2, true);
+			const std::string Both = AirHudWords::LineOf(AirHudWords::Newest(Back.Lines(), 1).front(), "Dusk Flight");
+			Check(Both == "2 of your squadrons go back to the bombers.", "two in one line: " + Both);
+		}
 		Check(Heard.Lines().size() == 4, "a kind of news is a line for each side");
 		if (Heard.Lines().size() == 4)
 		{
@@ -155,6 +178,19 @@ int main(int Count, char** Words)
 		Check(Seen.size() > 16, "the screen names its buttons: " + std::to_string(Seen.size()));
 		for (const std::string& One : Seen) Check(!AirHudWords::HintOf(One).empty(), "no sentence for " + One);
 		Check(AirHudWords::HintOf("group:3").empty(), "a card has none");
+		// (what an order does, the row flyOrderWords: only orders of the screen's own, short enough for the line over them, and
+		// a defender, who has no bombers of his own, is told of none)
+		for (const char* One : { "close", "ahead", "hunt", "hold", "low" })
+		{
+			Check(Seen.count(One) == 1, std::string("the screen has the order ") + One);
+			for (const bool bDefends : { false, true })
+			{
+				const std::string Says = AirHudWords::OrderSays(One, bDefends);
+				Check(!Says.empty() && Says.back() == '.' && Says.size() <= 110, std::string("what it does, in one line: ") + One + ": " + Says);
+			}
+		}
+		Check(AirHudWords::OrderSays("hunt", true).find("They leave the bombers") == std::string::npos && AirHudWords::OrderSays("hold", true).find("bombers") == std::string::npos, "a defender has no bombers to leave");
+		Check(AirHudWords::OrderSays("group:3", false).empty() && AirHudWords::OrderSays("map", false).empty(), "a button that is no order has none");
 	}
 	// ---- What the thing under the pointer is for: told once the pointer rests on it, long enough to read, then gone. ----
 	{
@@ -225,6 +261,28 @@ int main(int Count, char** Words)
 				Check(Cards.size() == 12, Raid[0] + ": " + std::to_string(Cards.size()) + " of 12 cards tell theirs apart in " + std::to_string(Room) + " letters");
 			}
 		}
+	}
+	// ---- The after card's long lists of squadrons ----
+	{
+		using AirHudWords::ShortLists;
+		std::vector<std::string> Names = { "German I./JG 2", "I./JG 2", "II./JG 2", "III./JG 2", "Jagdgruppe 1", "1st Fighter Aviation Regiment (1 of 3)", "1st Fighter Aviation Regiment (2 of 3)" };
+		for (int K = 1; K <= 7; ++K) Names.push_back("8th Guards Division, " + std::to_string(K) + "th Regiment");
+		const auto All = [](int From, int To)
+		{
+			std::string Out;
+			for (int K = From; K <= To; ++K) Out += (K == From ? "" : K == To ? " and " : ", ") + std::string("the 8th Guards Division, ") + std::to_string(K) + "th Regiment";
+			return Out;
+		};
+		Same(ShortLists("The escort: " + All(1, 7) + " came late to the rendezvous and " + All(2, 6) + " missed it.", Names),
+			"The escort: the 8th Guards Division, 1th Regiment, the 8th Guards Division, 2th Regiment, the 8th Guards Division, 3th Regiment and 4 more came late to the rendezvous and "
+			"the 8th Guards Division, 2th Regiment, the 8th Guards Division, 3th Regiment, the 8th Guards Division, 4th Regiment and 2 more missed it.", "both lists of the escort's line cut short");
+		const std::string Four = "The escort: " + All(1, 4) + " came late to the rendezvous.";
+		Same(ShortLists(Four, Names), Four, "a list of four stays");
+		Same(ShortLists("On the day, well led: III./JG 2, the 1st Fighter Aviation Regiment (2 of 3), I./JG 2, II./JG 2 and the Jagdgruppe 1; ragged: the 1st Fighter Aviation Regiment (1 of 3).", Names),
+			"On the day, well led: III./JG 2, the 1st Fighter Aviation Regiment (2 of 3), I./JG 2 and 2 more; ragged: the 1st Fighter Aviation Regiment (1 of 3).", "names with and without the article");
+		const std::string Other = "The raid cost you 38 fighters and 45 bombers, and the Germans lost 108 fighters.";
+		Same(ShortLists(Other, Names), Other, "a line with no list stays");
+		Same(ShortLists(Four, {}), Four, "and with no names known");
 	}
 	if (Failures) std::printf("%d failures\n", Failures);
 	else std::printf("PASS: the plainer air battle screen's words\n");

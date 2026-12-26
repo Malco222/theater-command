@@ -16,7 +16,9 @@
 #include "Battle/ShipCrew.h"
 #include "Battle/ShipFineMesh.h"
 #include "Battle/ShipFireMouths.h"
+#include "Battle/ShipEnd.h"
 #include "Battle/ShipPlateCore.h"
+#include "Battle/ShipSeaCore.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
 
@@ -81,12 +83,6 @@ namespace StageParts
 	{
 		X = FMath::Clamp(X, 0.0, 1.0);
 		return X * X * (3.0 - 2.0 * X);
-	}
-
-	static double EaseIn(double X)
-	{
-		X = FMath::Clamp(X, 0.0, 1.0);
-		return X * X;
 	}
 
 	/** The model a campaign class is drawn with (the miniature kit's names: "Battleship:USA" and so on). */
@@ -1065,35 +1061,31 @@ bool AAirStage::SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVect
 	return true;
 }
 
-int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle)
+int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, FVector& InOutAim, FVector& InOutMuzzle, bool& OutHolds)
 {
 	FShip* Ship = Ships.Find(Id);
+	OutHolds = false;
 	if (!Ship || !Ship->Hull || Ship->bGone || Ship->SunkAt >= 0.0 || Ship->bHidden || Ship->File.IsEmpty() || Stream < 0)
 	{
 		return 0;
 	}
-	if (!Ship->LightGuns.IsValid())
+	const int32 Gun = PickLightGun(Id, *Ship, Stream, Now, true, InOutAim, InOutMuzzle, OutHolds);
+	if (Gun > 0 && !OutHolds)
+	{
+		CrewGunFires(Id, Gun);
+	}
+	return Gun;
+}
+
+ShipGunPlaces::Ship& AAirStage::LightGunsOf(FShip& Ship) const
+{
+	if (!Ship.LightGuns.IsValid())
 	{
 		std::vector<ShipGunPlaces::Place> Guns;
-		StageParts::SocketsOf(Ship->File, &Guns);
-		Ship->LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
-		Ship->LightGuns->Served = [this, Id](int N) { return CrewAtGun(Id, N); };
+		StageParts::SocketsOf(Ship.File, &Guns);
+		Ship.LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
 	}
-	// (in her model's frame, metres: her bow its -X, her starboard its -Y, as her sockets are kept; drawn Stretch times that)
-	const FTransform Frame = Ship->Hull->GetComponentTransform();
-	const FVector Fit = Ship->Stretch * UnitsPerMetre;
-	const FVector Row = Frame.InverseTransformPosition(InOutMuzzle), Way = Frame.InverseTransformVectorNoScale(Aim - InOutMuzzle);
-	const int32 Gun = Ship->LightGuns->Of(Stream / 2, -Row.X / Fit.X, -Row.Y / Fit.Y, -Way.X, -Way.Y, Now);
-	if (Gun < 0)
-	{
-		return 0;
-	}
-	const ShipGunPlaces::Place& At = Ship->LightGuns->Places()[static_cast<size_t>(Gun)];
-	CrewGunFires(Id, At.N);
-	// (a mount's second stream a barrel's breadth beside the first)
-	const double Beside = Stream % 2 ? 0.3 / FMath::Max(1.0e-6, FMath::Sqrt(At.WayFore * At.WayFore + At.WayRight * At.WayRight)) : 0.0;
-	InOutMuzzle = Frame.TransformPosition(FVector(-(At.Fore - At.WayRight * Beside), -(At.Right + At.WayFore * Beside), At.Up) * Fit);
-	return At.N;
+	return *Ship.LightGuns;
 }
 
 void AAirStage::TrainGun(int32 Id, const FString& Mount, double Bearing, double Elevation, double Back)
@@ -1372,6 +1364,7 @@ bool AAirStage::Raise(const FString& Key, const FVector2D& Aim, double Turn, con
 		}
 	}
 	ShipMeshes.Reset();
+	DropGunPieces();
 	Ships.Reset();
 	if (Crews.IsValid())
 	{
@@ -2584,6 +2577,8 @@ void AAirStage::PartHull(FShip& Ship)
 		Ship.Guns.Reset();
 		if (Ship.FineHull)
 		{
+			FoldGuns(Ship);
+			Ship.GunsTurn.Reset();
 			Ship.FineHull->SetVisibility(false);
 			Ship.FineHull = nullptr;
 		}
@@ -2789,12 +2784,39 @@ void AAirStage::BurnOil(FShip& Ship, double Now)
 			}
 			// (one that ran on to where she lies grows hers from there: a grown one would hang where she has never been)
 			const float Since = bAblaze && !Ship.bUnderWay ? static_cast<float>(FMath::Max(180.0, Ship.FirstHitAt >= 0.0 ? Now - Ship.FirstHitAt : 0.0)) : 0.0f;
+			Ship.bOilBeside = bLastBreath && !bAblaze && !Ship.bHarbour && !Ship.bDocked;
+			if (Ship.bOilBeside)
+			{
+				// (over her it would be a wall of flames between her and the camera that stays with her until she is under. Her
+				// model's bow is its -X, so her yaw is her heading and half a turn)
+				const double Heading = FMath::DegreesToRadians(Ship.Yaw + 180.0);
+				const double Downwind = FMath::DegreesToRadians(HeadingToYaw(FMath::DegreesToRadians(SeaDownwind) - StageTurn));
+				const double Side = ShipEnd::OilSide(Heading, Downwind + UE_DOUBLE_PI), Reach = 0.6 * Ship.Long;
+				// (the row "sunk": an oval as long as its reach and 0.4 of that across)
+				const FVector Off = FVector(-FMath::Sin(Heading), FMath::Cos(Heading), 0.0) * (Side * ShipEnd::OilOff(Ship.Beam, Ship.Long, 0.2 * Reach) * UnitsPerMetre);
+				Ship.OilAt = GetActorTransform().TransformPosition(Ship.Base + Off);
+				const FVector Lies = GetActorTransform().TransformVectorNoScale(FVector(FMath::Cos(Heading), FMath::Sin(Heading), 0.0)) * (0.5 * Reach);
+				Effects->ShipFire(238000 + Id, Ship.OilAt, static_cast<float>(Reach), TEXT("sunk"), Lies, 0.0f, 0.0, Since);
+				OilLit.Add(Id, Rank);
+				return;
+			}
 			if (StageParts::OilFire(Effects, 238000 + Id, GetActorTransform().TransformPosition(Ship.Base), static_cast<float>(Ship.Long * 0.6), bAblaze ? TEXT("ablaze") : TEXT("sunk"), Since))
 			{
 				OilLit.Add(Id, Rank);
 			}
 		}
 	}
+}
+
+bool AAirStage::OilBeside(int32 Id, FVector& Out) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->bOilBeside || !OilLit.Contains(Id))
+	{
+		return false;
+	}
+	Out = Ship->OilAt;
+	return true;
 }
 
 double AAirStage::WholeShift(int32 Id)
@@ -2966,6 +2988,81 @@ void AAirStage::Explosions(FShip& Ship, double Now)
 	}
 }
 
+double AAirStage::EndSideOf(const FShip& Ship)
+{
+	// (each ship lists to a side of her own: the side she was flooding on, else her look's, else by her id)
+	return Ship.Side != 0.0 ? Ship.Side : (Ship.Given.Id % 2) ? 1.0 : -1.0;
+}
+
+ShipEnd::Hers AAirStage::EndOf(const FShip& Ship)
+{
+	ShipEnd::Hers Is;
+	Is.How = TCHAR_TO_UTF8(*Ship.How);
+	Is.Side = EndSideOf(Ship);
+	// (bow or stern first: her look's, else by the ship; on an even keel, all but level)
+	Is.Down = Ship.End == TEXT("bow") ? 1.0 : Ship.End == TEXT("stern") ? -1.0 : Ship.End == TEXT("even") ? 0.15 * Is.Side : Is.Side;
+	if (Ship.How == TEXT("explode"))
+	{
+		Is.Down = Ship.End == TEXT("aft") ? -1.0 : 1.0;
+	}
+	Is.Roll = Ship.Roll;
+	Is.Beam = Ship.Beam;
+	Is.High = Ship.High;
+	Is.bHarbour = Ship.bHarbour;
+	Is.bTorn = Ship.bTorn;
+	Is.bFlat = Ship.Given.Class == TEXT("cv") || Ship.Given.Class == TEXT("cvl") || Ship.Given.Class == TEXT("cve");
+	return Is;
+}
+
+bool AAirStage::GoesDown(int32 Id, double Now, ShipEnd::Hers& Out, double& OutT, double& OutPace) const
+{
+	const FShip* Ship = Ships.Find(Id);
+	if (!Ship || Ship->bGone || Ship->How.IsEmpty())
+	{
+		return false;
+	}
+	Out = EndOf(*Ship);
+	OutPace = FMath::Max(Ship->Pace, 0.25);
+	OutT = FMath::Max(0.0, Now - Ship->SunkAt) / OutPace;
+	return true;
+}
+
+void AAirStage::Breathe(FShip& Ship, const FVector& At, double T)
+{
+	if (!Effects || Ship.bHarbour || Ship.bDocked)
+	{
+		return;
+	}
+	if (Ship.BreathesAt < 0.0)
+	{
+		const ShipEnd::Air Last = ShipEnd::LastAir(EndOf(Ship), Ship.Long);
+		Ship.BreathesAt = Last.At;
+		Ship.BreathesOver = Last.Where;
+	}
+	if (T < Ship.BreathesAt)
+	{
+		Ship.bBreathed = false; // (a clock run back)
+		return;
+	}
+	if (Ship.bBreathed)
+	{
+		return;
+	}
+	Ship.bBreathed = true;
+	if (T > Ship.BreathesAt + 3.0)
+	{
+		return; // (looked at late: it is over)
+	}
+	// (three to a cruiser's length, over the end that goes last; her model's bow is its -X)
+	const FVector Along = FRotator(0.0, Ship.Yaw, 0.0).RotateVector(FVector::ForwardVector);
+	const int32 Boils = FMath::Clamp(FMath::RoundToInt(Ship.Long / 55.0), 2, 5);
+	for (int32 K = 0; K < Boils; ++K)
+	{
+		const double X = (((K + 0.5) / Boils - 0.5) * 0.4 - Ship.BreathesOver) * Ship.Long;
+		Effects->ShellOfSize(GetActorTransform().TransformPosition(At + Along * (X * UnitsPerMetre)), TEXT("churn_last"), TEXT("water"));
+	}
+}
+
 void AAirStage::MoveShip(FShip& Ship, double Now)
 {
 	if (Ship.bGone || !Ship.Hull)
@@ -2989,59 +3086,14 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 	}
 	// (her end's pace: her look may make it quicker or slower than the stage's own)
 	const double T = FMath::Max(0.0, Now - Ship.SunkAt) / FMath::Max(Ship.Pace, 0.25);
-	// (each ship lists to a side of her own: the side she was flooding on, else her look's, else by her id)
-	const double Side = Ship.Side != 0.0 ? Ship.Side : (Ship.Given.Id % 2) ? 1.0 : -1.0;
+	const double Side = EndSideOf(Ship);
 	// (and goes on from the list, trim and settle she had when her end came)
 	double WasList = 0.0, WasTrim = 0.0, WasSettle = 0.0;
 	Looks.Pose(Ship.Given.Id, Ship.SunkAt, WasList, WasTrim, WasSettle);
-	// How deep she settles in harbour: decks awash on the bottom, as at Battleship Row (about 12 m of water).
-	const double Settle = FMath::Min(Ship.High * 0.3, 11.0);
-	const double Under = Ship.High + 40.0;
-	double Depth = 0.0, Pitch = 0.0, Roll = 0.0, Break = 0.0;
-	if (Ship.How == TEXT("settle"))
-	{
-		Depth = Settle * StageParts::Ease(T / 45.0);
-		Roll = (Ship.Roll >= 0.0 ? FMath::Min(Ship.Roll, 25.0) : 7.0) * Side * StageParts::Ease(T / 45.0);
-		Pitch = 1.5 * StageParts::Ease(T / 45.0);
-	}
-	else if (Ship.How == TEXT("sink"))
-	{
-		// (bow or stern first: her look's, else by the ship; on an even keel, all but level)
-		const double Down = Ship.End == TEXT("bow") ? 1.0 : Ship.End == TEXT("stern") ? -1.0 : Ship.End == TEXT("even") ? 0.15 * Side : Side;
-		Pitch = 14.0 * Down * StageParts::Ease(T / 35.0);
-		Roll = 5.0 * Side * StageParts::Ease(T / 35.0);
-		Depth = Under * StageParts::EaseIn(T / 70.0);
-	}
-	else if (Ship.How == TEXT("capsize"))
-	{
-		Roll = (Ship.bHarbour ? 150.0 : 165.0) * Side * StageParts::Ease(T / 28.0);
-		Depth = Ship.Beam * 0.25 * StageParts::Ease(T / 28.0);
-		if (!Ship.bHarbour)
-		{
-			Depth += Under * StageParts::EaseIn((T - 28.0) / 60.0);
-		}
-	}
-	else if (Ship.How == TEXT("explode") && Ship.bTorn)
-	{
-		// (ShipTorn, below; Depth is only how she is told to be under)
-		Depth = T >= ShipTorn::Seconds ? Ship.High + 30.0 : 0.0;
-	}
-	else if (Ship.How == TEXT("explode"))
-	{
-		// (the forward magazine: she goes down by the bow; the after one, by the stern)
-		Pitch = (Ship.bHarbour ? 5.0 : 20.0) * (Ship.End == TEXT("aft") ? -1.0 : 1.0) * StageParts::Ease(T / (Ship.bHarbour ? 14.0 : 20.0));
-		Depth = Ship.bHarbour ? Settle * 1.1 * StageParts::Ease(T / 14.0) : Under * StageParts::EaseIn(T / 30.0);
-	}
-	else if (Ship.How == TEXT("burn"))
-	{
-		Roll = 4.0 * Side * StageParts::Ease(T / 80.0);
-		Depth = (Ship.bHarbour ? 2.5 : 1.5) * StageParts::Ease(T / 200.0);
-	}
-	else if (Ship.How == TEXT("break"))
-	{
-		Break = (Ship.bHarbour ? 12.0 : 28.0) * StageParts::Ease(T / 25.0);
-		Depth = Ship.bHarbour ? 6.0 * StageParts::Ease(T / 20.0) : (Ship.High + 30.0) * StageParts::EaseIn(T / 40.0);
-	}
+	// (how a ship goes down is Battle/ShipEnd.h's, which the film camera reads too)
+	const ShipEnd::Pose Goes = ShipEnd::Lies(EndOf(Ship), T);
+	double Depth = Goes.Depth, Pitch = Goes.Pitch, Roll = Goes.Roll;
+	const double Break = Goes.Break;
 	Roll += WasList + Ship.WayList + Struck.List;
 	Pitch += WasTrim + Ship.WayTrim + Struck.Trim;
 	Depth += WasSettle - Ship.WayHeave - Struck.Heave;
@@ -3116,6 +3168,10 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		{
 			Boil(-0.5 * Ship.Long, 0.5 * Ship.Long, FMath::Clamp(FMath::RoundToInt(Ship.Long / Shown.FRandRange(25.0f, 30.0f)), 1, 7));
 		}
+	}
+	if (bLastBreath)
+	{
+		Breathe(Ship, At, T);
 	}
 	if (Depth >= Ship.High + 25.0)
 	{
@@ -3494,6 +3550,10 @@ void AAirStage::Advance(double Now)
 	{
 		ShowFine();
 	}
+	if (bGunsTurn)
+	{
+		TurnGuns(Now); // (after her form is chosen, which her pieces go by)
+	}
 	if (bFlags)
 	{
 		ShowFlags();
@@ -3504,18 +3564,64 @@ void AAirStage::Advance(double Now)
 	}
 }
 
+bool AAirStage::EyeNow(FEyeSeen& Out) const
+{
+	const UWorld* Here = GetWorld();
+	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
+	if (!Player || !Player->PlayerCameraManager)
+	{
+		return false;
+	}
+	Player->GetViewportSize(Out.Wide, Out.Tall);
+	if (EyeCut)
+	{
+		Out.At = EyeCut->At;
+		Out.Ahead = EyeCut->Ahead;
+		Out.Lens = EyeCut->Lens;
+		return true;
+	}
+	Out.At = Player->PlayerCameraManager->GetCameraLocation();
+	Out.Ahead = Player->PlayerCameraManager->GetCameraRotation().Vector();
+	Out.Lens = Player->PlayerCameraManager->GetFOVAngle();
+	return true;
+}
+
+void AAirStage::CutTo(const FVector& Eye, const FVector& Ahead, double Lens, double Now, int32 Id, const TArray<TPair<int32, FVector>>& Aims)
+{
+	FEyeSeen Seen;
+	Seen.At = Eye;
+	Seen.Ahead = Ahead;
+	Seen.Lens = Lens;
+	EyeCut = &Seen;
+	ShowNearOrFar();
+	if (FineShips.IsValid())
+	{
+		ShowFine();
+	}
+	if (bGunsTurn)
+	{
+		GunsChosenAt = -1.0; // (others are the nearest now)
+		TurnGuns(Now);
+		GunsAreOn(Id, Aims, Now);
+	}
+	if (Crews.IsValid())
+	{
+		ShowCrews(Now); // (after her guns, which her men stand by)
+	}
+	EyeCut = nullptr;
+}
+
 void AAirStage::ShowNearOrFar()
 {
 	// Each ship with the modeller's two models shows the near one while the camera is within about 15 of her lengths
 	// (a destroyer 1.7 km, a submarine 1 km), the far one past it, with a tenth either way so that she does not flicker
 	// between them at the edge.
-	const UWorld* Here = GetWorld();
-	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
-	if (!Player || !Player->PlayerCameraManager)
+	FEyeSeen Seen;
+	if (!EyeNow(Seen))
 	{
 		return;
 	}
-	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
+	const FVector Eye = Seen.At;
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		FShip& Ship = Pair.Value;
@@ -3564,6 +3670,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	}
 	FineParts.Reset();
 	DropCrews(); // (they stand on these: SetCrews after this)
+	SetGunsTurn(false); // (likewise)
 	FineShips.Reset();
 	FineLimits = ShipFineCore::Limits();
 	FineLimits.NearMost = FMath::Clamp(NearMost, 0, 16);
@@ -3572,7 +3679,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	bWornSteel = bWorn;
 	bScarredSteel = bScarred;
 	bPlatedSteel = bPlated;
-	if (bOn && (bWorn || bScarred || bPlated))
+	if (bOn && (bWorn || bScarred || bPlated || bSeaLitSteel))
 	{
 		WornInk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!WornInk)
@@ -3583,8 +3690,17 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	Looks.KeepMarks(ScarredSteel());
 	if (bOn)
 	{
-		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr);
+		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr, SeaLitSteel());
 	}
+}
+
+bool AAirStage::PaintDecksForTheAir()
+{
+	if (FineShips.IsValid())
+	{
+		FineShips->PaintForTheAir();
+	}
+	return FineShips.IsValid();
 }
 
 UMaterialInterface* AAirStage::FineInk(int32 Id, const FString& Name, double Long)
@@ -3606,7 +3722,48 @@ UMaterialInterface* AAirStage::FineInk(int32 Id, const FString& Name, double Lon
 		Hers->SetVectorParameterValue(TEXT("Plates"), FLinearColor(Laid.X, Laid.Y, Laid.Z, Laid.W));
 		Hers->SetVectorParameterValue(TEXT("Strakes"), FLinearColor(Strakes.X, Strakes.Y, Strakes.Z, Strakes.W));
 	}
+	if (SeaLitSteel())
+	{
+		Hers->SetScalarParameterValue(TEXT("SeaLong"), static_cast<float>(0.5 * Long)); // (without it the ink lays neither light nor wet)
+		TellSeaLight(*Hers, Name);
+	}
 	return Hers;
+}
+
+void AAirStage::TellSeaLight(UMaterialInstanceDynamic& Hers, const FString& Name) const
+{
+	const FShipFineHead* Head = FineShips.IsValid() ? FineShips->Head(Name) : nullptr;
+	const double Key[3] = { SeaKey.R, SeaKey.G, SeaKey.B };
+	const ShipSeaCore::Four Light = ShipSeaCore::LightOf(Key, SeaSun.Z, std::string(TCHAR_TO_UTF8(*Name))), Glow = ShipSeaCore::GlowOf(Key, SeaSun.Z, Head && Head->Beam > 1.0 ? Head->Beam : 20.0);
+	Hers.SetVectorParameterValue(TEXT("SeaSun"), FLinearColor(static_cast<float>(SeaSun.X), static_cast<float>(SeaSun.Y), static_cast<float>(SeaSun.Z), 0.0f));
+	Hers.SetVectorParameterValue(TEXT("SeaLight"), FLinearColor(Light.X, Light.Y, Light.Z, Light.W));
+	Hers.SetVectorParameterValue(TEXT("SeaGlow"), FLinearColor(Glow.X, Glow.Y, Glow.Z, Glow.W));
+}
+
+void AAirStage::SeaLitBy(const UDirectionalLightComponent* Sun)
+{
+	if (!SeaLitSteel() || !Sun)
+	{
+		return;
+	}
+	const FVector Toward = -Sun->GetForwardVector();
+	const FLinearColor Lamp = Sun->GetLightColor() * (Sun->bUseTemperature ? FLinearColor::MakeFromColorTemperature(Sun->Temperature) : FLinearColor::White) * Sun->Intensity;
+	const FLinearColor Key(Lamp.R * static_cast<float>(ShipSeaCore::AirLeaves(0, Toward.Z)), Lamp.G * static_cast<float>(ShipSeaCore::AirLeaves(1, Toward.Z)), Lamp.B * static_cast<float>(ShipSeaCore::AirLeaves(2, Toward.Z)));
+	// (the ships' inks are told again only where a step would be seen: a fiftieth of its light, a quarter of a degree of its way)
+	if (Key.Equals(SeaKey, 0.02f * FMath::Max(0.05f, FMath::Max3(SeaKey.R, SeaKey.G, SeaKey.B))) && FVector::DotProduct(Toward, SeaSun) > 0.99999)
+	{
+		return;
+	}
+	SeaKey = Key;
+	SeaSun = Toward;
+	for (const TPair<int32, FShip>& Pair : Ships)
+	{
+		const FShip& Ship = Pair.Value;
+		if (UMaterialInstanceDynamic* Hers = Ship.Hull && !Ship.FineName.IsEmpty() ? Cast<UMaterialInstanceDynamic>(Ship.Hull->GetMaterial(0)) : nullptr)
+		{
+			TellSeaLight(*Hers, Ship.FineName);
+		}
+	}
 }
 
 void AAirStage::LayScars(double Now)
@@ -3771,6 +3928,10 @@ bool AAirStage::LayFine(FShip& Ship)
 	{
 		LayCrew(Ship); // (before her near form is asked for)
 	}
+	if (bGunsTurn)
+	{
+		LayTurningGuns(Ship); // (likewise)
+	}
 	return true;
 }
 
@@ -3801,17 +3962,15 @@ bool AAirStage::DrawFine(FShip& Ship, ShipFineCore::Form Which)
 
 void AAirStage::ShowFine()
 {
-	const UWorld* Here = GetWorld();
-	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
-	if (!Player || !Player->PlayerCameraManager)
+	FEyeSeen Now;
+	if (!EyeNow(Now))
 	{
 		return;
 	}
 	FineShips->Tidy(FPlatformTime::Seconds());
-	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation(), Ahead = Player->PlayerCameraManager->GetCameraRotation().Vector();
-	const double Lens = Player->PlayerCameraManager->GetFOVAngle();
-	int32 Wide = 0, Tall = 0;
-	Player->GetViewportSize(Wide, Tall);
+	const FVector Eye = Now.At, Ahead = Now.Ahead;
+	const double Lens = Now.Lens;
+	const int32 Wide = Now.Wide;
 	std::vector<ShipFineCore::Seen> Seen;
 	for (const TPair<int32, FShip>& Pair : Ships)
 	{
@@ -3846,7 +4005,7 @@ void AAirStage::ShowFine()
 	for (const ShipFineCore::Seen& Her : Seen)
 	{
 		FShip& Ship = Ships[Her.Key];
-		if (Her.bFetch && !bFineAtOnce)
+		if ((Her.bFetch || Her.Key == AtHand) && !bFineAtOnce)
 		{
 			FineShips->Shape(Ship.FineName, ShipFineCore::Form::Near, false, Her.Key, Ship.Given.Face, Clock); // (asked for, or kept in hand)
 		}
@@ -3886,7 +4045,7 @@ void AAirStage::ShowFine()
 // ---------------------------------------------------------------------------------------------------------------
 // The flags (23 December: Battle/SeaFlags, the cloth; Campaign/CampaignFlags, the pictures).
 
-void AAirStage::SetFlags(bool bOn)
+void AAirStage::SetFlags(bool bOn, const FVector2D& Breeze)
 {
 	for (TPair<FString, TObjectPtr<UProceduralMeshComponent>>& Pair : FlagMeshes)
 	{
@@ -3897,6 +4056,7 @@ void AAirStage::SetFlags(bool bOn)
 	}
 	FlagMeshes.Reset();
 	bFlags = bOn;
+	FlagBreeze = Breeze;
 	FlagsAt = -1.0;
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
@@ -3912,7 +4072,7 @@ void AAirStage::ShowFlags()
 	// (a battle run fast or skipped ahead does not make the cloth beat faster than the eye can follow)
 	const double Beat = FMath::Clamp(Took, 0.0, 1.6 * FMath::Clamp(Here ? static_cast<double>(Here->GetDeltaSeconds()) : 0.0, 0.0, 0.1));
 	const double WindYaw = FMath::DegreesToRadians(HeadingToYaw(FMath::DegreesToRadians(SeaDownwind) - StageTurn));
-	const FVector Wind(FMath::Cos(WindYaw) * SeaWind, FMath::Sin(WindYaw) * SeaWind, 0.0);
+	const FVector Wind = SeaWind > 0.0 ? FVector(FMath::Cos(WindYaw) * SeaWind, FMath::Sin(WindYaw) * SeaWind, 0.0) : FVector(FlagBreeze.X, FlagBreeze.Y, 0.0);
 	// The eye, to leave out a flag too far off to be a point in the picture.
 	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
 	const APlayerCameraManager* Camera = Player ? Player->PlayerCameraManager.Get() : nullptr;
@@ -3954,7 +4114,10 @@ void AAirStage::ShowFlags()
 			Ship.FlagWay = ((Ship.Base - Ship.FlagWas) / (U * Took)).GetClampedToMaxSize2D(40.0);
 			Ship.FlagWas = Ship.Base;
 		}
-		SeaFlags::Step(Ship.FlagCloth, Wind.X - Ship.FlagWay.X, Wind.Y - Ship.FlagWay.Y, Ship.FlagAt.Fly, Beat);
+		// (a ship the water goes past, SetWakes: the way she makes by her wake)
+		const double Makes = Wakes.IsValid() ? Wakes->Fleet.SpeedOf(Pair.Key) : 0.0;
+		const FVector Over = Ship.FlagWay + FVector(FMath::Cos(Ship.Given.Face), FMath::Sin(Ship.Given.Face), 0.0) * Makes;
+		SeaFlags::Step(Ship.FlagCloth, Wind.X - Over.X, Wind.Y - Over.Y, Ship.FlagAt.Fly, Beat);
 		Flown.FindOrAdd(Ship.Flag).Add(&Ship);
 	}
 	constexpr int32 Each = SeaFlags::Points;
@@ -3968,6 +4131,7 @@ void AAirStage::ShowFlags()
 		Normals.SetNumUninitialized(Points.Num());
 		Places.SetNumUninitialized(Points.Num());
 		Colours.SetNumUninitialized(Points.Num());
+		bool bAny = false;
 		for (int32 F = 0; F < Pair.Value.Num(); ++F)
 		{
 			const FShip& Ship = *Pair.Value[F];
@@ -3979,6 +4143,7 @@ void AAirStage::ShowFlags()
 			const double Pixels = ShipFineCore::PixelsLong(Spot.Fly, FVector::Dist(Eye, Head) / U, Wide > 0 ? Wide : 1440.0, Lens);
 			const double Torn = FMath::Clamp(0.05 + 0.05 * Ship.Hits, 0.0, 0.55);
 			const bool bSeen = !Ship.bGone && !Ship.bHidden && Pixels >= 1.0;
+			bAny |= bSeen;
 			if (bSeen)
 			{
 				const FVector From = Head / U;
@@ -4024,6 +4189,15 @@ void AAirStage::ShowFlags()
 			UE_LOG(LogTheater, Log, TEXT("Stage: the flag \"%s\" on %d ships."), *Pair.Key, Pair.Value.Num());
 		}
 		const FProcMeshSection* Section = Mesh->GetProcMeshSection(0);
+		// (none of them near enough to be a point of the picture, as from a raid's height all battle long: nothing sent or drawn)
+		if (Section && Mesh->IsVisible() != bAny)
+		{
+			Mesh->SetVisibility(bAny);
+		}
+		if (Section && !bAny)
+		{
+			continue;
+		}
 		if (Section && Section->ProcVertexBuffer.Num() == Points.Num())
 		{
 			Mesh->UpdateMeshSection(0, Points, Normals, Places, Colours, TArray<FProcMeshTangent>());
@@ -4110,6 +4284,7 @@ bool AAirStage::RaiseSea(const FVector2D& Middle, double InSunAzimuth, double In
 		}
 	}
 	ShipMeshes.Reset();
+	DropGunPieces();
 	Ships.Reset();
 	if (Crews.IsValid())
 	{

@@ -48,6 +48,8 @@ namespace FleetSwell
 		uint64_t Seed = 1;
 		double Choppy = 1.05; // how sharp the crests are drawn (1: as water is) [EST]
 		double Foam = 2.4;    // times Monahan's cover [EST]
+		double Swell = 0.0;   // the least height of its swell, for ships to ride (metres; 0: as the wind has it)
+		double SwellLong = 0.0; // and the least length of that swell
 	};
 
 	/** One band's frame. */
@@ -80,18 +82,19 @@ namespace FleetSwell
 		/** Which way a band's square lies (radians): each turned from the next, so that no line of sight runs along the sides of
 		 * more than one. A place X, Y of the board lies in it at (X cos + Y sin, Y cos - X sin) / Length. */
 		static double Lies(int B);
-		/** How much a band's squeeze counts toward the foam (the ripples' little, or it would show as specks). */
-		static double FoamShare(int B) { return B < 3 ? 1.0 : 0.35; }
+		/** How much a band's squeeze counts toward the foam: the smaller waves' less, so that the crests of the great ones break, in
+		 * long torn lines, and not a speck on every ripple. The shader's sums (FleetSeaInk.inl, Squeeze and Was) have the same. */
+		static double FoamShare(int B) { return B < 2 ? 1.0 : B == 2 ? 0.6 : 0.15; }
 		/** The same for the squeeze kept: the ripples leave nothing. */
-		static double KeptShare(int B) { return B < 3 ? 1.0 : 0.0; }
+		static double KeptShare(int B) { return B < 2 ? 1.0 : B == 2 ? 0.6 : 0.0; }
 		/** The wave lengths a band holds (metres). */
 		double Shortest(int B) const { return From[B]; }
 		double Longest(int B) const { return To[B]; }
 
 		/** The sea's face at a place of the board from four bands' frames: how high the water stands there now (metres over the
 		 * still sea), the push of the waves undone. Frames: Bands of them. Least: waves shorter than this are left out (a
-		 * long hull does not feel a ripple). */
-		double HeightAt(const Sheet* const* Frames, double X, double Y, double Least = 0.0) const;
+		 * long hull does not feel a ripple). Tries: how often the push is looked for (two do for a ship's ride). */
+		double HeightAt(const Sheet* const* Frames, double X, double Y, double Least = 0.0, int Tries = 4) const;
 
 		/** The height from trough to crest of the highest third of the waves (metres). */
 		double Significant() const { return Hs; }

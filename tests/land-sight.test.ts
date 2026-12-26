@@ -404,6 +404,25 @@ describe('in the battle, with it on', () => {
     expect(fighting.d.hid).toBeUndefined();
   });
 
+  it('the news says of a block on the march through the woods that it is out of sight, never that it has gone to ground', () => {
+    const news = (marching: boolean): string => {
+      const { b, a, d } = duel(120, true, []);
+      b.hideOn();
+      b.ticket = { ...b.ticket, def: { ...b.ticket.def, human: true } };
+      for (const u of b.units as LandUnit[]) if (u.side === 'att') { u.y = 40; u.home = [u.x, u.y]; }
+      a.y = 40;
+      b.step();
+      const f = b.field as LandField;
+      for (let i = 0; i < f.ground.length; i++) if (Math.abs((Math.floor(i / f.cols) + 0.5) * f.cell - d.y) < 150) f.ground[i] = G('woods');
+      if (marching) b.send(d, { kind: 'move', x: 100, y: d.y });
+      const end = b.t + LAND.los.calm + 5;
+      while (!b.over && b.t < end - 1e-9) b.step();
+      return b.log.find((e: { what: string; unit?: number }) => e.what === 'land:hidden' && e.unit === d.id)?.text ?? '';
+    };
+    expect(news(true)).toMatch(/is out of the enemy's sight in the woods\.$/);
+    expect(news(false)).toMatch(/has gone to ground in the woods\.$/);
+  });
+
   it('a set piece with the game\'s hedges and every row he plays with runs to its end; the drill, watching, changes nothing', () => {
     const lb = livePiece('normandy-1944', 4, { ...ON, sight: true } as never);
     const { hedges, gates } = bocage(lb.sim.field.w, lb.sim.field.h);

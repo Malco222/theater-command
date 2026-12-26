@@ -229,6 +229,7 @@ void FBattleEffects::End()
 	Holder.Reset();
 	AskedRule = TheaterFx::Battle::LampRule(); // (a kit begun again for another scene hands its lamps out as ever until that one asks)
 	LampShine = UsualLampShine;
+	FireLampShare = 1.0f;
 	Core.Clear();
 	TestShots.Reset();
 	TestStart = -1.0;
@@ -412,6 +413,11 @@ void FBattleEffects::LampsByRule()
 	}
 }
 
+void FBattleEffects::SetFireLampShare(float Share)
+{
+	FireLampShare = FMath::Clamp(Share, 0.0f, 1.0f); // (the next frame's lamps have it: each is lit afresh every frame)
+}
+
 void FBattleEffects::SetLampShine(float Share)
 {
 	LampShine = FMath::Clamp(Share, 0.0f, 1.0f);
@@ -512,6 +518,30 @@ void FBattleEffects::Skip(const FVector& WorldAt, const FVector& Heading, const 
 	});
 }
 
+void FBattleEffects::BowSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.BowSpray(Time(), ToFx(WorldAt), ToFxWay(Out), ToFx(Goes), TopMetres);
+	});
+}
+
+void FBattleEffects::SideSpray(const FVector& WorldAt, const FVector& Out, const FVector& Goes, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.SideSpray(Time(), ToFx(WorldAt), ToFxWay(Out), ToFx(Goes), TopMetres);
+	});
+}
+
+void FBattleEffects::WaterAboard(const FVector& WorldAt, const FVector& Goes, float AfterSeconds, float TopMetres)
+{
+	Do([=, this]()
+	{
+		Core.WaterAboard(Time(), ToFx(WorldAt), ToFx(Goes), AfterSeconds, TopMetres);
+	});
+}
+
 void FBattleEffects::Muzzle(const FVector& WorldAt, const FVector& Facing, const FString& Gun, const FString& Ground)
 {
 	Do([=, this]()
@@ -591,6 +621,24 @@ void FBattleEffects::TrailStop(int32 Id, bool bGoesOn)
 	{
 		Core.TrailStop(Id, bGoesOn);
 	});
+}
+
+TheaterFx::Battle::Handover FBattleEffects::TrailTake(FBattleEffects& From, double Now, int32 Id, const FVector& At, const FVector& Velocity)
+{
+	// (the two kits' cores read each other's trail: only on this thread, with neither of them at its frame on a worker)
+	if (!IsReady() || !From.IsReady() || bDrawing || From.bDrawing)
+	{
+		return TheaterFx::Battle::Handover::No;
+	}
+	return Core.TrailTake(From.Core, Now, Id, ToFx(At), ToFx(Velocity));
+}
+
+void FBattleEffects::TrailTell(FBattleEffects& From, int32 Id)
+{
+	if (IsReady() && From.IsReady() && !bDrawing && !From.bDrawing)
+	{
+		Core.TrailTell(From.Core, Id);
+	}
 }
 
 void FBattleEffects::VapourMove(double Now, int32 Key, const FVector& At, const FVector& Velocity, float Strength, const TArray<FVector>& Engines, float Cover, float SpanMetres)
@@ -841,6 +889,22 @@ void FBattleEffects::SteamMove(int32 Id, const FVector& WorldAt, const FVector& 
 	});
 }
 
+void FBattleEffects::PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumePast(Now, Id, ToFx(At), ToFx(Velocity), Power, ToFx(Eye), bAtOnce);
+	});
+}
+
+void FBattleEffects::PlumeGone(double Now, int32 Id, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumeGone(Now, Id, bAtOnce);
+	});
+}
+
 void FBattleEffects::CookOff(const FVector& WorldAt, const FVector& Up, float AcrossMetres, int32 Pops, float OverSeconds, float JetSeconds, float JetFromSeconds, int32 Id)
 {
 	Do([=, this]()
@@ -925,6 +989,30 @@ bool FBattleEffects::OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const
 	Long = FVector2D(A.X, A.Y);
 	Wide = FVector2D(B.X, B.Y);
 	return true;
+}
+
+void FBattleEffects::SetSeaTakesFoam(bool bOn)
+{
+	Do([=, this]()
+	{
+		Core.SetSeaTakesFoam(bOn);
+	});
+}
+
+bool FBattleEffects::TakeSeaFoam(TArray<FFoamLeft>& Into)
+{
+	Into.Reset();
+	if (!IsReady() || bDrawing)
+	{
+		return false;
+	}
+	std::vector<TheaterFx::Battle::SeaFoamLeft> Left;
+	Core.TakeSeaFoam(Left);
+	for (const TheaterFx::Battle::SeaFoamLeft& Is : Left)
+	{
+		Into.Add(FFoamLeft{ FVector(Is.At.X, Is.At.Y, Is.At.Z) * UnitsPerMetre, Is.Born, Is.Reach, Is.Down, Is.Lasts, Is.bBoil });
+	}
+	return Into.Num() > 0;
 }
 
 void FBattleEffects::SmokeScreen(const FVector& WorldAt, float AcrossMetres, float Seconds, const FString& Kind, int32 Id)
@@ -1190,17 +1278,28 @@ bool FBattleEffects::SetFilm(bool bOn, bool bWater)
 	{
 		UE_LOG(LogTheater, Warning, TEXT("Battle effects: no sheet of a ship's debris in this material, so it is flat pieces as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
 	}
+	// (what a hit in the sea flings out on every side, the row seafling: the sea battle's and the air battle's columns alike)
+	FString Flings;
+	const bool bFlingAsked = bColumns && FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaFling="), Flings, false) && Flings == TEXT("1");
+	const bool bFling = bFlingAsked && Instance->K2_GetTextureParameterValue(TEXT("Fling")) != nullptr;
+	if (bFlingAsked && !bFling)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Battle effects: no sheet of flung water in this material, so columns stand as before (run Tools/build_content.sh with TC_REBUILD=M_SeaFilm)"));
+	}
 	Mesh->SetMaterial(0, Instance);
 	Ink = Instance;
 	bFilmInk = true;
+	bFilmedWater = bColumns;
+	bFilmedFling = bFling;
 	Do([=, this]()
 	{
 		Core.SetFilm(true, true);
 		Core.SetFilmWater(bColumns);
+		Core.SetFilmFling(bFling);
 		Core.SetFilmWreck(bWreck);
 	});
-	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s%s%s)"), *Film->GetName(),
-		bColumns ? TEXT(", and the columns of water from theirs") : TEXT(""), bWreck ? TEXT(", and a ship's debris from its own") : TEXT(""));
+	UE_LOG(LogTheater, Log, TEXT("Battle effects: fires and their smoke from the filmed sheet (%s%s%s%s)"), *Film->GetName(),
+		bColumns ? TEXT(", and the columns of water from theirs") : TEXT(""), bFling ? TEXT(", with water flung out on every side") : TEXT(""), bWreck ? TEXT(", and a ship's debris from its own") : TEXT(""));
 	return true;
 }
 
@@ -1816,7 +1915,7 @@ void FBattleEffects::LayRest(double Now, int32 Drawn, double Day)
 		Lamp->SetWorldLocation(FVector(L.At.X, L.At.Y, L.At.Z) * UnitsPerMetre);
 		Lamp->SetLightColor(FLinearColor(L.Col.R, L.Col.G, L.Col.B));
 		Lamp->SetAttenuationRadius(static_cast<float>(L.Radius * UnitsPerMetre));
-		Lamp->SetIntensity(static_cast<float>(L.Strength * LampCandela));
+		Lamp->SetIntensity(static_cast<float>(L.Strength * LampCandela * (L.bFlash ? 1.0f : FireLampShare)));
 		Lamp->SetVisibility(true);
 	}
 }

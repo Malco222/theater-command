@@ -16,13 +16,14 @@
 //   wide:<nat>   men called so far, all told
 //   widet:<nat>  the month of the last call
 //   widew:<nat>  men missed from their work as that month closed (what is missed since is reckoned from the two)
+//   widek:<nat>  1 while his ministers call again by themselves (keepWider)
 // With the switch off no order is offered. The price of men already called is still paid: they are still away.
 
 import data from '../../data/campaign/wider.json';
 import { turnToDate } from '../core/ticket';
 import { headline } from './game';
-import { homeShare, levyMen, menPer, menRules, menWords } from './manpower';
-import type { Game } from './types';
+import { homeShare, levyMen, menLeft, menLevel, menPer, menRules, menWords } from './manpower';
+import { MEN_PER_DIV, type Game } from './types';
 
 interface Rules {
   share: number; most: number; gap: number; all: number;
@@ -107,6 +108,39 @@ export function callWider(g: Game): number {
   return v.men;
 }
 
+/**
+ * (The campaign playtest of 25 December 2026, small countries' whole wars.) The same order given again every three
+ * months, nineteen times in one war of the Netherlands, each time by two presses on a page of its own. So he may give it
+ * once: his ministers then call again as each month opens, whenever a call can go out, while the reserve is short or
+ * spent (manpower.ts menLevel) and he holds twice the political capital it takes, so that they never spend his last. It
+ * ends when he takes it back, or when the country can spare nobody more.
+ */
+export const widerKept = (g: Game): boolean => widerOn(g) && g.flags[`widek:${g.human}`] === 1;
+/** Gives that order or takes it back. */
+export function keepWider(g: Game, on: boolean): boolean {
+  if (on && widerOn(g)) g.flags[`widek:${g.human}`] = 1;
+  else delete g.flags[`widek:${g.human}`];
+  return widerKept(g);
+}
+/** What his ministers do by that order as his month opens: the men who came, or 0. */
+export function widerMonth(g: Game): number {
+  const v = widerKept(g) ? widerView(g) : null, nat = g.human!;
+  if (!v) return 0;
+  if (v.all - v.called < 1000) {
+    keepWider(g, false);
+    headline(g, 'info', 'The country can spare nobody more: your ministers call up no more of your people.', nat);
+    return 0;
+  }
+  const came = v.why || menLevel(g, nat) < 2 || g.nations[nat].pc < 2 * v.cost ? 0 : callWider(g);
+  // (The campaign playtest of 25 December 2026, find 34.) The month's news of a reserve running low was written before
+  // they came: it says so, or it names fewer men than the page of the reserve does.
+  if (came > 0) {
+    const said = g.headlines.filter((h) => h.turn >= g.turn - 1 && /^The reserve of men is (thinning|running short|spent)/.test(h.text)).pop();
+    if (said) said.text += ` Since then your ministers have called up ${menWords(came)} more, as you told them to: the reserve holds ${menWords(menLeft(g, nat) * MEN_PER_DIV)} now.`;
+  }
+  return came;
+}
+
 /** A hundredth part in words for the page: "0.2", "3", never "0". */
 const part = (x: number): string => (x >= 1 ? String(Math.round(x)) : Math.max(0.1, Math.round(x * 10) / 10).toFixed(1));
 
@@ -121,7 +155,7 @@ export function widerWords(v: WiderView): { brings: string; costs: string; gone:
 
 /** What a refusal for want of men adds where a wider call-up could mend it: the refusal as it stood everywhere else. */
 export function widerHint(g: Game, nat: string, why: string | null): string | null {
-  if (!why || nat !== g.human || !widerOn(g) || !/^The reserve (has not the men|of men cannot fill|is \S+ m[ae]n short)/.test(why)) return why;
+  if (!why || nat !== g.human || !widerOn(g) || !/^The reserve (is short of men|of men cannot fill|is \S+ m[ae]n short)/.test(why)) return why;
   const v = widerView(g);
   if (!v || (v.why && !v.wants)) return why;
   return `${why} You can call up more of your people: press MEN IN RESERVE.${v.why ? ` ${v.why}` : ''}`;

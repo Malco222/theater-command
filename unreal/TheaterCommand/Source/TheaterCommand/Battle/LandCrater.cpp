@@ -29,6 +29,10 @@ namespace LandCrater
 			int Whole(int A, int B) { return A + static_cast<int>(std::min(static_cast<double>(B - A), std::floor(U() * (B - A + 1)))); }
 		};
 
+		/** A hedge bank (Field::Bank), metres: how high it has to stand to count, about its foot; and how far it has to have
+		 * fallen from its top, going away from a hole, for the hole's thrown soil to end there. */
+		constexpr double BankFoot = 0.06, BankPast = 0.1;
+
 		uint64_t Mix(uint64_t A, uint64_t B)
 		{
 			uint64_t Z = A ^ (B + 0x9E3779B97F4A7C15ull + (A << 6) + (A >> 2));
@@ -388,7 +392,8 @@ namespace LandCrater
 	}
 
 	void Lay(double X, double Y, const Size& S, const Soil& Paint, uint64_t Seed, const HeightFn& Height, double Lift, LandField::Mesh& Out,
-		const ColourFn& Under, std::vector<double>* OutCut, const UpFn& Lit, const HeightFn& Thin, const std::function<bool(double X, double Y)>& Avoid)
+		const ColourFn& Under, std::vector<double>* OutCut, const UpFn& Lit, const HeightFn& Thin, const std::function<bool(double X, double Y)>& Avoid,
+		uint32_t* OutLoose)
 	{
 		if (OutCut)
 		{
@@ -782,6 +787,78 @@ namespace LandCrater
 				Index[static_cast<size_t>(Ring * N + K)] = Put(Out, Px, Py, Pz, Painted);
 			}
 		}
+		if (bVary && S.Bank)
+		{
+			// Beside a hedge bank (Size::Bank): one side's soil ends on the bank's top, the next side's runs on past the bank's
+			// end down on the field, and the face between them spans the air: a pale blade, seen from anywhere. From the crest
+			// outward, a point whose faces stand clear of the ground is drawn in toward its own side's last ring till they lie.
+			// Up on the bank the soil is torn earth to its edge, and the edge goes into the bank's face: thinning out into the
+			// ground's own colour as it does on the field, it would show pale, for the ground's colour there is the field's.
+			const auto At = [&](int Ring, int K) { return static_cast<size_t>(Index[static_cast<size_t>(Ring * N + K)]); };
+			const auto Over = [&](size_t P) { return Out.Positions[P * 3 + 2] - Height(Out.Positions[P * 3], Out.Positions[P * 3 + 1]); };
+			const auto Clear = [&](size_t A, size_t B)
+			{
+				const float* Pa = &Out.Positions[A * 3];
+				const float* Pb = &Out.Positions[B * 3];
+				if (std::hypot(Pb[0] - Pa[0], Pb[1] - Pa[1]) < 0.15f) return false;
+				const double Oa = Over(A), Ob = Over(B);
+				for (const double T : { 0.2, 0.4, 0.6, 0.8 })
+				{
+					const double Z = Pa[2] + (Pb[2] - Pa[2]) * T - (Oa + (Ob - Oa) * T);
+					if (Z > Height(Pa[0] + (Pb[0] - Pa[0]) * T, Pa[1] + (Pb[1] - Pa[1]) * T) + BankPast) return true;
+				}
+				return false;
+			};
+			const auto DrawIn = [&](int Ring, int K)
+			{
+				const size_t P = At(Ring, K), Last = At(Ring - 1, K);
+				const double Lies = Over(P);
+				float* To = &Out.Positions[P * 3];
+				const float* From = &Out.Positions[Last * 3];
+				To[0] = From[0] + 0.7f * (To[0] - From[0]);
+				To[1] = From[1] + 0.7f * (To[1] - From[1]);
+				To[2] = static_cast<float>(Height(To[0], To[1]) + Lies);
+				if (Under && Ring == NRings - 1) Out.Colours[P] = Under(To[0], To[1]); // (its thin edge the ground's own colour)
+			};
+			for (int Ring = CrestRing + 1; Ring < NRings; ++Ring)
+			{
+				bool bMoved = true;
+				for (int Pass = 0; Pass < 16 && bMoved; ++Pass)
+				{
+					bMoved = false;
+					for (int K = 0; K < N; ++K)
+					{
+						const int K1 = (K + 1) % N;
+						const auto Off = [&](int Of) { return std::hypot(Out.Positions[At(Ring, Of) * 3] - X, Out.Positions[At(Ring, Of) * 3 + 1] - Y); };
+						if (Clear(At(Ring - 1, K), At(Ring, K)))
+						{
+							DrawIn(Ring, K);
+							bMoved = true;
+						}
+						if (Clear(At(Ring - 1, K), At(Ring, K1)))
+						{
+							DrawIn(Ring, K1);
+							bMoved = true;
+						}
+						if (Clear(At(Ring, K), At(Ring, K1)))
+						{
+							DrawIn(Ring, Off(K) > Off(K1) ? K : K1);
+							bMoved = true;
+						}
+					}
+				}
+			}
+			for (int Ring = CrestRing + 1; Ring < NRings; ++Ring)
+			{
+				for (int K = 0; K < N; ++K)
+				{
+					const size_t P = At(Ring, K);
+					if (!((*S.Bank)(Out.Positions[P * 3], Out.Positions[P * 3 + 1]) > BankPast)) continue;
+					Out.Colours[P] = Mixed(Out.Colours[P], Toned(Paint.Thrown, 0.85), Rings[Ring].T);
+					if (Ring == NRings - 1) Out.Positions[P * 3 + 2] -= static_cast<float>(BankPast);
+				}
+			}
+		}
 		if (OutCut && Deep > 0.0)
 		{
 			// The cut: the hull of the wall's 0.86 ring (Andrew's monotone chain), counter-clockwise. Its points stand
@@ -849,6 +926,8 @@ namespace LandCrater
 			}
 		}
 
+		// (Speed, tc.Speed.FarHolesBare: where the loose soil's points begin and end, for OutLoose; nothing laid differs)
+		const uint32_t ClodsFrom = static_cast<uint32_t>(Out.Points());
 		// The clods and torn turf: thrown out over the rim, more along the rays, the big ones nearer.
 		for (int I = 0; I < std::max(0, S.Clods); ++I)
 		{
@@ -940,6 +1019,7 @@ namespace LandCrater
 				Tri(Out, Peak, Foot[K], Foot[(K + 1) % Around]);
 			}
 		}
+		const uint32_t ClodsTo = static_cast<uint32_t>(Out.Points());
 		// Crater variety: a flooded hole's water, a flat disc at its level reaching just under the bowl's sides all round
 		// (each side's edge where the bowl stands a few centimetres over it, so the bowl hides it). Not read by TopAt.
 		if (Pud > 0.0)
@@ -966,6 +1046,7 @@ namespace LandCrater
 				Tri(Out, Pool, Shore[static_cast<size_t>(K)], Shore[static_cast<size_t>((K + 1) % N)]);
 			}
 		}
+		const uint32_t LumpsFrom = static_cast<uint32_t>(Out.Points());
 		// The soil lying loose (Size::Lumps): lumps on the crest, down the bowl's sides, on its floor and out over the thickest
 		// of the thrown soil, each lying on the very face it fell on: five points round its foot, a little sunk, three on top.
 		for (int I = 0; I < S.Lumps; ++I)
@@ -1035,6 +1116,13 @@ namespace LandCrater
 				Face(Foot[F], Foot[(F + 1) % Feet], T1);
 				if (T0 != T1) Face(Foot[F], T1, T0);
 			}
+		}
+		if (OutLoose)
+		{
+			OutLoose[0] = ClodsFrom;
+			OutLoose[1] = ClodsTo;
+			OutLoose[2] = LumpsFrom;
+			OutLoose[3] = static_cast<uint32_t>(Out.Points());
 		}
 		Normals(Out, FirstPoint, FirstIndex);
 		// The thrown soil lit as the ground it lies on: its thin edge wholly by the ground's own normal (lit by its own
@@ -1629,8 +1717,32 @@ namespace LandCrater
 			OutY = G.Y;
 			OutZ = G.Z;
 		});
+		if (S.Vary && Bank)
+		{
+			// (a hedge bank within its reach: asked in rings a hand's width under a bank's own apart, so none is missed)
+			const double Far = 0.65 * S.Across * std::max(1.2, S.Reach) * std::max(1.0, S.Long) + 1.5;
+			for (double Out = 0.0; Out < Far && !S.Bank; Out += 0.7)
+			{
+				const int Round = std::max(1, static_cast<int>(std::ceil(2.0 * Pi * Out / 0.9)));
+				for (int K = 0; K < Round && !S.Bank; ++K)
+				{
+					const double A = 2.0 * Pi * K / Round;
+					if (Bank(X + std::cos(A) * Out, Y + std::sin(A) * Out) > BankFoot) S.Bank = &Bank;
+				}
+			}
+		}
+		// (where its thrown soil ends: at an older hole's rim, and behind the top of a hedge bank, seen from its middle)
+		const auto Ends = [this, X, Y, bBank = S.Bank != nullptr](double Px, double Py)
+		{
+			if (InCut(Px, Py)) return true;
+			if (!bBank) return false;
+			const double Here = Bank(Px, Py);
+			double Top = 0.0;
+			for (int K = 0; K < 10; ++K) Top = std::max(Top, Bank(X + (Px - X) * K / 10.0, Y + (Py - Y) * K / 10.0));
+			return Top > BankFoot && Here < Top - BankPast;
+		};
 		Lay(X, Y, S, Paint, Own, Surface, 0.004 * (Number % 7), Into, S.Vary && Under ? UnderSoil : Under, S.Deep > 0.0 ? &CutLine : nullptr, S.Vary ? LitSoil : Lit, Thin,
-			S.Vary ? std::function<bool(double, double)>([this](double Px, double Py) { return InCut(Px, Py); }) : std::function<bool(double, double)>());
+			S.Vary ? Ends : std::function<bool(double, double)>(), H.Loose);
 		H.Deep = CutLine.empty() ? 0.0 : S.Deep;
 		// (an old hole's grass and corn stand round it but over its bowl: on its worn rim they have grown back)
 		H.BareR = bOld ? (H.Deep > 0.0 ? 0.92 : 0.55) * 0.5 * S.Across : 0.0;
@@ -1698,6 +1810,84 @@ namespace LandCrater
 			Kept.insert(Kept.end(), Into.Triangles.begin(), Into.Triangles.end());
 		}
 		Into.Triangles.swap(Kept);
+	}
+
+	size_t Field::LooseFaces(const Place& Where, std::vector<uint8_t>& Out)
+	{
+		Out.clear();
+		if (Where.Patch < 0 || Where.Patch >= Patches() || Where.Section < 0 || static_cast<size_t>(Where.Section) >= PatchAt(Where.Patch).Sections.size())
+		{
+			return 0;
+		}
+		const LandField::Mesh& M = Section(Where);
+		Out.assign(M.Tris(), 0);
+		const size_t Points = M.Points();
+		const auto Tone = [&M](size_t P) { return 0.299 * M.Colours[P].R + 0.587 * M.Colours[P].G + 0.114 * M.Colours[P].B; };
+		// (which points are loose soil that can go far off: a hole's clods and spray, and its lumps, each where they do not
+		// stand out from the soil they lie on; never a bowl's, thrown soil's or water's, and never a corner a later cut
+		// made, which lies past every hole's own points)
+		std::vector<uint8_t> Lies(Points, 0);
+		bool bAny = false;
+		for (Hole& H : Holes)
+		{
+			if (H.In.Patch != Where.Patch || H.In.Section != Where.Section || H.Loose[3] == 0)
+			{
+				continue;
+			}
+			for (int Half = 0; Half < 2; ++Half)
+			{
+				const size_t From = H.Loose[2 * Half], To = std::min(static_cast<size_t>(H.Loose[2 * Half + 1]), Points);
+				if (From >= To)
+				{
+					continue;
+				}
+				if (H.LooseShows[Half] < 0.0f)
+				{
+					// (how it stands out, worked out once for each hole: each loose point's tone against the tone of the
+					// hole's own bowl or thrown soil nearest it, the mean of them)
+					const size_t Rings0 = H.First, Rings1 = std::min(static_cast<size_t>(H.Loose[0]), Points);
+					double Sum = 0.0;
+					for (size_t P = From; P < To; ++P)
+					{
+						const float* At = &M.Positions[3 * P];
+						double Best = 1e30;
+						size_t Near = Rings0;
+						for (size_t Q = Rings0; Q < Rings1; ++Q)
+						{
+							const float* Ring = &M.Positions[3 * Q];
+							const double Off = (At[0] - Ring[0]) * (At[0] - Ring[0]) + (At[1] - Ring[1]) * (At[1] - Ring[1]);
+							if (Off < Best)
+							{
+								Best = Off;
+								Near = Q;
+							}
+						}
+						Sum += std::fabs(Tone(P) - Tone(Near));
+					}
+					H.LooseShows[Half] = static_cast<float>(Sum / static_cast<double>(To - From));
+				}
+				if (H.LooseShows[Half] > LooseShowsOver)
+				{
+					continue; // (dark soil on snow, on a city's pale dust: seen from far off, and kept)
+				}
+				for (size_t P = From; P < To; ++P)
+				{
+					Lies[P] = 1;
+					bAny = true;
+				}
+			}
+		}
+		size_t Found = 0;
+		for (size_t T = 0; bAny && T < Out.size(); ++T)
+		{
+			const uint32_t* Tr = &M.Triangles[3 * T];
+			if (Lies[Tr[0]] || Lies[Tr[1]] || Lies[Tr[2]])
+			{
+				Out[T] = 1;
+				++Found;
+			}
+		}
+		return Found;
 	}
 
 	bool Field::Lids(const Hole& H, const Hole& Old, const float* P, uint32_t A, uint32_t B, uint32_t C)
@@ -2991,6 +3181,7 @@ namespace LandCrater
 		Squares.clear();
 		Count = 0;
 		Serial = OutCount = GoneCount = 0;
+		std::fill(std::begin(Stands), std::end(Stands), Stand());
 	}
 
 	double Ruts::TrackWidthOf(const std::string& Name, const std::string& Kind)
@@ -3021,8 +3212,11 @@ namespace LandCrater
 	{
 		if (V >= 0 && static_cast<size_t>(V) < Was.size())
 		{
-			Was[static_cast<size_t>(V)].bOn = false;
-			Was[static_cast<size_t>(V)].bOpen = false;
+			Last& L = Was[static_cast<size_t>(V)];
+			L.bOn = false;
+			L.bOpen = false;
+			L.Lips.clear();
+			L.bRan[0] = L.bRan[1] = L.bRan[2] = false;
 		}
 	}
 
@@ -3067,25 +3261,107 @@ namespace LandCrater
 		return P;
 	}
 
-	uint32_t Ruts::StripEnd(LandField::Mesh& Out, double Cx, double Cy, double Nx, double Ny, const StripInk& Ink, double Along, bool bAgain) const
+	double Ruts::PrintAcross(const StripInk& Ink, int K, double Lip)
+	{
+		const int Of = K < 3 ? K : StripAcross - 1 - K;
+		const double Edge = Lip < 1.0 ? Ink.Edge * Lip : Ink.Edge;
+		const double Off = Of == 0 ? Ink.Half + Edge : Of == 1 ? Ink.Half + Edge * (PrintLip - 1.0) / (PrintRim - 1.0) : Ink.Half * PrintFloor;
+		return K < 3 ? Off : -Off;
+	}
+
+	double Ruts::HollowAt(double X, double Y) const
+	{
+		const double Over = Drawn ? Drawn(X, Y) - Height(X, Y) : 0.0;
+		return Over > 0.0 && Over < HollowMost ? Over : 0.0;
+	}
+
+	const Ruts::Stand& Ruts::StandAt(double X, double Y) const
+	{
+		Stand& At = Stands[static_cast<size_t>(PlaceShare(X, Y, 0x57a2ull) * static_cast<double>(std::size(Stands)))];
+		if (At.X != X || At.Y != Y)
+		{
+			const Up Here = GroundUp(Lit, Height, X, Y);
+			At = { X, Y, HollowAt(X, Y), { Here.X, Here.Y, Here.Z } };
+		}
+		return At;
+	}
+
+	double Ruts::SnowOn(const Rgb8& Paint)
+	{
+		const double T = std::min(1.0, std::max(0.0, ((Paint.R + Paint.G + Paint.B) / 765.0 - 0.49) / 0.2));
+		return T * T * (3.0 - 2.0 * T);
+	}
+
+	double Ruts::PrintUp(const StripInk& Ink, int K, double X, double Y, double Lip, double Heaped)
+	{
+		const bool bRim = Ink.Rim > 0.0 && (K == 1 || K == StripAcross - 2);
+		return Ink.Lift + (bRim ? Ink.Rim * std::min(1.0, Lip) * Heaped * (0.8 + 0.4 * PlaceShare(X, Y, Ink.Salt ^ 0x41full)) : 0.0);
+	}
+
+	double Ruts::LipAt(double Past, double Behind)
+	{
+		const double T = std::min(1.0, std::max(0.0, (Past - LipFrom * Behind) / ((1.0 - LipFrom) * Behind + LipOver)));
+		return LipLeast + (1.0 - LipLeast) * T * T * (3.0 - 2.0 * T);
+	}
+
+	void Ruts::Widen(Last& L, double Behind, bool bAll)
+	{
+		size_t Kept = 0;
+		for (size_t E = 0; E < L.Lips.size(); ++E)
+		{
+			const LipEnd& End = L.Lips[E];
+			Patch& P = PatchList[static_cast<size_t>(End.In.Patch)];
+			if (P.Books[static_cast<size_t>(End.In.Section)].Turns != End.Turns)
+			{
+				continue; // (its section was cut or given up: its points are not where they were)
+			}
+			const double Lip = bAll ? 1.0 : LipAt(L.Driven - End.At, Behind);
+			LandField::Mesh& Out = P.Sections[static_cast<size_t>(End.In.Section)];
+			for (int K = 0; K < StripAcross; ++K)
+			{
+				if (K == 2 || K == StripAcross - 3)
+				{
+					continue; // (the floor's own edges stay where they are)
+				}
+				const double Off = PrintAcross(End.Ink, K, Lip), X = End.X + End.NX * Off, Y = End.Y + End.NY * Off;
+				const size_t Point = static_cast<size_t>(End.First) + static_cast<size_t>(K);
+				float* const At = &Out.Positions[Point * 3];
+				At[0] = static_cast<float>(X);
+				At[1] = static_cast<float>(Y);
+				At[2] = static_cast<float>(Height(X, Y) + End.Hollow + PrintUp(End.Ink, K, X, Y, Lip, SnowOn(Out.Colours[Point])));
+			}
+			Touched(End.In);
+			if (Lip < 1.0)
+			{
+				if (Kept != E)
+				{
+					L.Lips[Kept] = End;
+				}
+				++Kept;
+			}
+		}
+		L.Lips.resize(Kept);
+	}
+
+	uint32_t Ruts::StripEnd(LandField::Mesh& Out, double Cx, double Cy, double Nx, double Ny, const StripInk& Ink, double Along, bool bAgain, double Lip) const
 	{
 		// Across her way, left to right: the ground's own colour at the outer edge, a feathered band part paint and part
 		// ground, the pressed strip (two points), the band, the edge; laid counter-clockwise, lit as the ground round it.
 		// Each end its own widths and tones from its place, so the edges run ragged and the pressed strip mottled piece to
 		// piece, and one piece's end is the next one's start (the art director's cut 4, shot 07: "the track marks are
 		// hard-edged flat stripes", "feather it").
-		const Up Here = GroundUp(Lit, Height, Cx, Cy);
+		const Stand Here = StandAt(Cx, Cy);
 		double Off[StripAcross];
 		Rgb8 Colour[StripAcross];
 		const bool bMarked = Ink.Mark != NoMark;
 		if (bMarked)
 		{
 			// (a print is drawn by its material: the strip carries the ground's own paint, and lies as wide as the clods fly)
-			const double Lie[3] = { Ink.Half + Ink.Edge, Ink.Half + Ink.Edge * (PrintLip - 1.0) / (PrintRim - 1.0), Ink.Half * PrintFloor };
+			// (its paint is the ground's where its whole lip will lie: under her it is narrow, and widens as she drives on)
 			for (int K = 0; K < StripAcross; ++K)
 			{
-				Off[K] = K < 3 ? Lie[K] : -Lie[StripAcross - 1 - K];
-				Colour[K] = UnderColour ? UnderColour(Cx + Nx * Off[K], Cy + Ny * Off[K]) : Ink.Paint;
+				Off[K] = PrintAcross(Ink, K, 1.0);
+				Colour[K] = UnderColour && !Ink.bCarried ? UnderColour(Cx + Nx * Off[K], Cy + Ny * Off[K]) : Ink.Paint;
 			}
 		}
 		for (int Side = 0; Side < 2 && !bMarked; ++Side)
@@ -3104,9 +3380,9 @@ namespace LandCrater
 		uint32_t First = Ink.End;
 		for (int K = 0; K < StripAcross; ++K)
 		{
-			const double Px = Cx + Nx * Off[K], Py = Cy + Ny * Off[K];
-			const bool bRim = Ink.Rim > 0.0 && (K == 1 || K == StripAcross - 2);
-			const double Pz = Height(Px, Py) + Ink.Lift + (bRim ? Ink.Rim * (0.8 + 0.4 * PlaceShare(Px, Py, Ink.Salt ^ 0x41full)) : 0.0);
+			const double Lies = bMarked && Lip < 1.0 ? PrintAcross(Ink, K, Lip) : Off[K];
+			const double Px = Cx + Nx * Lies, Py = Cy + Ny * Lies;
+			const double Pz = Height(Px, Py) + Here.Hollow + PrintUp(Ink, K, Px, Py, bMarked ? Lip : 1.0, bMarked ? SnowOn(Colour[K]) : 1.0);
 			uint32_t P = Ink.End + static_cast<uint32_t>(K);
 			if (bAgain)
 			{
@@ -3120,9 +3396,9 @@ namespace LandCrater
 				P = Put(Out, Px, Py, Pz, Colour[K]);
 				First = K == 0 ? P : First;
 			}
-			Out.Normals[static_cast<size_t>(P) * 3] = Here.X;
-			Out.Normals[static_cast<size_t>(P) * 3 + 1] = Here.Y;
-			Out.Normals[static_cast<size_t>(P) * 3 + 2] = Here.Z;
+			Out.Normals[static_cast<size_t>(P) * 3] = Here.Normal[0];
+			Out.Normals[static_cast<size_t>(P) * 3 + 1] = Here.Normal[1];
+			Out.Normals[static_cast<size_t>(P) * 3 + 2] = Here.Normal[2];
 			if (bPrints)
 			{
 				if (!bAgain)
@@ -3148,7 +3424,7 @@ namespace LandCrater
 		return std::fabs(Along) < 0.5 ? std::make_pair(Nx, Ny) : std::make_pair(Along < 0.0 ? -Hx / Wide : Hx / Wide, Along < 0.0 ? -Hy / Wide : Hy / Wide);
 	}
 
-	void Ruts::Strip(LandField::Mesh& Out, double AX, double AY, double BX, double BY, const StripInk& Ink, const double* HullA, const double* HullB) const
+	void Ruts::Strip(LandField::Mesh& Out, double AX, double AY, double BX, double BY, const StripInk& Ink, const double* HullA, const double* HullB, double LipA, double LipB) const
 	{
 		const double Dx = BX - AX, Dy = BY - AY;
 		const double Long = std::sqrt(Dx * Dx + Dy * Dy);
@@ -3157,8 +3433,10 @@ namespace LandCrater
 			return;
 		}
 		const std::pair<double, double> AtA = AcrossWay(Dx, Dy, HullA ? HullA[0] : 0.0, HullA ? HullA[1] : 0.0), AtB = AcrossWay(Dx, Dy, HullB ? HullB[0] : 0.0, HullB ? HullB[1] : 0.0);
-		const uint32_t A = StripEnd(Out, AX, AY, AtA.first, AtA.second, Ink, Ink.Along, false);
-		const uint32_t B = StripEnd(Out, BX, BY, AtB.first, AtB.second, Ink, Ink.Along + Long / Ink.Link, false);
+		StripInk Start = Ink;
+		Start.Lift += Ink.From;
+		const uint32_t A = StripEnd(Out, AX, AY, AtA.first, AtA.second, Start, Ink.Along, false, LipA);
+		const uint32_t B = StripEnd(Out, BX, BY, AtB.first, AtB.second, Ink, Ink.Along + Long / Ink.Link, false, LipB);
 		for (uint32_t K = 0; K + 1 < static_cast<uint32_t>(StripAcross); ++K)
 		{
 			Tri(Out, A + K, A + K + 1, B + K + 1);
@@ -3269,7 +3547,7 @@ namespace LandCrater
 		return true;
 	}
 
-	bool Ruts::Drive(int V, double LX, double LY, double RX, double RY, double Width, int HerPrint)
+	bool Ruts::Drive(int V, double LX, double LY, double RX, double RY, double Width, int HerPrint, double Behind)
 	{
 		if (V < 0 || !Height || !Kind || !(LX == LX) || !(LY == LY) || !(RX == RX) || !(RY == RY) || !(Width > 0.0))
 		{
@@ -3284,10 +3562,12 @@ namespace LandCrater
 		const double PX = 0.5 * (L.LX + L.RX), PY = 0.5 * (L.LY + L.RY);
 		const double Moved = std::sqrt((MX - PX) * (MX - PX) + (MY - PY) * (MY - PY));
 		auto Mark = [&]() { L.bOn = true; L.LX = LX; L.LY = LY; L.RX = RX; L.RY = RY; };
+		// (her mark ends here: its last lips stay as narrow as they lie)
+		auto Stop = [&]() { L.bOpen = false; L.Lips.clear(); L.bRan[0] = L.bRan[1] = L.bRan[2] = false; L.Ran[0] = L.Ran[1] = Under::None; };
 		if (!L.bOn || Moved > 8.0 * Step)
 		{
 			// (her first sight, or a jump: no mark across it)
-			L.bOpen = false;
+			Stop();
 			Mark();
 			return false;
 		}
@@ -3302,25 +3582,33 @@ namespace LandCrater
 		if (DugAt && (DugAt(MX, MY) || DugAt(PX, PY) || DugAt(0.5 * (MX + PX), 0.5 * (MY + PY)) || DugAt(LX, LY) || DugAt(RX, RY)))
 		{
 			// (across a dug hole: the ground is gone there, no mark across its bowl)
-			L.bOpen = false;
+			Stop();
 			Mark();
 			return false;
 		}
 		const double Apart = std::sqrt((LX - RX) * (LX - RX) + (LY - RY) * (LY - RY));
-		const Under Mid = Kind(0.5 * (MX + PX), 0.5 * (MY + PY));
-		const Under Of[2] = { Kind(0.5 * (L.LX + LX), 0.5 * (L.LY + LY)), Kind(0.5 * (L.RX + RX), 0.5 * (L.RY + RY)) };
+		// (snow on a street takes her mark as it does anywhere)
+		const auto KindAt = [&](double X, double Y) { const Under On = Kind(X, Y); return On == Under::Street && Snow >= 0.5 ? Under::Earth : On; };
+		const Under Mid = KindAt(0.5 * (MX + PX), 0.5 * (MY + PY));
+		const Under Of[2] = { KindAt(0.5 * (L.LX + LX), 0.5 * (L.LY + LY)), KindAt(0.5 * (L.RX + RX), 0.5 * (L.RY + RY)) };
 		// Past the battle's first pieces, away from the eye, her last piece is drawn out while she runs straight on (Fine).
 		const bool bLong = Count >= Fine;
 		const double LZ = bLong ? Height(LX, LY) : 0.0, RZ = bLong ? Height(RX, RY) : 0.0;
-		if (bLong && L.bOpen && !bPrint && !(std::hypot(MX - EyeX, MY - EyeY) < Near) && DrawOut(L, LX, LY, RX, RY, LZ, RZ, Mid, Of))
+		const bool bPlain = bLong && !(std::hypot(MX - EyeX, MY - EyeY) < Near); // (nobody near enough to see a lip widen)
+		if (bPlain)
+		{
+			Widen(L, Behind, true);
+		}
+		if (L.bOpen && !bPrint && bPlain && DrawOut(L, LX, LY, RX, RY, LZ, RZ, Mid, Of))
 		{
 			L.Passed[L.PassedCount++] = { LX, LY, LZ, RX, RY, RZ };
+			L.Driven += Moved;
 			Mark();
 			return true;
 		}
 		if (Count >= Room && !GiveUp())
 		{
-			L.bOpen = false;
+			Stop();
 			Mark();
 			return false;
 		}
@@ -3329,30 +3617,63 @@ namespace LandCrater
 		LandField::Mesh& Out = P.Sections[static_cast<size_t>(In.Section)];
 		L.StripCount = 0;
 		// (a strip laid, and kept as it was laid, for DrawOut)
+		// (a print's lip is narrow under her and widens behind her; where her last piece's strip ended hers begins as wide)
+		const double DrivenThen = L.Driven;
+		bool bOn[3] = { false, false, false };
+		std::vector<LipEnd> Fresh;
+		L.Driven += Moved;
 		const double HullWas[2] = { L.LX - L.RX, L.LY - L.RY }, HullNow[2] = { LX - RX, LY - RY };
-		const auto Lay = [&](double AX, double AY, double BX, double BY, StripInk Ink)
+		const double* const HullEnd = bPrint ? HullWas : HullNow;
+		// (prints: the newest on top, as far as twelve heights go, for a new print treads the old one's lip down)
+		const double Own = bPrints ? 0.0012 * static_cast<double>((Serial / 32) % 12) + 0.00025 * (V % 4) : 0.001 * (V % 16); // (each tank her own millimetre, so two crossing never flicker, nor a column on one line)
+		// (bTorn: a print of her tracks torn where she turns, or dirt carried onto a street: no strip that runs on)
+		const auto Lay = [&](double AX, double AY, double BX, double BY, StripInk Ink, bool bTorn)
 		{
 			const size_t Before = Out.Colours.size();
 			const int Which = static_cast<int>(Ink.Salt % 3u);
-			if (Ink.Mark != NoMark && !bPrint)
+			if (Ink.Mark != NoMark && !bTorn)
 			{
 				Ink.Along = L.Gone[Which];
 			}
-			Strip(Out, AX, AY, BX, BY, Ink, bPrint ? nullptr : HullWas, bPrint ? nullptr : HullNow);
+			double Lip[2] = { 1.0, 1.0 };
+			if (Ink.Mark != NoMark && !bTorn)
+			{
+				const bool bWidens = std::any_of(L.Lips.begin(), L.Lips.end(), [&](const LipEnd& E) { return E.bFar && E.Which == Which && E.At == DrivenThen; });
+				Lip[0] = !L.bRan[Which] ? LipLeast : bWidens ? LipAt(Moved, Behind) : 1.0;
+				Lip[1] = bPlain ? 1.0 : LipLeast;
+				Ink.From = L.bRan[Which] ? L.Own - Own : 0.0;
+			}
+			Strip(Out, AX, AY, BX, BY, Ink, bTorn ? nullptr : HullWas, bTorn ? nullptr : HullEnd, Lip[0], Lip[1]);
 			if (Out.Colours.size() > Before)
 			{
-				if (!bPrint)
+				bOn[Which] = !bTorn;
+				for (int End = 0; End < 2 && Ink.Mark != NoMark && !bTorn; ++End)
+				{
+					if (Lip[End] < 1.0 && (End ? !bPrint : L.bRan[Which]))
+					{
+						const std::pair<double, double> Left = AcrossWay(BX - AX, BY - AY, End ? HullEnd[0] : HullWas[0], End ? HullEnd[1] : HullWas[1]);
+						StripInk Lies = Ink;
+						Lies.Lift += End ? 0.0 : Ink.From;
+						Fresh.push_back({ In, P.Books[static_cast<size_t>(In.Section)].Turns, static_cast<uint32_t>(Before) + static_cast<uint32_t>(End * StripAcross), Lies,
+							End ? BX : AX, End ? BY : AY, Left.first, Left.second, End ? L.Driven : DrivenThen, StandAt(End ? BX : AX, End ? BY : AY).Hollow, Which, End == 1 });
+					}
+				}
+				if (!bTorn)
 				{
 					L.Gone[Which] = std::fmod(Ink.Along + std::hypot(BX - AX, BY - AY) / Ink.Link, Wrap);
 				}
 				Ink.End = static_cast<uint32_t>(Before) + static_cast<uint32_t>(StripAcross);
-				L.Strips[L.StripCount++] = Ink;
+				if (!bPrint && !bTorn)
+				{
+					L.Strips[L.StripCount++] = Ink;
+				}
 			}
 		};
 		// (what mark lies on this ground: LandTrackInk.inl's Code)
-		const auto MarkOn = [&](Under On, bool bSnow, int What) { return static_cast<uint8_t>(8 * ((bSnow ? 3 : On == Under::Grass ? 0 : On == Under::Corn ? 1 : 2) + 4 * What) + 4); };
-		// (prints: the newest on top, as far as twelve heights go, for a new print treads the old one's lip down)
-		const double Own = bPrints ? 0.0012 * static_cast<double>((Serial / 32) % 12) + 0.00025 * (V % 4) : 0.001 * (V % 16); // (each tank her own millimetre, so two crossing never flicker, nor a column on one line)
+		const auto MarkOn = [&](Under On, bool bSnow, int What) {
+			if (On == Under::Sand && !bSnow) return static_cast<uint8_t>(8 * (24 + What) + 4);
+			return static_cast<uint8_t>(8 * ((bSnow ? 3 : On == Under::Grass ? 0 : On == Under::Corn ? 1 : 2) + 4 * What) + 4);
+		};
 		// In standing corn, the corn between her tracks (and under them) laid flat: straw pressed down, greyer than the
 		// standing ears and darker than the open ground, its stalks' shadows and the earth showing between them (a paler
 		// straw read as a mat laid under her: the art director's cut 4, shot 07), its edges as ragged as the tracks'.
@@ -3366,7 +3687,7 @@ namespace LandCrater
 				Ink.Mark = MarkOn(Under::Corn, false, Mat);
 				Ink.Link = LinkOf(Bars);
 			}
-			Lay(PX, PY, MX, MY, Ink);
+			Lay(PX, PY, MX, MY, Ink, false);
 		}
 		// Each track's own strip: pressed grass with the soil in it, crushed straw in the soil, or a dark rut.
 		const double AheadX = Apart > 1e-6 ? (LY - RY) / Apart * 0.5 * TrackLong : 0.0, AheadY = Apart > 1e-6 ? -(LX - RX) / Apart * 0.5 * TrackLong : 0.0;
@@ -3376,16 +3697,36 @@ namespace LandCrater
 			const double AX = bPrint ? (Side ? RX : LX) - AheadX : Side ? L.RX : L.LX, AY = bPrint ? (Side ? RY : LY) - AheadY : Side ? L.RY : L.LY;
 			const double BX = (Side ? RX : LX) + (bPrint ? AheadX : 0.0), BY = (Side ? RY : LY) + (bPrint ? AheadY : 0.0);
 			const Under Here = Of[Side];
-			if (Here == Under::None)
+			const Under Yard = Here == Under::Street ? L.Ran[Side] : Here;
+			if (bPrints && !bPrint && (Here == Under::Street) != (L.Ran[Side] == Under::Street) && (Yard == Under::Sand || Yard == Under::Earth || Yard == Under::Grass))
+			{
+				// (from the yard onto the street or back: the yard's dirt on the setts, over the straight end of her mark)
+				const double Long = std::max(1e-6, std::hypot(BX - AX, BY - AY)), WX = (BX - AX) / Long, WY = (BY - AY) / Long;
+				const double Back = Here == Under::Street ? -1.0 : 1.0, Half = 0.5 * Width;
+				StripInk Dirt{ 0, Half, (PrintRim - 1.0) * Half, 0.008 + Own, 0.0, -1.0, UnderColour ? UnderColour(AX + Back * WX, AY + Back * WY) : Rgb(100, 100, 70), static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), MarkOn(Yard, false, Churned), -1.0, 0.5 * Carried };
+				Dirt.bCarried = true;
+				Lay(AX - 0.5 * Carried * WX, AY - 0.5 * Carried * WY, AX + 0.5 * Carried * WX, AY + 0.5 * Carried * WY, Dirt, true);
+			}
+			if (Here == Under::None || Here == Under::Street)
 			{
 				continue;
 			}
 			const Rgb8 Ground = UnderColour ? UnderColour(0.5 * (AX + BX), 0.5 * (AY + BY)) : Rgb(100, 100, 70);
 			if (bPrints)
 			{
-				const bool bSnow = Snow >= 0.5 && Here != Under::Corn && Ground.R + Ground.G + Ground.B > 3 * 150;
+				const bool bSnow = Snow >= 0.5 && Here != Under::Corn; // (how thick it lies: SnowOn, point by point)
 				const double Half = 0.5 * Width;
+				const double OldLong = std::hypot(HullWas[0], HullWas[1]);
 				StripInk Ink{ 0, Half, (PrintRim - 1.0) * Half, 0.016 + Own, bSnow ? 0.05 : 0.0, -1.0, Ground, static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), MarkOn(Here, bSnow, HerPrint), 0.0, LinkOf(HerPrint) };
+				if (bPrint && L.bRan[1 + Side] && OldLong > 1e-6)
+				{
+					// (she stops here and turns where she stands: her mark runs on under the front half of the track that lay on the
+					// ground, or it ends at her middle, cut off square, once she has swung off it; no farther than the torn
+					// ground is still as wide as the mark, which hides the end)
+					const double On = (L.bAstern ? -RunOn : RunOn) * Behind / OldLong, Fx = HullWas[1] * On, Fy = -HullWas[0] * On;
+					const double OX = Side ? L.RX : L.LX, OY = Side ? L.RY : L.LY;
+					Lay(OX, OY, OX + Fx, OY + Fy, Ink, false);
+				}
 				if (bPrint)
 				{
 					// (from -1 at the print's one end to 1 at its other, a hair under her tracks' own strips)
@@ -3395,14 +3736,14 @@ namespace LandCrater
 					Ink.Along = -1.0;
 					Ink.Link = 0.5 * TrackLong;
 				}
-				Lay(AX, AY, BX, BY, Ink);
+				Lay(AX, AY, BX, BY, Ink, bPrint);
 				continue;
 			}
 			if (Snow >= 0.5 && Here != Under::Corn && Ground.R + Ground.G + Ground.B > 3 * 150)
 			{
 				// (over white snow: a trough some 0.35 to 0.4 m across, its floor the snow's shade, blue-grey, the snow it
 				// pushed aside heaped some 5 cm on its rims and churned there)
-				Lay(AX, AY, BX, BY, { 0, std::max(0.36 * Width, 0.2), 0.25, 0.012 + Own, 0.05, 0.8, Rgb(128, 134, 146), static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), NoMark, 0.0, 1.0 });
+				Lay(AX, AY, BX, BY, { 0, std::max(0.36 * Width, 0.2), 0.25, 0.012 + Own, 0.05, 0.8, Rgb(128, 134, 146), static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), NoMark, 0.0, 1.0 }, bPrint);
 				continue;
 			}
 			const Rgb8 Paint = Here == Under::Grass ? Mixed(Ground, Rgb(80, 74, 48), 0.55)
@@ -3411,11 +3752,26 @@ namespace LandCrater
 			if (bPrint)
 			{
 				// (the turf rolled up and the earth under it, wide and ragged, a hair under her tracks' own strips)
-				Lay(AX, AY, BX, BY, { 0, 0.5 * Width, 1.1 * Width, 0.008 + Own + 0.001 * static_cast<double>(Serial % 4), 0.0, -1.0, Mixed(Ground, Rgb(72, 60, 44), 0.62), static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side) + 7u * static_cast<uint64_t>(Serial % 5) });
+				Lay(AX, AY, BX, BY, { 0, 0.5 * Width, 1.1 * Width, 0.008 + Own + 0.001 * static_cast<double>(Serial % 4), 0.0, -1.0, Mixed(Ground, Rgb(72, 60, 44), 0.62), static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side) + 7u * static_cast<uint64_t>(Serial % 5) }, bPrint);
 				continue;
 			}
 			// (pressed across most of her track, then a wide feathered band: the plates' ends and the turf they tore)
-			Lay(AX, AY, BX, BY, { 0, 0.36 * Width, 0.5 * Width, 0.02 + Own, 0.0, -1.0, Paint, static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), NoMark, 0.0, 1.0 });
+			Lay(AX, AY, BX, BY, { 0, 0.36 * Width, 0.5 * Width, 0.02 + Own, 0.0, -1.0, Paint, static_cast<uint64_t>(V) * 3u + 1u + static_cast<uint64_t>(Side), NoMark, 0.0, 1.0 }, bPrint);
+		}
+		if (bPrints)
+		{
+			// (a strip that stops here, at a lane's edge or where she turned on the spot, keeps its end as narrow as it lies)
+			L.Lips.erase(std::remove_if(L.Lips.begin(), L.Lips.end(), [&](const LipEnd& E) { return E.bFar && E.At == DrivenThen && !bOn[E.Which]; }), L.Lips.end());
+			Widen(L, Behind, false);
+			L.Lips.insert(L.Lips.end(), Fresh.begin(), Fresh.end());
+			for (int K = 0; K < 3; ++K)
+			{
+				L.bRan[K] = bOn[K] && !bPrint;
+			}
+			L.Own = Own;
+			L.Ran[0] = Of[0];
+			L.Ran[1] = Of[1];
+			L.bAstern = (MX - PX) * HullWas[1] - (MY - PY) * HullWas[0] < 0.0;
 		}
 		Piece Pc;
 		Pc.AX = bPrint ? MX - AheadX : PX;
@@ -3555,7 +3911,7 @@ namespace LandCrater
 				{
 					const std::vector<std::pair<double, double>>& Line = Side ? Right : Left;
 					Sides[Side] = Kind(0.5 * (Line[K].first + Line[K + 1].first), 0.5 * (Line[K].second + Line[K + 1].second));
-					bAny = bAny || (Sides[Side] != Under::None && Sides[Side] != Under::Corn);
+					bAny = bAny || (Sides[Side] != Under::None && Sides[Side] != Under::Street && Sides[Side] != Under::Corn);
 				}
 				if (!bAny)
 				{
@@ -3567,7 +3923,7 @@ namespace LandCrater
 				for (int Side = 0; Side < 2; ++Side)
 				{
 					++Salt;
-					if (Sides[Side] == Under::None || Sides[Side] == Under::Corn)
+					if (Sides[Side] == Under::None || Sides[Side] == Under::Street || Sides[Side] == Under::Corn)
 					{
 						continue;
 					}

@@ -1,0 +1,23 @@
+# The alarm opens the battle (the row "seaopening", with "seagrand", "seaaboard" and "crewstations"; Battle/SEA-GRAND.md, "The
+# alarm"): BEGIN at 4 s, the gong a second later, and until 19 s his flagship's men in three pictures: at ease, running, at a
+# gun. Then as every battle opens, low beside her and up over his fleet. The same battle again with a key at 9 s, which ends the
+# film: put "key F" on a line of its own there and leave out the rest up to 19 s.
+# (Battle/SeaLiveDrive.h says what each line does. Tools/sea_live/run.sh plays this same file against the rules first.)
+2.5     picture 01-the-card
+4       press begin
+4.4     picture 02-at-ease
+5.4     picture 03-the-gong
+6.6     picture 04-the-gong
+7.8     picture 05-the-gong
+9       picture 06-running
+10.2    picture 07-running
+11.4    picture 08-running
+12.6    picture 09-running
+13.8    picture 10-at-the-guns
+15      picture 11-at-the-guns
+16.2    picture 12-at-the-guns
+17.6    picture 13-at-the-guns
+20      picture 14-low-beside-her
+24      picture 15-up-over-the-fleet
+32      picture 16-the-fleet
+34      quit

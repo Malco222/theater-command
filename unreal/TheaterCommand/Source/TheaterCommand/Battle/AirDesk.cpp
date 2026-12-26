@@ -200,7 +200,7 @@ namespace AirDesk
 			Tag = Share <= 0.0 ? std::string("THE STRIKE \xC2\xB7 RUNNING \xC3\x97") + (Speed == 0.5 ? "\xC2\xBD" : std::to_string(static_cast<int>(Speed))) : std::string(Words);
 			return Run + (Real * 10.0 - Run) * Share;
 		};
-		if (Head.Contact < 0.0) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
+		if (Head.Contact < 0.0 && !bLights) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
 		if (SinceMet < 0.0) SinceMet = 0.0;
 		SinceMet += Real;
 		if (Head.bWinding)
@@ -209,7 +209,12 @@ namespace AirDesk
 			bHomeNow = true;
 			return Fast;
 		}
-		if (SinceMet < 3.0) Tag = "THE FORMATIONS MEET \xC2\xB7 RUNNING \xC3\x97" "1";
+		if (bPass)
+		{
+			SinceStrike = 1e9; // (he has asked for it: at once, though a strike was on a moment ago)
+			return RunFast("\xC3\x97" "10 WHILE ALL IS QUIET");
+		}
+		if (SinceMet < 3.0) Tag = std::string(Head.Contact < 0.0 ? "THE TARGET AHEAD" : "THE FORMATIONS MEET") + " \xC2\xB7 RUNNING \xC3\x97" "1";
 		else if (Speed == 0.5) Tag = "RUNNING \xC3\x97\xC2\xBD";
 		else if (Speed != 1.0) Tag = "RUNNING \xC3\x97" + std::to_string(static_cast<int>(Speed));
 		return Run;
@@ -221,13 +226,14 @@ namespace AirDesk
 		Me = InMe == "def" ? "def" : "att";
 		MyIndex = Me == "att" ? 0 : 1;
 		bStarted = false;
+		bLightsNear = false;
 		KnotShown = 0.5;
 		Settled.clear();
 		Called.clear();
 		LabelsNow.clear();
 		Said.clear();
 		Heard = AirHudWords::Feed();
-		HitNow = SunkNow = 0;
+		HitNow = SunkNow = AblazeNow = 0;
 		bHeld = false;
 		HeadRead = AirFeed::Top();
 		ShipsRead.clear();
@@ -298,13 +304,14 @@ namespace AirDesk
 		const AirFeed::Top& Is = HeadRead;
 		// The ships, each as she has been shown; at the end as the battle has them.
 		int Counted = 0, Seen = 0;
-		HitNow = SunkNow = 0;
+		HitNow = SunkNow = AblazeNow = 0;
 		for (const AirFeed::ShipRow& Row : ShipsRead)
 		{
 			const bool bSunk = Row.bSunk && (Is.bOver || SunkBefore.count(Row.Id) > 0 || Shown.Sunk.count(Row.Id) > 0);
 			const bool bHit = bSunk || (Row.Hits > 0 && (Is.bOver || HitBefore.count(Row.Id) > 0 || Shown.Hit.count(Row.Id) > 0));
 			HitNow += bHit ? 1 : 0;
 			SunkNow += bSunk ? 1 : 0;
+			AblazeNow += bSunk && Row.SunkHow == "burn" ? 1 : 0;
 			ShipsNow[Row.Id] = bSunk ? 2 : bHit ? 1 : 0;
 			if (!Row.bSunk || SunkBefore.count(Row.Id) > 0) continue;
 			++Counted;
@@ -357,11 +364,12 @@ namespace AirDesk
 		for (const AirFeed::Label& L : View.Labels) LabelsNow[L.Id] = L;
 		if (bTell && !View.ShipRows.empty())
 		{
-			HitNow = SunkNow = 0;
+			HitNow = SunkNow = AblazeNow = 0;
 			for (const AirFeed::ShipRow& Row : View.ShipRows)
 			{
 				HitNow += Row.Hits > 0 || Row.bSunk ? 1 : 0;
 				SunkNow += Row.bSunk ? 1 : 0;
+				AblazeNow += Row.bSunk && Row.SunkHow == "burn" ? 1 : 0;
 				ShipsNow[Row.Id] = Row.bSunk ? 2 : Row.Hits > 0 ? 1 : 0;
 			}
 		}
@@ -371,6 +379,14 @@ namespace AirDesk
 			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
 		}
 		if (bRaidClock) Raid.Read(View);
+		if (Sky.Dark.bGiven && !bLightsNear)
+		{
+			bLightsNear = !View.Head.Night.Fallen.empty();
+			for (const AirShow::Group& G : View.Groups)
+			{
+				bLightsNear = bLightsNear || (G.Side == 0 && !G.bFighter && G.Doing != AirShow::Act::Down && std::hypot(G.X - Sky.TargetX, G.Y - Sky.TargetY) <= LightsM);
+			}
+		}
 	}
 
 	void Desk::Say(const std::string& What, const std::string& Text, int Side, int Unit)
@@ -558,6 +574,7 @@ namespace AirDesk
 			T.Name = T.bMine || C == Called.end() || C->second.empty() ? G.Name : C->second;
 			auto L = LabelsNow.find(G.Id);
 			const int N = L != LabelsNow.end() ? L->second.N : G.N;
+			T.Strength = N;
 			T.Count = std::to_string(N) + " aircraft";
 			// (The rules' aces and veteran crews, the Battle rules card's row flyAces: its ace by name and victories, a
 			// box's veteran crews. The rules send them only with the row on, so with it off the tag is as it was.)
@@ -586,7 +603,7 @@ namespace AirDesk
 		else if (Level.find("defeat") != std::string::npos) Settled = Other;
 	}
 
-	Card Desk::CardOf(const AirFeed::After& After) const
+	Card Desk::CardOf(const AirFeed::After& After, const AirFeed::Frame* Opening) const
 	{
 		Card C;
 		const bool bSky = Sky.PlaceKind == "sky" || Sky.PlaceKind == "superiority";
@@ -610,6 +627,25 @@ namespace AirDesk
 				Line = ColumnWords(Line);
 			}
 		}
+		// (a big raid's lists of squadrons cut short: AirHudWords::ShortLists)
+		std::vector<std::string> Names;
+		auto Know = [&](const std::string& Name)
+		{
+			// (the enemy's are called with their country's word, "German III./JG 2"; the card's lines leave it out)
+			Names.push_back(Name);
+			for (const std::string& Adj : { Sky.AttAdj, Sky.DefAdj })
+			{
+				if (!Adj.empty() && Name.rfind(Adj + " ", 0) == 0) Names.push_back(Name.substr(Adj.size() + 1));
+			}
+		};
+		for (const auto& Pair : Called) Know(Pair.second);
+		for (const auto& Pair : LabelsNow) Know(Pair.second.Name);
+		if (Opening)
+		{
+			for (const auto& Pair : Opening->Head.Called) Know(Pair.second);
+			for (const AirShow::Group& G : Opening->Groups) Know(G.Name);
+		}
+		for (std::string& Line : C.Lines) Line = AirHudWords::ShortLists(Line, Names);
 		for (int Pass = 0; Pass < 2; ++Pass)
 		{
 			for (const AirFeed::AfterRow& R : After.Groups)
@@ -621,6 +657,7 @@ namespace AirDesk
 				Row.Words = R.Words;
 				Row.bMine = bMine;
 				Row.bFighter = R.Kind != "bmr";
+				Row.Lost = R.Lost;
 				C.Rows.push_back(Row);
 				Card::Count& Of = (Row.bFighter ? C.Fighters : C.Bombers)[Pass];
 				Of.Flew += R.Flew;
@@ -672,22 +709,48 @@ namespace AirDesk
 		return Ids.empty() ? std::string() : "{\"do\":\"air:hunt\",\"units\":" + Units(Ids) + "}";
 	}
 
-	std::string Desk::Strafe(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	/** His own groups of a kind among these, still in the battle. */
+	static std::vector<int> OfKind(const std::vector<int>& Ids, const std::vector<Tag>& Tags, bool bFighter)
 	{
-		if (!CanStrafe()) return std::string();
-		std::vector<int> Fighters;
+		std::vector<int> Out;
 		for (const int Id : Ids)
 		{
 			for (const Tag& T : Tags)
 			{
-				if (T.Id == Id && T.bMine && T.bFighter && !T.bGone)
+				if (T.Id == Id && T.bMine && T.bFighter == bFighter && !T.bGone)
 				{
-					Fighters.push_back(Id);
+					Out.push_back(Id);
 					break;
 				}
 			}
 		}
+		return Out;
+	}
+
+	std::string Desk::Strafe(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	{
+		if (!CanStrafe()) return std::string();
+		const std::vector<int> Fighters = OfKind(Ids, Tags, true);
 		return Fighters.empty() ? std::string() : "{\"do\":\"air:strafe\",\"units\":" + Units(Fighters) + "}";
+	}
+
+	std::string Desk::Flares(const std::vector<int>& Ids, const std::vector<Tag>& Tags, bool bWait) const
+	{
+		const std::vector<int> Bombers = ByNight() ? OfKind(Ids, Tags, false) : std::vector<int>();
+		return Bombers.empty() ? std::string() : "{\"do\":\"air:flares\",\"units\":" + Units(Bombers) + ",\"wait\":" + (bWait ? "true" : "false") + "}";
+	}
+
+	std::string Desk::Corkscrew(const std::vector<int>& Ids, const std::vector<Tag>& Tags) const
+	{
+		const std::vector<int> Bombers = ByNight() ? OfKind(Ids, Tags, false) : std::vector<int>();
+		return Bombers.empty() ? std::string() : "{\"do\":\"air:corkscrew\",\"units\":" + Units(Bombers) + "}";
+	}
+
+	std::string Desk::CorkscrewNotNow(const AirShow::Group& G)
+	{
+		if (G.Dark.Screw > 0.0) return "They are corkscrewing already.";
+		if (G.Dark.Rest > 0.0) return "The pilots need to catch their breath before they corkscrew again.";
+		return std::string();
 	}
 
 	std::string Desk::ColumnName() const
@@ -892,11 +955,12 @@ namespace AirDesk
 		return Ones[static_cast<size_t>(((Here + (Step < 0 ? -1 : 1)) % N + N) % N)];
 	}
 
-	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current)
+	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current, int Strength)
 	{
 		const std::vector<int> Line = RideLine(Planes, Group);
 		const auto At = std::find(Line.begin(), Line.end(), Current);
 		if (At == Line.end()) return std::string();
+		if (Strength > static_cast<int>(Line.size())) return "One of " + std::to_string(Strength) + " aircraft";
 		return "Aircraft " + std::to_string(At - Line.begin() + 1) + " of " + std::to_string(Line.size());
 	}
 

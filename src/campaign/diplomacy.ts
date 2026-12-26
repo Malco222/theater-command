@@ -1074,9 +1074,10 @@ export function monthlyDiplomacy(g: Game): void {
   // Taken ground must be held (release 2, takenheld.ts): what nobody has held for long enough goes back to its people,
   // before the peace talks read who has lost what. Nothing with its switch off.
   takenMonth(g);
-  // Peace by asking (release 2, parley.ts): the month's count for each war the player fights that the rule reads, an
-  // offer made or withdrawn, a truce run out. Nothing with its switch off, and nothing with nobody at the table.
-  parleyMonth(g);
+  // Peace by asking (release 2, parley.ts): a truce run out, and the month left to be counted for each war the player
+  // fights that the rule reads: counted as his own month opens (turn.ts beginHuman), an offer made or withdrawn with
+  // it. Nothing with its switch off, and nothing with nobody at the table.
+  parleyMonth(g, true);
 }
 
 /** The events read as a month closes. None while the far side's switch is off. */

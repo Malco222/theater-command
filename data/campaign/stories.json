@@ -148,7 +148,7 @@
     {
       "id": "score", "for": "corps", "name": "Old score settled", "title": "Settled with {rival}", "needs": ["scores", 1], "each": true,
       "edge": { "attack": 0.02 }, "fame": 1, "ribbon": ["#3a2a4f", "#c8b8e0"],
-      "cite": "{unit} and {rival} had met again and again. At {place} it ended.",
+      "cite": "{unit} has settled an old score with {rival} at {place}. They had met again and again.",
       "real": "In the desert the same formations met again and again for two years, up and down one coast road, until each side knew the other's habits and its commanders by name."
     },
     {

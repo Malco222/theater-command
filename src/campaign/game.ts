@@ -28,7 +28,7 @@ import { liftDates } from './lift';
 import { RES, fuelAir, fuelMet, fuelSlows, hungerLost, resourcesTick, shortAttack, shortDefence, supDrafts, suppliesMet, willLost } from './resources';
 import { armDrafts, armShares, armWants, riflesMonth } from './rifles';
 import { crown, warGoesOn } from './domination';
-import { colonyLarder, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
+import { colonyLarders, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
 import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
@@ -53,7 +53,8 @@ import pursuitData from '../../data/campaign/pursuit.json';
 import { billSpread, realLuckOn, townLuck } from './realluck';
 import { unitsDecide } from './units';
 import { columnShare, columnsMonth } from './columns';
-import { CUTOFF, depotCarry, depotEaten, depotMeal, depotSpent, trimRoads } from './cutoff';
+import { CUTOFF, depotCarry, depotEaten, depotMeal, depotSpent, trimRoadsBy } from './cutoff';
+import { besideOf } from './beside';
 import rivalsData from '../../data/campaign/rivals.json';
 import { barred, barredKind, combinedArms, groundAttack, groundDefence, groundLine, groundMarch, groundRules, groundSays, isFoot, lentDiv, whyBarred } from './ground';
 import { SUPPORT, antiTank, assaultFire, footShare, machineGuns, mortars, snipedIn, tollFor, tollOf, whoPaid, type Faced, type Facing } from './support';
@@ -131,7 +132,7 @@ import {
   FORT_MUL, KIND, MEN_PER_DIV, STACK, TERRAIN_DEF,
   type BattleReport, type Corps, type Field, type Game, type Headline, type Kind, type Nation, type Region, type ReportUnit, type Voyage,
 } from './types';
-import { truceBars, truceEnds } from './parley';
+import { truceBars, truceEnds, wordBroken, wordHolds } from './parley';
 import { noScript } from './noscript';
 
 const ORDER = ['GER', 'ITA', 'SVK', 'HUN', 'SOV', 'POL', 'FRA', 'UK', 'USA', 'BEL', 'NED', 'LUX', 'DEN', 'NOR'];
@@ -375,7 +376,14 @@ export const onOrAt = (r: Region): 'on' | 'at' => (r.nb.length === 0 ? 'on' : 'a
  * news on the month's card of the player whose troops they were, his allies and his enemies; without one it was left to
  * the newsreel, and a player never read on his card that his own army had been lifted off a beach.
  */
-const EVACUATED = 'Taken off by sea';
+export const EVACUATED = 'Taken off by sea';
+/** One such line of news a month, whoever's troops they are; the player's own are told as well where another country's came first. */
+function evacNews(g: Game, nat: string): boolean {
+  const key = `evac:${g.turn}`, own = nat === g.human;
+  if (own ? g.flags[key] === 2 : g.flags[key]) return false;
+  g.flags[key] = own ? 2 : 1;
+  return true;
+}
 
 export function headline(g: Game, kind: Headline['kind'], text: string, nat?: string, region?: number, tag?: NewsTag): void {
   g.headlines.push({ turn: g.turn, week: newsWeek(g), text: theWords(text), kind, nat, region, ...tag, ...(tag?.head ? { head: theWords(tag.head) } : {}) });
@@ -516,6 +524,8 @@ export function declareWar(g: Game, a: string, b: string): void {
   if (!A.alive || !B.alive || atWar(g, a, b) || sameSide(g, a, b)) return;
   // Peace by asking (release 2, parley.ts): while a truce stands between the two no staff declares this war, by its
   // own plan or by any road that ends here; the player's own declaration ends the truce and goes on. Nothing with its switch off.
+  // (Peace at a price: whom else he gave ground to for peace, where he gave it for this one too. Read before the truce is struck; they are at war with him again once this war is declared, at the end.)
+  const word = wordHolds(g, a, b);
   if (truceBars(g, a, b) && !truceEnds(g, a, b)) return;
   // The far side (ruling 199(e)): Japan's declaration on Vichy France while it holds Saigon is answered by the handing-over of Indochina, and there is no war.
   if (demandInstead(g, a, b)) return;
@@ -589,6 +599,7 @@ export function declareWar(g: Game, a: string, b: string): void {
   g.supplyDirty = true;
   reactionMoves(g, a, b);
   alarm(g, shock, b);
+  if (word.length) wordBroken(g, a, b, word, (y) => declareWar(g, y, a));
 }
 
 /** The short name news gives a country: Britain for the United Kingdom. */
@@ -1126,6 +1137,13 @@ interface SupplyDrawn extends RoadsSeen { seeds: number[]; heads: number[]; cuts
  * answers were last found good, with every country's friends and wars then (fkey, friendsKeyOf).
  */
 interface LanesKept { starts: number[]; gates: Uint8Array; asked: Int16Array; shut: Uint8Array; open: Uint8Array; at: number; fkey: string }
+/** The seas closed to a country (row: 1 a sea), as good at call `at` with the friends and wars of then (fkey); `no` is another number whenever the row is another. */
+interface ShutKept { row: Uint8Array; at: number; fkey: string; no: number }
+/** The seas a country's ships could use carrying another's stores: while its own lanes are the same object and the other's closed seas have the same number. */
+interface CarriedKept { theirs: Uint8Array; no: number; open: Uint8Array }
+interface Sources { seeds: number[]; heads: number[]; cuts: number[]; carry: number[] }
+/** The sources of one country's supply as they were last laid out, and all they were read from by number (computeSupply). */
+interface LaidKept extends Sources { by: number[]; fkey: string }
 /** The provinces a country's roads join to its capital (roadsHome), by holders (mask: 1 where a friend holds it). */
 interface HomeKept extends RoadsSeen { cap: number; linked: Uint8Array }
 interface SupplyBook {
@@ -1137,6 +1155,10 @@ interface SupplyBook {
   lanes: Map<string, LanesKept>; home: Map<string, HomeKept>;
   /** The calls made on this book, counted; each sea's state when last looked at, and the call that found it changed. */
   calls: number; seaSeen: (SeaState | null | undefined)[]; seaStamp: Int32Array;
+  /** The seas closed to each country, and what each ally's ships could use carrying its stores (by the ally, then the country fed). */
+  shut: Map<string, ShutKept>; carried: Map<string, Map<string, CarriedKept>>;
+  /** Each country's sources as last laid out; the facts of the sources they were laid from, and the lanes of all who have ships, each with the number it has while it stays the same. */
+  laid: Map<string, LaidKept>; facts: number[]; factsNo: number; fleetLanes: (string | Uint8Array | null)[]; lanesNo: number; numbers: number;
   /** Each country's friends among every holder numbered (friendsFor of them), good while friendsKey (friendsKeyOf) is the same. */
   friends: Map<string, Uint8Array>; friendsKey: string; friendsFor: number;
 }
@@ -1158,6 +1180,7 @@ export const friendsKeyOf = (g: Game): string => {
   return key;
 };
 const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
+  if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
@@ -1187,8 +1210,12 @@ export const byLorry = (r: Region, nat: string): number => {
   const home = r.first ?? r.owner;
   return home === nat || EASTERN.deepOwners.includes(home) ? 0 : CUTOFF.inland;
 };
-/** The same as a question about one country's armies (trimRoads). */
-const lorryOf = (nat: string) => (r: Region): number => byLorry(r, nat);
+/** The same for one country's armies, a province at a time (trimRoadsBy). */
+const lorriesOf = (regions: Region[], nat: string): Uint8Array => {
+  const out = new Uint8Array(regions.length);
+  for (let j = FAR_FIRST; j < out.length; j++) out[j] = byLorry(regions[j], nat);
+  return out;
+};
 /** The provinces a railway joins to each, and the steamers of a great river (cutoff.json `rivers`): what carries stores further than a lorry. */
 let haul: { size: number; at: Map<number, number[]> } | null = null;
 function haulsAt(regions: Region[]): (id: number) => number[] {
@@ -1233,7 +1260,7 @@ export function fedNextMonth(g: Game, nat: string): Uint8Array {
   const carry = soonCarry(g, from);
   if (sameBytes(carry, from.carry)) return ok;
   const next = ok.slice();
-  trimRoads(g.regions, next, from.seeds, from.cuts, carry, lorryOf(nat), (r) => r.owner === nat, haulsAt(g.regions));
+  trimRoadsBy(g.regions, next, from.seeds, from.cuts, carry, lorriesOf(g.regions, nat), (r) => r.owner === nat, haulsAt(g.regions));
   return next;
 }
 /**
@@ -1296,39 +1323,56 @@ export function storesEnd(g: Game, nat: string, r: Region, staff = false): boole
   const view: RoadsLeft = staff ? (from.soon ??= { carry: soonCarry(g, from) }) : (from.now ??= { carry: from.carry });
   if (!view.left || !view.fed) {
     view.fed = ok.slice(); view.left = new Uint8Array(ok.length);
-    view.by = trimRoads(g.regions, view.fed, from.seeds, from.cuts, view.carry, lorryOf(nat), own, haulsAt(g.regions), view.left);
+    view.by = trimRoadsBy(g.regions, view.fed, from.seeds, from.cuts, view.carry, lorriesOf(g.regions, nat), own, haulsAt(g.regions), view.left);
   }
   const { fed, left, by } = view;
   if (fed[r.id]) return false;
   const short = CUTOFF.road - byLorry(r, nat);
   if (r.nb.some((j) => ok[j])) return !r.nb.some((j) => fed[j] && (left[j] > short || (own(r) && by && by[j] >= 0)));
-  if (!view.could) trimRoads(g.regions, (view.could = new Uint8Array(ok.length).fill(1)), [...from.seeds, ...g.regions.filter(quay).map((p) => p.id)], from.cuts, view.carry, lorryOf(nat), own, haulsAt(g.regions));
+  if (!view.could) trimRoadsBy(g.regions, (view.could = new Uint8Array(ok.length).fill(1)), [...from.seeds, ...g.regions.filter(quay).map((p) => p.id)], from.cuts, view.carry, lorriesOf(g.regions, nat), own, haulsAt(g.regions));
   return !view.could[r.id];
 }
 
+/**
+ * The ground a country's roads may pass (pass), with every province's piece of it by number (piece, -1 off it): two
+ * provinces of one piece are joined by such roads, so stores that reach one reach the other. (Speed, the month's wait,
+ * 25 December 2026: when a province changes hands every country of an alliance is drawn again, thirty of them on the
+ * same ground. The ground is walked once for them all, and a picture is the pieces its stores stand on.)
+ */
+interface Ground { friend: Uint8Array; pass: Uint8Array; piece: Int16Array; deep: Uint8Array; sand: Uint8Array }
+function groundOver(regions: Region[], friend: Uint8Array, pass: Uint8Array, deep: Uint8Array, sand: Uint8Array): Ground {
+  const size = pass.length, piece = new Int16Array(size).fill(-1), q = new Int32Array(size), { from, to } = besideOf(regions);
+  const hasDeep: number[] = [], hasSand: number[] = [];
+  for (let s = 0; s < size; s++) {
+    if (!pass[s] || piece[s] >= 0) continue;
+    const no = hasDeep.length;
+    let d = 0, dry = 0, n = 0;
+    piece[s] = no; q[n++] = s;
+    for (let i = 0; i < n; i++) {
+      const a = q[i];
+      d |= deep[a]; dry |= sand[a];
+      for (let k = from[a], end = from[a + 1]; k < end; k++) { const j = to[k]; if (pass[j] && piece[j] < 0) { piece[j] = no; q[n++] = j; } }
+    }
+    hasDeep.push(d ? 1 : 0); hasSand.push(dry ? 1 : 0);
+  }
+  return { friend, pass, piece, deep: Uint8Array.from(hasDeep), sand: Uint8Array.from(hasSand) };
+}
+
 /** One country's supply picture from its stores outward over the provinces its roads may pass, and its lines' lengths. */
-function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], heads: number[], cuts: number[], carry: number[], larder: number[], wide: boolean, long: string[], deep: Uint8Array, sand: Uint8Array, rail: RailNow): { ok: Uint8Array; reach: Float32Array; east: boolean; by: Int16Array | null } {
+function drawSupply(g: Game, id: string, ground: Ground, seeds: number[], heads: number[], cuts: number[], carry: number[], larder: number[], wide: boolean, long: string[], deep: Uint8Array, sand: Uint8Array, rail: RailNow): { ok: Uint8Array; reach: Float32Array; east: boolean; by: Int16Array | null } {
   const size = g.regions.length;
   const ok = new Uint8Array(size);
-  const q: number[] = [];
+  const { pass, piece } = ground, fed = new Uint8Array(ground.deep.length);
   let east = false, desert = false, over = false;
-  for (const at of seeds) {
-    // In the grand campaign the table also remembers where the stores are: the railheads are counted from there.
-    ok[at] = wide ? 2 : 1; q.push(at);
-    if (deep[at]) east = true;
-    if (sand[at]) desert = true;
-  }
-  for (let i = 0; i < q.length; i++) {
-    for (const j of g.regions[q[i]].nb) {
-      if (ok[j] || !pass[j]) continue;
-      ok[j] = 1; q.push(j);
-      if (deep[j]) east = true;
-      if (sand[j]) desert = true;
-      if (!over && byLorry(g.regions[j], id)) over = true;
-    }
-  }
+  for (const at of seeds) { const p = piece[at]; if (fed[p]) continue; fed[p] = 1; if (ground.deep[p]) east = true; if (ground.sand[p]) desert = true; }
+  for (let j = 0; j < size; j++) { const p = piece[j]; if (p >= 0 && fed[p]) ok[j] = 1; }
+  // In the grand campaign the table also remembers where the stores are: the railheads are counted from there.
+  for (const at of seeds) ok[at] = 2;
   // Beyond Europe the stores go only so far by road, and a depot nothing refills feeds the ground round it (cutoff.ts).
-  const by = over ? trimRoads(g.regions, ok, seeds, cuts, carry, lorryOf(id), (r) => r.owner === id, haulsAt(g.regions)) : null;
+  const lorries = lorriesOf(g.regions, id);
+  for (let j = FAR_FIRST; j < size; j++) if (ok[j] === 1 && lorries[j]) { over = true; break; }
+  if (!wide) for (const at of seeds) ok[at] = 1;
+  const by = over ? trimRoadsBy(g.regions, ok, seeds, cuts, carry, lorries, (r) => r.owner === id, haulsAt(g.regions)) : null;
   // (Release 2, exile.ts) Colonies that feed their own garrisons: that ground and no step past it.
   for (const j of larder) if (!ok[j] && pass[j]) ok[j] = 1;
   // A country with no supplied ground inside the Soviet Union has no line there to measure, and one with none in
@@ -1374,6 +1418,15 @@ export function setTrueReach(g: Game, on: boolean): boolean {
   return true;
 }
 
+/** What computeSupply sets down of a source: a base on its holder's own ground, a port, a port overseas, a port of a side theatre, one with works that keep stores. */
+const BASE = 1, PORT = 2, COAST = 4, SHARED = 8, WORKS = 16;
+/** Whether any sea of a province is among these. */
+function onOpen(r: Region, open: Uint8Array): boolean {
+  const seas = r.seas;
+  for (let i = 0; i < seas.length; i++) if (open[seas[i]]) return true;
+  return false;
+}
+
 export function computeSupply(g: Game): void {
   const active = new Set(g.corps.map((c) => c.nat));
   const withShips = Object.values(g.nations).filter((n) => n.alive && (n.seaSupply || n.sealift > 0)).map((n) => n.id);
@@ -1401,6 +1454,9 @@ export function computeSupply(g: Game): void {
     return k;
   };
   const road = new Int16Array(size), own = field ? new Int16Array(size) : road, deep = new Uint8Array(size), sand = new Uint8Array(size);
+  // (Speed, the month's wait, 25 December 2026.) What the loop over the nations asks of a source whoever is to be fed
+  // from it, set down once a call: fifty nations ask it of several hundred sources each.
+  const asks = new Uint8Array(size);
   const long = lineOwners(g);
   // The provinces that can be anybody's source of supply at all, in order, and whose roads each is on: a port, or a
   // capital, a big industrial province or a depot standing on its owner's own ground. Every other province only carries the line.
@@ -1412,7 +1468,11 @@ export function computeSupply(g: Game): void {
     if (long.includes(r.owner)) deep[r.id] = 1;
     // Desert ground (2) costs a step of the line; the coast overseas (1) only carries it. Either is the desert's table.
     sand[r.id] = (r.overseas ? 1 : 0) | (sandRules(r) ? 2 : 0);
-    if (r.port || (r.ctrl === r.owner && (r.cap || r.fac >= 3 || !!g.flags[depotKey(r.id)]))) { sources.push(r.id); sourceRoad.push(k); (sourcesBy[k] ??= []).push(r.id); }
+    const base = r.ctrl === r.owner && (r.cap || r.fac >= 3 || !!g.flags[depotKey(r.id)]);
+    if (r.port || base) {
+      sources.push(r.id); sourceRoad.push(k); (sourcesBy[k] ??= []).push(r.id);
+      asks[r.id] = (base ? BASE : 0) | (r.port ? PORT | (r.overseas ? COAST | (worksKept(r) ? WORKS : 0) : 0) | (r.theatre >= 0 ? SHARED : 0) : 0);
+    }
   }
   // What each step of the long line costs this month, on Soviet-owned ground: a region held long enough has had its
   // track relaid (in the grand campaign, unless the line there is torn up), and mud and winter lengthen every step.
@@ -1429,7 +1489,7 @@ export function computeSupply(g: Game): void {
   let book = supplyBooks.get(g);
   const longKey = `${long.join('|')}/${DESERT.step}`;
   if (!book || book.size !== size || book.wide !== wide || book.long !== longKey || book.seas !== g.seas || book.gates !== g.gates || !sameBytes(book.deep, deep) || !sameBytes(book.sand, sand)) {
-    book = { size, wide, long: longKey, seas: g.seas, gates: g.gates, deep, sand, rail: { step, home }, drawn: new Map(), road, own, log: [], logBase: 0, lanes: new Map(), home: new Map(), calls: 0, seaSeen: [], seaStamp: new Int32Array(g.seas.length), friends: new Map(), friendsKey: '', friendsFor: -1 };
+    book = { size, wide, long: longKey, seas: g.seas, gates: g.gates, deep, sand, rail: { step, home }, drawn: new Map(), road, own, log: [], logBase: 0, lanes: new Map(), home: new Map(), calls: 0, seaSeen: [], seaStamp: new Int32Array(g.seas.length), shut: new Map(), carried: new Map(), laid: new Map(), facts: [], factsNo: 0, fleetLanes: [], lanesNo: 0, numbers: 0, friends: new Map(), friendsKey: '', friendsFor: -1 };
     supplyBooks.set(g, book);
   } else {
     // The provinces whose holder has changed since the last call, on the field or in the books.
@@ -1548,30 +1608,56 @@ export function computeSupply(g: Game): void {
   const truly = trueReach(g);
   // (The nations' places (natIndex), made once in a call and only when a fill under true reach asks for one.)
   let places: Map<string, number> | null = null;
-  const asIf = new Map<string, Uint8Array>();
-  const carrying = (a: string, id: string, theirs: Uint8Array): Uint8Array => {
-    const key = a + '>' + id;
-    let o = asIf.get(key);
-    if (!o) {
-      o = theirs;
-      for (let z = 0; z < theirs.length; z++) {
-        if (!theirs[z] || !seasNow.closed(z, id)) continue;
-        o = openSeas(g, a, seasNow, undefined, undefined, kept0.lanes.get(a)!.starts, id);
-        break;
-      }
-      if (supplyCheck && !sameBytes(openSeas(g, a, seasNow, undefined, undefined, undefined, id), o)) throw new Error(`sea lanes of ${a} carrying for ${id} in month ${g.turn} differ from fresh ones`);
-      asIf.set(key, o);
+  // The seas closed to a country, every sea of them, worked out once a call: kept from call to call as the lanes'
+  // answers are (look), a sea asked again only when it has changed since, or the country's friends or wars have.
+  const rows = new Map<string, ShutKept>();
+  const shutTo = (id: string): ShutKept => {
+    const now = rows.get(id);
+    if (now) return now;
+    const was = kept0.shut.get(id), good = !!was && was.fkey === friendsKey;
+    let row = was?.row;
+    for (let z = 0; z < g.seas.length; z++) {
+      look(z);
+      if (good && kept0.seaStamp[z] <= was!.at) continue;
+      const v = seasNow.closed(z, id) ? 1 : 0;
+      if (row && row[z] === v) continue;
+      row = row && row !== was?.row ? row : row ? row.slice() : new Uint8Array(g.seas.length);
+      row[z] = v;
     }
+    const out: ShutKept = { row: row ?? new Uint8Array(0), at: callNo, fkey: friendsKey, no: was && row === was.row ? was.no : ++kept0.numbers };
+    kept0.shut.set(id, out); rows.set(id, out);
+    if (supplyCheck) for (let z = 0; z < g.seas.length; z++) if (out.row[z] !== (seasNow.closed(z, id) ? 1 : 0)) throw new Error(`the seas closed to ${id} in month ${g.turn} differ from fresh ones (${z})`);
+    return out;
+  };
+  const carrying = (a: string, id: string, theirs: Uint8Array): Uint8Array => {
+    const shut = shutTo(id);
+    let his = kept0.carried.get(a);
+    if (!his) kept0.carried.set(a, (his = new Map()));
+    const was = his.get(id);
+    // (The walk goes no further than a's own lanes, over the same straits: with the lanes the same it asks nothing new.)
+    if (was && was.theirs === theirs && was.no === shut.no) {
+      if (supplyCheck && !sameBytes(openSeas(g, a, seasNow, undefined, undefined, undefined, id), was.open)) throw new Error(`sea lanes of ${a} carrying for ${id} kept in month ${g.turn} differ from fresh ones`);
+      return was.open;
+    }
+    let o = theirs;
+    for (let z = 0; z < theirs.length; z++) {
+      if (!theirs[z] || !shut.row[z]) continue;
+      o = openSeas(g, a, seasNow, undefined, undefined, kept0.lanes.get(a)!.starts, id);
+      break;
+    }
+    if (supplyCheck && !sameBytes(openSeas(g, a, seasNow, undefined, undefined, undefined, id), o)) throw new Error(`sea lanes of ${a} carrying for ${id} in month ${g.turn} differ from fresh ones`);
+    // (The same seas again are handed out as the same object, so that what is kept by them holds.)
+    if (was && sameBytes(was.open, o)) o = was.open;
+    his.set(id, { theirs, no: shut.no, open: o });
     return o;
   };
   // An ally's ships feed a port of nation id's: its own lanes reach the port, and under true reach they reach it
   // carrying id's stores.
   const feeds = (a: string, id: string, r: Region): boolean => {
     const theirs = lanesOf(a);
-    if (!theirs || !r.seas.some((z) => theirs[z])) return false;
+    if (!theirs || !onOpen(r, theirs)) return false;
     if (!truly) return true;
-    const o = carrying(a, id, theirs);
-    return r.seas.some((z) => o[z]);
+    return onOpen(r, carrying(a, id, theirs));
   };
   // Under true reach a fortified port's stores are filled only by ships that could carry them there for its holder:
   // ships a, whose lanes reach the port, reach it as well with every sea closed to the holder closed to them.
@@ -1579,8 +1665,7 @@ export function computeSupply(g: Game): void {
   // holder's stores full by the same paper: Norway's own quay at a British Malta.)
   const forHolder = (a: string, r: Region): boolean => {
     if (a === r.ctrl) return true;
-    const o = carrying(a, r.ctrl, lanesOf(a)!);
-    return r.seas.some((z) => o[z]);
+    return onOpen(r, carrying(a, r.ctrl, lanesOf(a)!));
   };
   // The sources on a country's friends' roads, in order: one friend's own list when only one has any.
   const sourcesFor = (friend: Uint8Array): number[] => {
@@ -1596,44 +1681,108 @@ export function computeSupply(g: Game): void {
     }
     return one ?? [];
   };
-  for (const id of active) {
-    const friend = friendOf(id);
+  // The ground of each set of friends, laid out once a call (groundOver): friends are the same where they agree on
+  // every holder there is this call.
+  const grounds: Ground[] = [];
+  const groundOf = (friend: Uint8Array): Ground => {
+    for (const x of grounds) {
+      let same = true;
+      for (let k = 0; same && k < friend.length; k++) if (here[k] === 1 && x.friend[k] !== friend[k]) same = false;
+      if (same) return x;
+    }
+    const x = groundOver(g.regions, friend, maskOf(friend, road), deep, sand);
+    grounds.push(x);
+    return x;
+  };
+  const larders = colonyLarders(g);
+  // (Whose own the far side's provinces are, listed once a call, the first time a cut depot asks for one country's.)
+  let farOwn: Map<string, number[]> | null = null;
+  const farOwnOf = (id: string): number[] => {
+    if (!farOwn) {
+      farOwn = new Map();
+      for (let j = FAR_FIRST; j < size; j++) { const who = g.regions[j].owner, l = farOwn.get(who); if (l) l.push(j); else farOwn.set(who, [j]); }
+    }
+    return farOwn.get(id) ?? [];
+  };
+  // All that the loop over a country's sources reads of them, whoever the country is, in one row of numbers: two months
+  // in three nothing in it has changed since the call before, and the country's sources are what they were. (A change
+  // to what that loop reads must be followed here; TC_SUPPLY_CHECK lays every kept list out afresh.)
+  const facts: number[] = [g.turn, truly ? 1 : 0, field ? 1 : 0, DESERT.port], garrisoned: number[] = [];
+  for (const at of sources) {
+    const r = g.regions[at], ask = asks[at];
+    facts.push(at, road[at], own[at], ask);
+    if (field && pocketDry(g, r, r.ctrl)) facts.push(-1);
+    if ((ask & BASE) && !r.cap && r.fac < 3) facts.push(-2, at >= FAR_FIRST ? g.flags[depotEaten(at)] ?? -1 : 0);
+    if (ask & WORKS) { facts.push(-3, r.since, portKeep(g, r), g.flags[storesKey(at)] ?? -99, truly && keptStoresHis(g, r) ? 1 : 0); garrisoned.push(at); }
+  }
+  if (!sameBytes(facts, book.facts)) { book.facts = facts; book.factsNo = ++book.numbers; }
+  // The lanes of every country with ships: the loop asks for its own, its friends' and those of the holders of ports.
+  const fleetLanes: (string | Uint8Array | null)[] = [];
+  for (const n of Object.values(g.nations)) if (n.seaSupply || n.sealift > 0) fleetLanes.push(n.id, n.alive ? 'alive' : 'fallen', lanesOf(n.id));
+  if (fleetLanes.length !== book.fleetLanes.length || fleetLanes.some((x, i) => x !== kept0.fleetLanes[i])) { book.fleetLanes = fleetLanes; book.lanesNo = ++book.numbers; }
+  // (Whether the holders of the fortified ports could be fed there, forHolder: by the seas closed to them.)
+  const guards = truly ? [...new Set(garrisoned.map((at) => g.regions[at].ctrl))].map((x) => shutTo(x).no) : [];
+  // Whether a port's stores have been written to in this call: a country laid out after that may read them otherwise.
+  let wrote = false;
+  const note = (key: string, v: number): void => { if (g.flags[key] !== v) { g.flags[key] = v; wrote = true; } };
+  /** Where one country's supply comes from (LaidKept): laid out source by source. */
+  const layOut = (id: string, friend: Uint8Array, open: Uint8Array | null, sunk: number): Sources => {
     // Where the supply comes from, and in the desert how much of a head start each base gives: [province, start].
     const seeds: number[] = [];
     const heads: number[] = [];
     // (The far side's depots among them that are a source by their mark alone, with no ship coming in: cutoff.ts.)
     const cuts: number[] = [], carry: number[] = [];
-    const sunk = convoyDrag(g, id);
-    // A nation with ships can also be fed through any friendly port its supply ships can still reach.
-    const open = lanesOf(id);
     let mates: string[] | null = null;
+    // The seas by which any friend's ships could feed it, together: a port on one of them is on some friend's, and what
+    // a friend's ships reach with his stores is among what they reach (openSeas with more seas closed goes no further).
+    let shared: Uint8Array | null = null;
+    // (Holders by number, as the tables have them: `me` is nobody's number where the nation holds no ground.)
+    const me = holderNo.get(id) ?? -1;
+    // The seas by which each holder's ships would feed it at his own ports overseas: null where they feed nobody.
+    const hosts: (Uint8Array | null | undefined)[] = [];
     for (const at of sourcesFor(friend)) {
-      const r = g.regions[at];
+      const ask = asks[at], mine = own[at] === me;
       // An army round a town it has not taken holds the beaches beside the harbour and no more: ships can still
       // land its stores there, but the place is no depot of anybody's while the siege lasts.
-      const shut = !!field && field[r.id] !== r.ctrl;
+      const shut = road[at] !== own[at];
       // An army is fed from its own country: its capital, its big industrial regions, its depots.
-      const home = !shut && r.ctrl === id && r.owner === id;
-      const depot = home && (r.cap || r.fac >= 3 || !!g.flags[depotKey(r.id)]);
-      let quay = !!open && r.port && r.seas.some((z) => open[z]);
+      const depot = (ask & BASE) !== 0 && mine && !shut;
+      if (!depot && !(ask & PORT)) continue;
+      const r = g.regions[at];
+      let quay = !!open && (ask & PORT) !== 0 && onOpen(r, open);
       // (Whose ships make the quay: the nation's own, the holder's, or the side theatre's shared shipping.)
       let by = quay ? 1 : 0;
       // Overseas, an ally's working port feeds the troops who came to fight beside him.
-      if (!quay && !shut && r.overseas && r.port && r.ctrl !== id && (quay = feeds(r.ctrl, id, r))) by = 2;
+      if (!quay && !shut && (ask & COAST) && !mine) {
+        let host = hosts[own[at]];
+        if (host === undefined) { const theirs = lanesOf(r.ctrl); host = hosts[own[at]] = theirs && truly ? carrying(r.ctrl, id, theirs) : theirs; }
+        if (host && onOpen(r, host)) { quay = true; by = 2; }
+      }
       // In a side theatre the allies share their shipping: a port any of them can still reach feeds them all.
-      if (!quay && r.theatre >= 0 && r.port && (quay = (mates ??= shippers(id)).some((a) => feeds(a, id, r)))) by = 3;
+      if (!quay && (ask & SHARED)) {
+        if (!shared) {
+          shared = new Uint8Array(g.seas.length);
+          for (const a of (mates = shippers(id))) {
+            const theirs = lanesOf(a);
+            if (!theirs) continue;
+            const w = truly ? carrying(a, id, theirs) : theirs;
+            for (let z = 0; z < w.length; z++) if (w[z]) shared[z] = 1;
+          }
+        }
+        if (onOpen(r, shared)) { quay = true; by = 3; }
+      }
       // A fortified port overseas keeps stores: with the sea behind it closed, it feeds its garrison a while longer.
       // (Under the fortress rows, a port that holds a row keeps that row's stores: one stores, not two. 07:12Z.)
-      if (!shut && r.overseas && r.port && worksKept(r)) {
+      if (!shut && (ask & WORKS)) {
         if (quay) {
-          if (!truly) g.flags[storesKey(r.id)] = g.turn;
+          if (!truly) note(storesKey(r.id), g.turn);
           else if (by === 1 ? forHolder(id, r) : by === 2 || mates!.some((a) => feeds(a, id, r) && forHolder(a, r))) {
             // Under true reach the fill records whose stores they are: the holder's, whoever's ships carried them.
-            g.flags[storesKey(r.id)] = g.turn;
-            g.flags[storesByKey(r.id)] = (places ??= new Map(Object.keys(g.nations).map((n, i) => [n, i]))).get(r.ctrl)!;
+            note(storesKey(r.id), g.turn);
+            note(storesByKey(r.id), (places ??= new Map(Object.keys(g.nations).map((n, i) => [n, i]))).get(r.ctrl)!);
             // (And the port's last change of hands as it stood at the fill, so that a fill made after a capture in the
             // very month of the capture reads as the captor's: keptStoresHis.)
-            g.flags[storesAtKey(r.id)] = r.since;
+            note(storesAtKey(r.id), r.since);
           }
         }
         // (Under true reach the kept stores feed only the holder who filled them, the guard's own reading: keptStoresHis.)
@@ -1646,10 +1795,30 @@ export function computeSupply(g: Game): void {
       if (depot && !quay && !r.cap && r.fac < 3 && r.id >= FAR_FIRST) { cuts.push(r.id); carry.push(depotCarry(g.flags[depotEaten(r.id)] ?? 0)); }
       heads.push(r.id, depot || !r.overseas ? 0 : (DESERT.ports[r.name] ?? DESERT.port) + sunk);
     }
+    return { seeds, heads, cuts, carry };
+  };
+  for (const id of active) {
+    const friend = friendOf(id);
+    const sunk = convoyDrag(g, id);
+    // A nation with ships can also be fed through any friendly port its supply ships can still reach.
+    const open = lanesOf(id);
+    // What its sources are laid out from, by number: the sources' facts, everybody's lanes and friends, the seas closed to it.
+    const by = [book.factsNo, book.lanesNo, sunk, truly ? shutTo(id).no : 0, ...guards];
+    let laid = wrote ? undefined : book.laid.get(id);
+    if (laid && laid.fkey === friendsKey && sameBytes(laid.by, by)) {
+      if (supplyCheck) {
+        const fresh = layOut(id, friend, open, sunk);
+        if (wrote || !sameBytes(fresh.seeds, laid.seeds) || !sameBytes(fresh.heads, laid.heads) || !sameBytes(fresh.cuts, laid.cuts) || !sameBytes(fresh.carry, laid.carry)) throw new Error(`the sources kept for ${id} in month ${g.turn} differ from fresh ones`);
+      }
+    } else {
+      laid = { by, fkey: friendsKey, ...layOut(id, friend, open, sunk) };
+      if (wrote) book.laid.delete(id); else book.laid.set(id, laid);
+    }
+    const { seeds, heads, cuts, carry } = laid;
     // (A cut depot feeds its country's own ground, so that ground is part of what the picture is kept by.)
     // (Release 2, exile.ts, behind its switch: the colonies of a country with no ships for an army feed their own garrisons.)
-    const larder = colonyLarder(g, id);
-    const lands = cuts.length ? g.regions.filter((r) => r.owner === id && r.id >= FAR_FIRST).map((r) => r.id) : cuts;
+    const larder = larders(id);
+    const lands = cuts.length ? farOwnOf(id) : cuts;
     // Its picture: the one kept, if nothing it was drawn from moved (the provinces its roads may pass are laid out only
     // to draw it again, or when its friends have changed).
     const kept = book.drawn.get(id);
@@ -1657,7 +1826,7 @@ export function computeSupply(g: Game): void {
       if (supplyCheck) {
         const pass = maskOf(friend, road);
         if (!sameBytes(pass, kept.mask)) throw new Error(`roads kept for ${id} in month ${g.turn} differ from fresh ones`);
-        const fresh = drawSupply(g, id, pass, seeds, heads, cuts, carry, larder, wide, long, deep, sand, rail);
+        const fresh = drawSupply(g, id, groundOver(g.regions, friend, pass, deep, sand), seeds, heads, cuts, carry, larder, wide, long, deep, sand, rail);
         if (!sameBytes(fresh.ok, kept.ok) || !sameBytes(fresh.reach, kept.reach)) throw new Error(`supply picture kept for ${id} in month ${g.turn} differs from a fresh one`);
       }
       const from = drawnFrom.get(kept.ok);
@@ -1666,15 +1835,19 @@ export function computeSupply(g: Game): void {
       g.reach[id] = kept.reach;
       continue;
     }
-    const pass = maskOf(friend, road);
-    const drawn = drawSupply(g, id, pass, seeds, heads, cuts, carry, larder, wide, long, deep, sand, rail);
+    const ground = groundOf(friend);
+    const drawn = drawSupply(g, id, ground, seeds, heads, cuts, carry, larder, wide, long, deep, sand, rail);
     drawnFrom.set(drawn.ok, { seeds, cuts, carry, open, by: drawn.by });
     g.supply[id] = drawn.ok;
     g.reach[id] = drawn.reach;
-    book.drawn.set(id, { mask: pass, friend, at: logEnd, seeds, heads, cuts, carry, lands, larder, ...drawn, rail: drawn.east ? rail : null });
+    book.drawn.set(id, { mask: ground.pass, friend, at: logEnd, seeds, heads, cuts, carry, lands, larder, ...drawn, rail: drawn.east ? rail : null });
   }
   // An army at peace is fed by its own country wherever it stands.
-  for (const c of g.corps) c.supplied = !g.nations[c.nat].atWar.length || !!g.supply[c.nat]?.[c.reg];
+  let of = '', peace = true, fed: Uint8Array | undefined;
+  for (const c of g.corps) {
+    if (c.nat !== of) { of = c.nat; peace = !g.nations[of].atWar.length; fed = g.supply[of]; }
+    c.supplied = peace || !!fed?.[c.reg];
+  }
   // A garrison shut in its town lives on the town's stores while they last. Under true reach a besieged port town is
   // fed by the very lanes drawn here (siege.ts fedBySea, SeaReach): a nation's own lanes, or its lanes carrying the
   // holder's stores (carrying), and nothing for a nation with no ships. The siege walks nothing of its own.
@@ -1705,12 +1878,13 @@ export function convoyDrag(g: Game, id: string): number {
  * table as the line inside the Soviet Union; the two never overlap.
  */
 function desertLines(g: Game, ok: Uint8Array, head: Float32Array, sand: Uint8Array, out: Float32Array): void {
-  const d = new Float32Array(g.regions.length).fill(1e6);
+  const d = new Float32Array(g.regions.length).fill(1e6), { from, to } = besideOf(g.regions);
   const q: number[] = [];
   for (let i = 0; i < head.length; i++) if (head[i] >= 0) { d[i] = head[i]; q.push(i); }
   for (let i = 0; i < q.length; i++) {
     const a = q[i];
-    for (const j of g.regions[a].nb) {
+    for (let k = from[a], end = from[a + 1]; k < end; k++) {
+      const j = to[k];
       if (!ok[j]) continue;
       const far = d[a] + (sand[j] & 2 ? DESERT.step : 0);
       if (far < d[j] - 1e-6) { d[j] = far; q.push(j); }
@@ -1730,12 +1904,13 @@ function reachInto(g: Game, id: string, ok: Uint8Array, long: string[], deep: Ui
   if (long.includes(id)) return d; // at home on their own railways
   // Off Soviet ground (ruling 221, L), a harbour the invader holds on the long line's ground is a railhead too.
   const quay = (j: number): boolean => ok[j] === 2 && !rail.home[j];
-  d.fill(1e6);
-  const q: number[] = [];
-  for (let j = 0; j < d.length; j++) if (ok[j] && (!deep[j] || quay(j))) { d[j] = 0; q.push(j); }
+  // (Only the long line's own ground and what borders it is looked at: no step is counted anywhere else.)
+  const line = lineAbout(g.regions, deep), q: number[] = [], { from, to } = besideOf(g.regions);
+  for (const j of line) if (ok[j] && (!deep[j] || quay(j))) q.push(j); else d[j] = 1e6;
   for (let i = 0; i < q.length; i++) {
     const a = q[i];
-    for (const j of g.regions[a].nb) {
+    for (let k = from[a], end = from[a + 1]; k < end; k++) {
+      const j = to[k];
       if (!ok[j] || !deep[j]) continue;
       // The step's cost (computeSupply): in the grand campaign a line the defenders tore up is not relaid by time
       // alone, engineers must do it; and a line burned under a scorched earth order is converted only from the month
@@ -1744,8 +1919,22 @@ function reachInto(g: Game, id: string, ok: Uint8Array, long: string[], deep: Ui
       if (d[a] + step < d[j] - 1e-6) { d[j] = d[a] + step; q.push(j); }
     }
   }
-  for (let i = 0; i < d.length; i++) if (d[i] >= 1e6) d[i] = 0;
+  for (const j of line) if (d[j] >= 1e6) d[j] = 0;
   return d;
+}
+/** The provinces of the long line's ground and those beside it, in order, for the ground they were last asked of. */
+let lineAt: { regions: Region[]; deep: Uint8Array; at: number[] } | null = null;
+function lineAbout(regions: Region[], deep: Uint8Array): number[] {
+  if (lineAt?.regions !== regions || !sameBytes(lineAt.deep, deep)) {
+    const { from, to } = besideOf(regions), at: number[] = [];
+    for (let j = 0; j < deep.length; j++) {
+      let by = deep[j] !== 0;
+      for (let k = from[j]; !by && k < from[j + 1]; k++) by = deep[to[k]] !== 0;
+      if (by) at.push(j);
+    }
+    lineAt = { regions, deep, at };
+  }
+  return lineAt.at;
 }
 
 /**
@@ -2005,14 +2194,16 @@ export const handsUpIn = (g: Game, c: Corps): number | null =>
   (c.supplied || fortRow(g, c) || (farOn(g) && witherAt(g, c, enemyAshore(g, c))) ? null : monthsUnfed(c.org));
 
 function airOf(g: Game, nats: Set<string>, enemies: Set<string>): number {
+  const us = [...nats], them = [...enemies];
   let s = 0;
   // An air force short of fuel flies fewer sorties (the grand campaign).
   // (A country whose air force the fight back raised as air groups fights with them, and its rating no longer counts: air.ts ratedAir.)
   for (const id of nats) s += ratedAir(g, id) * fuelAir(g, id);
   for (const n of Object.values(g.nations)) {
     // An ally at war with the same enemy lends a share of its air force, if it has airfields on the map to fly from.
-    if (!n.alive || nats.has(n.id) || n.capital < 0) continue;
-    if ([...nats].some((a) => allied(g, a, n.id)) && [...enemies].some((e) => atWar(g, n.id, e))) s += ratedAir(g, n.id) * 0.25;
+    // (At war with nobody, or with none of these: no ally in this fight, whoever's friend it is.)
+    if (!n.alive || !n.atWar.length || nats.has(n.id) || n.capital < 0) continue;
+    if (them.some((e) => n.atWar.includes(e)) && us.some((a) => allied(g, a, n.id))) s += ratedAir(g, n.id) * 0.25;
   }
   return s;
 }
@@ -3723,7 +3914,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
         c.str *= 0.75; c.org = 0.2; c.ap = 0;
         liftedOut(c, target, dest);
         defU[i].fate = 'evacuated';
-        if (!g.flags[`evac:${g.turn}`]) { g.flags[`evac:${g.turn}`] = 1; headline(g, 'event', `${N.adj} troops are lifted off the beaches at ${target.name} under fire${dest!.cap ? '' : ` and taken to ${dest!.name}`}.`, c.nat, target.id, { arm: 'land', lost: c.nat, head: EVACUATED }); }
+        if (evacNews(g, c.nat)) { headline(g, 'event', `${N.adj} troops are lifted off the beaches at ${target.name} under fire${dest!.cap ? '' : ` and taken to ${dest!.name}`}.`, c.nat, target.id, { arm: 'land', lost: c.nat, head: EVACUATED }); }
       } else if ((back = !town && !overrun && !shattered ? fallThrough(g, c, target, outs) : null)) {
         // (Units decide: its side's ground next to the field is full, not lost. It falls back through it, or into it.)
         place(g, c, back); c.ap = 0; defU[i].fate = 'retreated'; if (driveOut(g)) defU[i].to = back.id; chased(c, back, i);
@@ -4624,6 +4815,8 @@ const yieldMarks = (g: Game): boolean => g.flags.open === 1 && g.flags.yieldRule
 /** The record's formal annexations, by province (capitulations.json 'annexed'): who annexed it, and from which month. */
 const ANNEXED = new Map<string, { by: string; from: number }>();
 for (const a of CAP_MARKS.annexed ?? []) for (const name of a.regions) ANNEXED.set(name, { by: a.by, from: a.from });
+/** The states that have any. */
+const ANNEXERS = new Set([...ANNEXED.values()].map((a) => a.by));
 
 /**
  * Whose home ground a province is, as the score and the yield form read it: none overseas (overseasRead), and with the
@@ -4658,9 +4851,12 @@ export function annexMonth(g: Game): void {
 /** The share of a nation's home country, by worth, that is in enemy hands. */
 export function homeLost(g: Game, nat: string): number {
   let vp = 0, held = 0;
+  const takes = ANNEXERS.has(nat);
   // (A country led from its colonies stands or falls by them: exile.ts.)
   if (inExile(g, nat)) { for (const r of g.regions) if (homeOf(g, r) === nat) { const w = newHomeWorth(r); vp += w; if (allied(g, nat, r.ctrl)) held += w; } }
-  else for (const r of g.regions) if (homeOf(g, r) === nat) { vp += r.vp; if (allied(g, nat, r.ctrl)) held += r.vp; }
+  // (Speed, 25 December 2026: homeOf names a province's owner, or the state that annexed it on the record, or nobody. So
+  // only those two are asked of, not every province of the world for every country.)
+  else for (const r of g.regions) if ((r.owner === nat || (takes && ANNEXED.get(r.name)?.by === nat)) && homeOf(g, r) === nat) { vp += r.vp; if (allied(g, nat, r.ctrl)) held += r.vp; }
   return vp ? 1 - held / vp : 0;
 }
 
@@ -4720,12 +4916,16 @@ function capitalWatch(g: Game, nat: string): void {
   else if (g.flags[key] === undefined) g.flags[key] = g.turn;
 }
 
-export function checkCollapse(g: Game, nat: string, by: string): void {
+/**
+ * Whom a country gives in to if its fall were checked now with `by` at its door, or null where it stands. It changes
+ * nothing: checkCollapse acts on it, and PEACE TALKS asks it to say that an enemy's end is near (parley.ts fallLine).
+ */
+export function collapseTo(g: Game, nat: string, by: string): string | null {
   const n = g.nations[nat];
-  if (!n || !n.alive || n.capital < 0) return;
+  if (!n || !n.alive || n.capital < 0) return null;
   // A country that has been liberated stands for as long as its capital does (the grand campaign).
-  if (standsFreed(g, n)) return;
-  if (collapseScore(g, nat) < n.resilience) return;
+  if (standsFreed(g, n)) return null;
+  if (collapseScore(g, nat) < n.resilience) return null;
   // The grand campaign: a country gives in to the enemy at its throat, not to whoever's month it happens to be, and
   // to nobody while no enemy holds any of its home ground or stands on its border.
   if (g.flags.open === 1) {
@@ -4735,12 +4935,17 @@ export function checkCollapse(g: Game, nat: string, by: string): void {
     // terms all the same, to the enemy at its throat or else to the one that struck it. The will test above is unchanged.)
     const seat = g.regions[n.capital];
     const press = atomPress(g, nat);
-    if (!press && siegeRules(g) && allied(g, nat, seat.ctrl) && !besieged(g, seat) && homeLost(g, nat) < SIEGE.stand) return;
+    if (!press && siegeRules(g) && allied(g, nat, seat.ctrl) && !besieged(g, seat) && homeLost(g, nat) < SIEGE.stand) return null;
     const to = victorOf(g, nat) ?? press;
-    if (!to) return;
+    if (!to) return null;
     by = to;
   }
-  capitulate(g, nat, by);
+  return by;
+}
+
+export function checkCollapse(g: Game, nat: string, by: string): void {
+  const to = collapseTo(g, nat, by);
+  if (to) capitulate(g, nat, to);
 }
 
 /** The share of a nation's home country, by worth, that an enemy holds. With `also`, as it would stand with that province taken too. */
@@ -4940,7 +5145,7 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     if (N.seaSupply && N.capital >= 0 && (!r.seas.length || seaOpenAt(g, c.nat, r)) && !(farOn(g) && !allied(g, c.nat, g.regions[N.capital].ctrl))) {
       place(g, c, g.regions[N.capital]);
       c.str *= 0.7; c.org = 0.3; c.ap = 0;
-      if (!g.flags[`evac:${g.turn}`]) { g.flags[`evac:${g.turn}`] = 1; headline(g, 'event', `${N.adj} troops are evacuated from the Continent, leaving their heavy equipment behind.`, c.nat, undefined, { arm: 'land', lost: c.nat }); }
+      if (evacNews(g, c.nat)) { headline(g, 'event', `${N.adj} troops are evacuated from the Continent, leaving their heavy equipment behind.`, c.nat, undefined, { arm: 'land', lost: c.nat }); }
     } else {
       const to = nearestFriendly(g, c);
       if (to) { place(g, c, to); c.ap = 0; } else removeCorps(g, c);
@@ -5002,8 +5207,7 @@ export function evacuate(g: Game, c: Corps): boolean {
   place(g, c, dest);
   c.str *= 0.75; c.org = 0.3; c.ap = 0;
   liftedOut(c, r, dest);
-  if (!g.flags[`evac:${g.turn}`]) {
-    g.flags[`evac:${g.turn}`] = 1;
+  if (evacNews(g, c.nat)) {
     headline(g, 'event', dest.cap ? `${N.adj} troops are lifted off the beaches at ${r.name}.` : `${N.adj} troops are lifted off the beaches at ${r.name} and taken to ${dest.name}, without their heavy equipment.`, c.nat, r.id, { arm: 'land', lost: c.nat, head: EVACUATED });
   }
   return true;
@@ -5225,7 +5429,21 @@ export function refuge(g: Game, c: Corps, from: Region): Region {
     const near = nearHarbour(g, c.nat, from);
     if (near) return near;
   }
-  return g.regions[g.nations[c.nat].capital];
+  return homeQuay(g, c);
+}
+
+/**
+ * Where a corps lifted off is taken when it is taken home: the capital, and on the far side, where that is full, its
+ * own country's harbour nearest to it with room and the sea open. (The playtest of 26 December 2026: twenty-two corps
+ * stood in Tokyo in June 1945, all but a few lifted there from the islands, and no division could march in to defend
+ * it.) With no such harbour it is the capital still: nobody is left on a beach for want of a billet.
+ */
+function homeQuay(g: Game, c: Corps): Region {
+  const home = g.regions[g.nations[c.nat].capital];
+  if (!farOn(g) || g.flags.open !== 1 || fits(g, home, c.nat, [c], { rows: placed(g, home, c.nat).length })) return home;
+  return g.regions
+    .filter((r) => r.port && r.id !== home.id && r.owner === c.nat && r.ctrl === c.nat && !r.overseas && !hostileUnits(g, r, c.nat).length && fits(g, r, c.nat, [c], { rows: placed(g, r, c.nat).length }) && seaOpenAt(g, c.nat, r))
+    .sort((a, b) => chartDist(g, a, home) - chartDist(g, b, home) || a.id - b.id)[0] ?? home;
 }
 
 /**
@@ -5258,8 +5476,7 @@ export function takeOut(g: Game, c: Corps, to: Region): void {
   const from = g.regions[c.reg], N = g.nations[c.nat];
   place(g, c, to);
   c.str *= 0.75; c.org = Math.min(c.org, 0.3); c.ap = 0; c.hold = false;
-  if (!g.flags[`evac:${g.turn}`]) {
-    g.flags[`evac:${g.turn}`] = 1;
+  if (evacNews(g, c.nat)) {
     headline(g, 'event', `${N.adj} troops at ${from.name}, with no road back to their own lines, are taken out by sea to ${to.name}, without their heavy equipment.`, c.nat, from.id, { arm: 'land', lost: c.nat });
   }
 }
@@ -7414,7 +7631,7 @@ function cutOffNews(g: Game): void {
     if (!fresh || ring.corps < 3 || ring.men < 60000) continue;
     g.flags[`ring:${reg}`] = g.turn;
     const who = Object.keys(ring.by).sort((a, b) => ring.by[b] - ring.by[a]);
-    const adj = who.map((id) => g.nations[id].adj).join(' and ');
+    const adjs = who.map((id) => g.nations[id].adj), adj = adjs.length > 2 ? `${adjs.slice(0, -1).join(', ')} and ${adjs[adjs.length - 1]}` : adjs.join(' and ');
     // An army that has been living on a surrounded town's stores was told of the ring when it closed.
     const spent = g.flags[`pktx:${reg}`] === 1;
     headline(g, 'battle', spent
@@ -7538,7 +7755,7 @@ const formMade = (g: Game, nat: string, row: any[]): Corps[] | null => (farOn(g)
  * never comes. As built a player's America had the 24th and 25th Infantry Divisions made out of the Hawaiian
  * Division's corps in October 1941 without a word, as a computer's has. A computer's rows are as they were.)
  */
-function formRow(g: Game, nat: string, row: any[], id: number, take = false): boolean {
+function formRow(g: Game, nat: string, row: any[], id: number, take = false, told?: Reformed[]): boolean {
   // A row marked 'open' is the open grand campaign's alone (ruling 233, rider b609(a)): the history campaign's roster stays the book's.
   if (row[6]?.open && g.flags.open !== 1) return false;
   // (The far side: a row made from corps on the board, `from`, as a dated expedition's is: the design director's
@@ -7547,26 +7764,73 @@ function formRow(g: Game, nat: string, row: any[], id: number, take = false): bo
   // country alike. A reorganisation makes nothing from nothing: the row takes its strength out of the corps it
   // names, in their order, and never more than they hold; a corps emptied is struck off; with none of them left
   // the row does not come, and with its own place lost it is never formed at the capital instead.)
-  const made = formMade(g, nat, row);
-  const reg = formPlace(g, nat, row, made);
-  if (!reg) return false;
-  if (made && id >= 0 && hisOffers(g, nat) && !take) { offerMade(g, nat, id, row[6]); return false; }
+  const all = formMade(g, nat, row);
+  const reg = formPlace(g, nat, row, all);
+  if (!reg) { if (id >= 0) delete g.flags[formWaitKey(id)]; return false; }
+  if (all && id >= 0 && hisOffers(g, nat) && !take) { offerMade(g, nat, id, row[6]); return false; }
+  // (A date lifts nobody across the sea. 25 December 2026, from a war played by hand as America: the Hawaiian Division,
+  // sent to Manila and besieged there at 69%, was gone one June with no word, its men made into the 24th and 25th
+  // Infantry Divisions on Oahu, thirteen seas away; and a computer's America lost it the same way off the island it
+  // had just taken. A row takes men only from those of its corps that stand where it forms or on ground touching that
+  // by land. One that stands elsewhere is left whole where it is. With none of them there the row waits, asked again
+  // each month (`formWaitKey`, read in `startPhase`), and forms when one of them is back; the player is told once.
+  // Where every one of its corps is at its place, as in every war before this, nothing is read differently. A row the
+  // player takes as an offer is his own order and is not held.)
+  const made = all && !take ? all.filter((x) => x.reg === reg.id || reg.nb.includes(x.reg)) : all;
+  if (all && made && !made.length) {
+    if (id >= 0 && g.flags[formWaitKey(id)] === undefined) {
+      g.flags[formWaitKey(id)] = g.turn;
+      if (nat === g.human) {
+        const away = all[0], where = g.regions[away.reg];
+        headline(g, 'info', `Your army's schedule would form the ${row[2]} ${onOrAt(reg)} ${reg.name} this month from the men of the ${listOf(all.map((x) => x.name))}. `
+          + `${all.length > 1 ? `None of them stands there (the ${away.name} is ${onOrAt(where)} ${where.name})` : `It stands ${onOrAt(where)} ${where.name}`}, so nobody is taken: `
+          + `the new formation waits until ${all.length > 1 ? 'one of them' : 'it'} is back ${onOrAt(reg)} ${reg.name}.`, nat, away.reg);
+      }
+    }
+    return false;
+  }
+  if (id >= 0) delete g.flags[formWaitKey(id)];
   const c = addCorps(g, nat, row[2], row[3], row[4], reg.id, row[6] ?? {});
   // A row by date reads its strength as a first-day row does (ruled 16:32Z, 17 November 2026; no row of Europe's book says one).
   if (row[6]?.str !== undefined) c.str = row[6].str;
   if (made) {
     const want = c.divs * c.str;
     let got = 0;
+    const from: string[] = [], gone: string[] = [];
     for (const x of made) {
       const has = x.divs * x.str, part = Math.min(has, want - got);
       if (part <= 0) continue;
       got += part;
-      if (has - part < 1e-9) removeCorps(g, x); else x.str = (has - part) / x.divs;
+      from.push(x.name);
+      if (has - part < 1e-9) { gone.push(x.name); removeCorps(g, x); } else x.str = (has - part) / x.divs;
     }
     c.str = got / c.divs;
     g.supplyDirty = true;
+    told?.push({ c, from, gone });
   }
   return true;
+}
+
+/** The flag of a row of the formations list that waits for one of the corps it is made from to come back (`formRow`): the month it first waited. */
+const formWaitKey = (id: number): string => `formwait:${id}`;
+/** A formation made this month from corps on the board: the corps that gave men, and those of them struck off for it. */
+interface Reformed { c: Corps; from: string[]; gone: string[] }
+/** "a", "a and b", "a, b and c". */
+const listOf = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/**
+ * The player's line of news for formations his army's schedule made this month out of corps he had (25 December 2026:
+ * the line for new formations said "at no cost to you" of two divisions made from a third, which was gone). Words only.
+ */
+function reformedNews(g: Game, nat: string, told: Reformed[]): void {
+  if (!told.length) return;
+  const at = (c: Corps): string => `${onOrAt(g.regions[c.reg])} ${g.regions[c.reg].name}`;
+  const from = [...new Set(told.flatMap((t) => t.from))], gone = [...new Set(told.flatMap((t) => t.gone))];
+  const kept = from.filter((nm) => !gone.includes(nm));
+  const what = told.length === 1 ? `the ${told[0].c.name} forms ${at(told[0].c)}` : `${listOf(told.map((t) => `the ${t.c.name} ${at(t.c)}`))} are formed`;
+  const end = gone.length === from.length ? (gone.length > 1 ? ', which are stood down' : ', which is stood down')
+    : gone.length ? `: the ${listOf(gone)} ${gone.length > 1 ? 'are' : 'is'} stood down, the ${listOf(kept)} ${kept.length > 1 ? 'keep' : 'keeps'} the rest` : `, which ${from.length > 1 ? 'keep' : 'keeps'} the rest`;
+  headline(g, 'info', `Your army reorganises this month by its own schedule: ${what} from the men of the ${listOf(from)}${end}. No new men join.`, nat, told[0].c.reg);
 }
 
 /**
@@ -7612,16 +7876,21 @@ export function startPhase(g: Game, nat: string): void {
   const span = armHooks.span?.(g, nat) ?? null;
   // (Anything goes has no script, noscript.ts: no corps comes free on its date, for anyone. An army is what its country raises.)
   const script = !noScript(g);
+  // (A row of the formations list that waits for the corps it is made from, `formRow`, is asked again each month.)
+  const reformed: Reformed[] = [];
   if (script) [...early, ...((setup as any).formations ?? [])].forEach((row: any[], j: number) => {
-    if (row[1] !== nat || (span ? !(row[0] > span[0] && row[0] <= span[1]) : row[0] !== g.turn)) return;
-    formRow(g, nat, row, j >= early.length ? formId(j - early.length) : -1);
+    const id = j >= early.length ? formId(j - early.length) : -1;
+    if (row[1] !== nat) return;
+    if ((span ? !(row[0] > span[0] && row[0] <= span[1]) : row[0] !== g.turn) && !(id >= 0 && g.flags[formWaitKey(id)] !== undefined)) return;
+    formRow(g, nat, row, id, false, reformed);
   });
   // (The far side: the player's reorganisations offered and not yet answered stand or lapse as any offer does: ruling
   // B8 and the design director's ruling of 13:39Z, 25 November 2026, point 3, `formRow`. Never for a computer.)
   if (hisOffers(g, nat)) ((setup as any).formations ?? []).forEach((row: any[], k: number) => { if (offerOpen(g, nat, formId(k))) offerStands(g, nat, row, formId(k)); });
   // The fortress rows of this month, and those whose orders take them out of their works (the fortress rows' switch on).
   if (script) fortsMonth(g, nat);
-  if (stood) datedNews(g, nat, g.corps.filter((c) => c.nat === nat && !c.dead && !stood.has(c)));
+  if (stood) datedNews(g, nat, g.corps.filter((c) => c.nat === nat && !c.dead && !stood.has(c) && !reformed.some((t) => t.c === c)));
+  if (stood) reformedNews(g, nat, reformed);
   if (script) expeditions(g, nat);
   // Corps whose long passage ends this month come ashore after the month's arrival rows (ruling 229, part 1).
   landVoyages(g, nat);

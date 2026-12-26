@@ -26,6 +26,8 @@
 #include "Campaign/CampaignTextures.h"
 #include "Effects/BattleEffects.h"
 #include "Engine/Texture2D.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "TheaterCommand.h"
 
 #include <string>
@@ -100,8 +102,10 @@ void AAirBattle::CityFires(double Now)
 			std::vector<AirCityFire::Blaze::Seat> Seats;
 			if (TownLies() && !S.bCityHouses)
 			{
-				S.CityHouses.Begin(AirSky::Wind.X, AirSky::Wind.Y, TownMade->SunX, TownMade->SunY, CitySeed(S));
+				const bool bOldBlocks = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBlocks"));
+				S.CityHouses.Begin(AirSky::Wind.X, AirSky::Wind.Y, TownMade->SunX, TownMade->SunY, CitySeed(S), bOldBlocks ? AirCityFire::HouseTune::Before() : AirCityFire::HouseTune());
 				S.bCityHouses = true;
+				UE_LOG(LogTheater, Display, TEXT("Air battle: burning houses glow %s."), bOldBlocks ? TEXT("in stripes between their beams, as before (-TheaterAirOldBlocks)") : TEXT("in heaps, with more flames over them (-TheaterAirOldBlocks: as before)"));
 			}
 			if (TownLies() && S.CityHouses.Holds(TownMade->Picture(), Fire.X, Fire.Y, Fire.Across))
 			{
@@ -178,7 +182,7 @@ void AAirBattle::CityLook(double Real, bool bRunning)
 	Told.QuietFor = S.LookQuiet;
 	// (only the strategy camera's: not the close view, one aircraft ridden, the flyover, the bomb run's own eye, a question
 	// asked, a cut's black, a picture run or the timing eye)
-	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.ShipFilm.On() && !S.BailFilm.On()
+	Told.bFree = !S.bClose && !S.bFlying && !S.bWarming && S.LockKey < 0 && S.BombEye.Now().What == AirDesk::BombEye::Part::None && !S.ShipFilm.On() && !S.BailFilm.On() && !S.ClashFilm.On() && !S.CrashFilm.On()
 		&& !(S.bTimeCut && S.Cut.Cover() > 0.0) && ShotFolder.IsEmpty() && TimeEyeKey < 0 && (bWasOn || !S.Clock.bQuestion);
 	Told.bHomeward = S.Desk.Head().bWinding;
 	Told.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) { return S.SeenPast(From, To); }; // (no deck between them)

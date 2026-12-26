@@ -21,7 +21,7 @@
  * built (one blown has lost its middle). The rules are not asked and not changed: which bridge is down is still theirs.
  */
 
-void ACampaignMapActor::SeatBridges()
+void ACampaignMapActor::SeatBridges(bool bNearOnly)
 {
 	namespace Lie = TheaterMapBridges;
 	DrawnBridges.Reset();
@@ -49,6 +49,11 @@ void ACampaignMapActor::SeatBridges()
 		}
 	}
 	const double Bank = 0.16; // (the ragged edge and the dark beside the water)
+	// (Loading, 25 December 2026: tc.Speed.LandQuick, bNearOnly.) Each track, and each bend tried for one, was held against
+	// every stretch of every river. Now against those in its own reach, in the same order: any other's box lies clear of
+	// every leg the track is tried with, and was passed over there.
+	TArray<FStretch> InReach;
+	const TArray<FStretch>& Tested = bNearOnly ? InReach : Stretches;
 
 	// ---- the runs of a track that lie over water, in map units along it from its first town
 	struct FWet { double From = 0.0, To = 0.0; int32 River = INDEX_NONE; bool bDeep = false; }; // (deep: over the water itself, not its bank alone)
@@ -76,7 +81,7 @@ void ACampaignMapActor::SeatBridges()
 			FBox2D Round(ForceInit);
 			Round += A;
 			Round += B;
-			for (const FStretch& Stretch : Stretches)
+			for (const FStretch& Stretch : Tested)
 			{
 				if (!Stretch.Box.Intersect(Round))
 				{
@@ -149,6 +154,24 @@ void ACampaignMapActor::SeatBridges()
 		if (Data.bWorld && FMath::Abs(A.X - B.X) > 0.4 * Data.WorldWidth)
 		{
 			continue; // (over the chart's seam: left as it is)
+		}
+		if (bNearOnly)
+		{
+			// (its bend is tried no farther from where it is than 14 steps of 0.6)
+			const FVector2D Farther(14 * 0.6 + 0.1, 14 * 0.6 + 0.1);
+			FBox2D Reach(ForceInit);
+			Reach += A;
+			Reach += B;
+			Reach += Rail.At - Farther;
+			Reach += Rail.At + Farther;
+			InReach.Reset();
+			for (const FStretch& Stretch : Stretches)
+			{
+				if (Stretch.Box.Intersect(Reach))
+				{
+					InReach.Add(Stretch);
+				}
+			}
 		}
 		const int32 Crossing = CrossingOf(Rail);
 		// ---- which of its runs is the rules' own crossing: of that river, and nearest to where the rules have it

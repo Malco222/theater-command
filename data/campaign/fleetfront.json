@@ -1,0 +1,8 @@
+{
+  "_note": "Fleets go back to the front (release 2, src/campaign/fleetfront.ts, behind its switch; the choice itself is navy.ts frontHarbour). 'edge': a fleet looks for a better harbor when no enemy lies within its reach, or the nearest lies this many seas out (its reach is three). 'gain': the new harbor must bring at least this many times as many enemy seas within its reach. 'odds': into a harbor that enemy carriers could strike next month it goes only where its side's ships there would weigh this many times what the enemy's weigh, as its staff reckons them. 'rest': months it stays away from the front after a withdrawal. 'coast': the seas of the Americas' west coast, whose harbors face the war in the Pacific as the far side's own do.",
+  "edge": 3,
+  "gain": 2,
+  "odds": 1,
+  "rest": 4,
+  "coast": ["california", "cascadia", "tehuantepec", "panama", "guayaquil", "callao", "atacama", "valparaiso", "fjords"]
+}

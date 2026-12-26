@@ -81,12 +81,15 @@ namespace KitFires
 		}
 	};
 
-	/** A point of a filmed column of water, as Look has the rest: Of is the water's own sheet. */
+	/** A point of a filmed column of water, as Look has the rest: Of is the water's own sheet. And of what a hit flings out
+	 * round it (Film[0] 9), out of T_SeaFling.png. */
 	inline Chip::float4 WaterLook(const Sheet& Of, float U, float V, const float (&Paint)[4], const float* Film, float Brightness)
 	{
 		const float OwnU = std::clamp(U, 0.004f, 0.996f), OwnV = std::clamp(V, 0.004f, 0.996f), Frame = Film[1] + 0.01f;
-		const float One = std::fmod(std::floor(Frame), 128.0f), Two = std::fmod(One + 1.0f, 128.0f), Part = Frame - std::floor(Frame);
-		auto At = [&](float Which) { return Of.Sample((std::fmod(Which, 16.0f) + OwnU) / 16.0f, (std::floor(Which / 16.0f) + OwnV) / 8.0f); };
+		const bool bFling = Film[0] > 8.5f;
+		const float Across = bFling ? 8.0f : 16.0f, Count = 8.0f * Across, Low = bFling ? 1.5f : 1.0f, Broad = bFling ? 2.667f : 1.0f;
+		const float One = std::fmod(std::floor(Frame), Count), Two = std::fmod(One + 1.0f, Count), Part = Frame - std::floor(Frame);
+		auto At = [&](float Which) { return Of.Sample((std::fmod(Which, Across) + OwnU) / Across, (std::floor(Which / Across) + OwnV) / 8.0f); };
 		const std::array<float, 4> A = At(One), B = At(Two);
 		float S[4];
 		for (size_t K = 0; K < 4; ++K) { S[K] = A[K] + (B[K] - A[K]) * Part; }
@@ -96,9 +99,9 @@ namespace KitFires
 		float Lit[3];
 		for (size_t K = 0; K < 3; ++K) { Lit[K] = std::pow(std::max(Paint[K], 0.0f), 2.2f) * Brightness * (Shade[K] + (1.0f - Shade[K]) * Lights); }
 		const float Thin = 1.0f - std::clamp((S[3] - Film[4]) / std::max(1.0f - Film[4], 0.02f), 0.0f, 1.0f);
-		const float Gone = 1.0f - std::clamp((1.0f - OwnV) * 6.0f, 0.0f, 1.0f);
-		const float Edge = 2.0f * OwnU - 1.0f, Rag = 0.5f + 0.3f * std::sin(17.0f * OwnU + 0.21f * Frame) + 0.2f * std::sin(41.0f * OwnU - 0.33f * Frame);
-		const float Stands = std::clamp((1.0f - OwnV - 0.015f) / (0.012f + (0.06f + 0.08f * Edge * Edge) * Rag), 0.0f, 1.0f);
+		const float Gone = 1.0f - std::clamp((1.0f - OwnV) * 6.0f / Low, 0.0f, 1.0f);
+		const float Edge = 2.0f * OwnU - 1.0f, Rag = 0.5f + 0.3f * std::sin(17.0f * Broad * OwnU + 0.21f * Frame) + 0.2f * std::sin(41.0f * Broad * OwnU - 0.33f * Frame);
+		const float Stands = std::clamp((1.0f - OwnV - 0.015f * Low) / (Low * (0.012f + (0.06f + 0.08f * Edge * Edge) * Rag)), 0.0f, 1.0f);
 		return Chip::float4(Lit[0], Lit[1], Lit[2], std::clamp(Paint[3] * (1.0f - Thin * std::sqrt(Thin)) * (1.0f - Film[5] * Gone * Gone) * Stands * Stands * (3.0f - 2.0f * Stands), 0.0f, 1.0f));
 	}
 
@@ -206,6 +209,13 @@ namespace KitFires
 			Kit.SetFilmWater(true);
 			return true;
 		}
+		/** What a hit in the sea flings out on every side as moving pictures out of this one. */
+		bool FilmFling(const std::string& Of)
+		{
+			if (!Fling.Read(Of)) { return false; }
+			Kit.SetFilmFling(true);
+			return true;
+		}
 		/** What a blast throws off a ship as moving pictures out of this one. */
 		bool FilmWreck(const std::string& Of)
 		{
@@ -217,11 +227,11 @@ namespace KitFires
 		Chip::float4 Look(float U, float V, const float (&Paint)[4], const float* Told) const
 		{
 			const float Bright = static_cast<float>(Kit.PictureGain());
-			return Told[0] > 6.5f ? WreckLook(Wreck, U, V, Paint, Told, Bright) : Told[0] > 4.5f ? WaterLook(Water, U, V, Paint, Told, Bright) : KitFires::Look(Pictures, U, V, Paint, Told, Bright);
+			return Told[0] > 8.5f ? WaterLook(Fling, U, V, Paint, Told, Bright) : Told[0] > 6.5f ? WreckLook(Wreck, U, V, Paint, Told, Bright) : Told[0] > 4.5f ? WaterLook(Water, U, V, Paint, Told, Bright) : KitFires::Look(Pictures, U, V, Paint, Told, Bright);
 		}
 
 		Battle Kit;
-		Sheet Pictures, Water, Wreck;
+		Sheet Pictures, Water, Wreck, Fling;
 		int Laid = 0;
 
 	private:
