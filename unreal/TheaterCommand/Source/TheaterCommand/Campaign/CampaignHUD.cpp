@@ -8776,9 +8776,7 @@ namespace
 							Piece(SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(16.0f, 9.0f))
 							.Visibility_Lambda([this]() { return HelpOpen() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("Drag or W A S D: move the map    Scroll: zoom    Right-drag or Q / E: turn    C: your capital    Y: map views    T: day or night\nClick a flag, a fleet or an airfield; double-click a place to go there. Right-click where an army or a fleet should go    Tab: next army    Esc: put it down    Enter: end the month\n1 to 5: the screens    L: forces    R: report    O: goals    H: how to play    ?: these keys")))
-								.Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted).Justification(ETextJustify::Right)
+								KeysHelp()
 							])
 						]
 						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 8.0f, 0.0f, 0.0f)
@@ -17045,6 +17043,61 @@ namespace
 							]
 						]
 					]
+				];
+		}
+
+		/** The "?" in the corner, opened: what the mouse and the keys do, each on its own line, the map's to the left and the war's to the right. */
+		TSharedRef<SWidget> KeysHelp()
+		{
+			struct FKeyLine
+			{
+				const TCHAR* Key;
+				const TCHAR* Does;
+			};
+			auto List = [](std::initializer_list<FKeyLine> Lines) -> TSharedRef<SWidget>
+			{
+				TSharedRef<SVerticalBox> Column = SNew(SVerticalBox);
+				for (const FKeyLine& Line : Lines)
+				{
+					Column->AddSlot().AutoHeight().Padding(0.0f, 2.0f)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(SBox).WidthOverride(126.0f)[SNew(STextBlock).Text(FText::FromString(Line.Key)).Font(Typed(10.0f, true)).ColorAndOpacity(BrightBrass)]
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(STextBlock).Text(FText::FromString(Line.Does)).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Cream)
+						]
+					];
+				}
+				return Column;
+			};
+			return SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					List({
+						{ TEXT("Drag, W A S D"), TEXT("move the map") },
+						{ TEXT("Scroll"), TEXT("zoom") },
+						{ TEXT("Right-drag, Q E"), TEXT("turn the map") },
+						{ TEXT("Double-click"), TEXT("go to that place") },
+						{ TEXT("C"), TEXT("your capital") },
+						{ TEXT("Y"), TEXT("map views") },
+						{ TEXT("T"), TEXT("day or night") },
+					})
+				]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(30.0f, 0.0f, 0.0f, 0.0f)
+				[
+					List({
+						{ TEXT("Click"), TEXT("take an army, a fleet or an airfield in hand") },
+						{ TEXT("Right-click"), TEXT("send the army or the fleet there") },
+						{ TEXT("Esc"), TEXT("put it down") },
+						{ TEXT("Tab"), TEXT("next army") },
+						{ TEXT("Enter"), TEXT("end the month") },
+						{ TEXT("1 to 5"), TEXT("the pages at the top") },
+						{ TEXT("L  R  O  H"), TEXT("forces, report, goals, how to play") },
+					})
 				];
 		}
 
