@@ -57,5 +57,12 @@ describe('a cabinet in doubt as the month opens', () => {
     expect(line).toBe('The cabinet doubts you and holds back part of your income. Open DIPLOMACY, THE CABINET.');
     expect(line.length).toBeLessThan(100);
     expect(TC.page('cabinet').note).toMatch(/THE CABINET DOUBTS YOU\. It withholds 50% of the political capital .* 8% of the treasury's income/);
+    // (The short page shows the first words of the note alone, and the price of the doubts waited behind a button, as the warning
+    // that the cabinet is about to fall did: the screens' check, 26 December 2026.)
+    const first = (): string => (TC.page as unknown as (id: string, region: number, short: boolean) => { note: string })('cabinet', -1, true).note;
+    expect(first()).toMatch(/^THE CABINET DOUBTS YOU\. It withholds 50% /);
+    g.nations.SOV.gov!.trust = 1;
+    TC.load(saveGame(g));
+    expect(first()).toMatch(/^The cabinet's trust is at \d+ or under: if it stays there|^The cabinet has no trust left in you/);
   });
 });
