@@ -1012,18 +1012,28 @@ export function parleyPrices(g: Game, of?: string[]): ParleyNames[] {
 }
 
 /** The prices a losing player could still pay, for the chief's list: whose, how much will to fight his country has left (0 to 1), and how near the end of it is (0 plain, 1 the prices are closing, 2 nearly gone). */
-export interface WayOut { cards: ParleyCard[]; will: number; tone: 0 | 1 | 2 }
+export interface WayOut { cards: ParleyCard[]; will: number; tone: 0 | 1 | 2; /** The one whose army can take his capital next month, and the country with it: its peace would save both. */ gate?: true }
 /**
  * (Peace at a price.) The late wars' playtest of 26 December 2026: Japan lost Tokyo in January 1944 with America and
  * Britain both naming a price on PEACE TALKS. The list never said so, a player who read only the list fell in March
  * 1945, and one who paid stood to the end of 1945. Null while his country bears the war well, and where the only
  * enemies with a price are too small to matter (a great war is not ended by a peace with Nepal). `cards`: parleyView's;
  * given as a question, they are asked for only once his country is known to be losing (speed, 26 December 2026).
+ * `gate`: whose army can take his capital next month, and his country with it (danger.ts). What such a country has left of
+ * its will says nothing then: Germany, January 1944, at 64%, BERLIN CAN FALL NEXT MONTH in red for four months, and "an
+ * enemy that would sign for a price" the last of eight chores in one row, while the Soviet Union would have gone home for
+ * Saxony, Vienna, Dresden and Lower Silesia (the late wars' third round, 26 December 2026). Where that country, or the
+ * power that signs for it, names a price, that is the way out, in red, and it alone.
  */
-export function wayOut(g: Game, cards: ParleyCard[] | (() => ParleyCard[])): WayOut | null {
+export function wayOut(g: Game, cards: ParleyCard[] | (() => ParleyCard[]), gate: string | null = null): WayOut | null {
   const me = player(g);
   if (!me || !cedeOn(g)) return null;
   const will = 1 - collapseScore(g, me.id) / me.resilience;
+  if (gate) {
+    const who = leaderOf(g, gate, me.id) ?? gate, all = typeof cards === 'function' ? cards() : cards, at = all.find((c) => c.nat === who && c.cede?.deal);
+    if (at) return { cards: [at], will, tone: 2, gate: true };
+    cards = all;
+  }
   if (will > CEDE.losing) return null;
   const least = CEDE.counts * fieldArmy(g, me.id), open = (typeof cards === 'function' ? cards() : cards).filter((c) => c.cede?.deal && fieldArmy(g, c.nat) >= least);
   return open.length ? { cards: open, will, tone: will <= CEDE.closed ? 2 : will <= CEDE.closing ? 1 : 0 } : null;

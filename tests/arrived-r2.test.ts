@@ -109,6 +109,39 @@ describe('an enemy army new beside his ground', () => {
     }
   });
 
+  // (The late wars' third round, 26 December 2026. Germany, May 1944: the Soviet army at Dresden, news in April and the first row of the
+  // list, stood there still, strong enough alone to need no mass behind it. The list had PARIS IS THREATENED and no word of Berlin, which fell.)
+  it('and so in every month that army stands there, not only in the month it came, and once', () => {
+    const seat = (g: Game, A: Region): void => { thin(4)(g, A); A.owner = 'GER'; g.nations.GER.capital = A.id; g.nations.GER.resilience = 0.3; };
+    const { g, A } = flanders(0, 24, seat);
+    expect(arrivals(g).filter((x) => x.region === A.id)).toEqual([]);
+    const r = reading(g, 'GER')!;
+    expect([r.canFall, r.mass, r.threat!.odds >= WEAK_ODDS]).toEqual([true, null, true]);
+    TC.load(saveGame(g));
+    const todo = TC.view().todo, x = todo[0];
+    expect([x.t, x.tone]).toEqual(['ANTWERP CAN FALL NEXT MONTH', 2]);
+    expect(x.tip).toMatch(/^French troops stand in Flanders, beside Antwerp, and can attack it next month\./);
+    expect(x.tip).toMatch(/a chance of about \d\d% to take it\. If Antwerp is taken, Germany /);
+    expect(todo.filter((y) => /ANTWERP/.test(y.t))).toHaveLength(1);
+    expect(quietRowClass(x).key).toBe('danger');
+  });
+
+  // (Mogadishu, January 1945, the last seat of Italy's government: nobody in it, the enemy two marches off, and the list had THE ROAD TO ADDIS ABABA IS OPEN.)
+  it('and so where nobody stands beside it yet, but it lies empty within reach', () => {
+    const { g, A } = flanders(0, 0, (h, B) => {
+      B.owner = 'GER'; h.nations.GER.capital = B.id; h.nations.GER.resilience = 0.3;
+      for (const j of [B.id, ...B.nb]) for (const u of [...h.regions[j].units, ...(h.regions[j].garr ?? [])]) removeCorps(h, u);
+      const one = new Set([B.id, ...B.nb]), next = h.regions.find((r) => !one.has(r.id) && r.ctrl === 'FRA' && r.nb.some((j) => B.nb.includes(j) && allied(h, h.regions[j].ctrl, 'FRA')))!;
+      for (let k = 0; k < 3; k++) addCorps(h, 'FRA', `Two marches off ${k + 1}`, 'inf', 4, next.id, {});
+    });
+    const w = fallWarning(g)!;
+    expect([w.level, !!w.reading.open, w.reading.threat]).toEqual(['fall', true, null]);
+    TC.load(saveGame(g));
+    const x = TC.view().todo[0];
+    expect([x.k, x.t, x.tone]).toEqual([`goto:${A.id}`, 'ANTWERP CAN FALL NEXT MONTH', 2]);
+    expect(x.tip).toMatch(/^Antwerp stands empty, two marches from French troops at Lille.*\. If Antwerp is taken, Germany [^.]+\..* Put an army into Antwerp/);
+  });
+
   it('is not told for a front\'s coming and going, for an army that stood there before, or where his own men are a match for it', () => {
     expect(arrivals(flanders(ARRIVED_LEAST - 1, 0, thin(1)).g).filter((x) => !x.stands)).toEqual([]);
     expect(arrivals(flanders(11, 0, thin(10)).g).some((x) => x.region === flanders(0).A.id)).toBe(false);

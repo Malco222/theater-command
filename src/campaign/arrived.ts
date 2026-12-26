@@ -69,7 +69,7 @@ export function enemyBeside(g: Game, seen?: Uint8Array): Map<number, number> {
 }
 
 /** What his side has in a province to hold it with: its fighting corps and its fort troops, in the field and in the town. `troops`: without the men of the fortress. */
-const holders = (g: Game, nat: string, r: Region, troops = false): number => weigh([...r.units, ...(r.garr ?? [])], (c) => allied(g, nat, c.nat) && (fights(c) || (!troops && c.kind === 'fort')));
+export const holders = (g: Game, nat: string, r: Region, troops = false): number => weigh([...r.units, ...(r.garr ?? [])], (c) => allied(g, nat, c.nat) && (fights(c) || (!troops && c.kind === 'fort')));
 
 /** As his month opens: the provinces of his beside which an army's weight of the enemy has come up since he handed the last one over (`before`, enemyBeside of then; `held`, his ground of then). */
 export function noteArrivals(g: Game, before: Map<number, number>, held: Set<number>): void {

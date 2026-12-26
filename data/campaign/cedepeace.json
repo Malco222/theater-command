@@ -101,6 +101,9 @@
     "outChipShort": "AN ENEMY WOULD SIGN FOR A PRICE",
     "outChipMany": "{n} ENEMIES WOULD SIGN FOR A PRICE",
     "outTip": "You are losing this war: your country's will to fight is down to {will}%. {Names} will not sign a peace as things stand, but would today for a price. Under {finish}% nobody names one, since your enemies then mean to finish the war. PEACE TALKS says what each one asks.",
-    "outSaid": "an enemy that would sign for a price"
+    "outSaid": "an enemy that would sign for a price",
+    "outGate": "PEACE WOULD SAVE {CITY}",
+    "outGateShort": "PEACE WOULD SAVE YOUR CAPITAL",
+    "outGateTip": "{Its} army can take {city} next month, and {name} would go home for a price. {line} PEACE TALKS has the button and all it asks. Once signed, it can't be taken back."
   }
 }
