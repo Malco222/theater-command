@@ -4147,6 +4147,14 @@ Three finds of the land playtest in the Americas (LOOKS11-1 to 11-3).
   matted runs of hay from the foot up, each course hanging over the one below. Before, the shocks read as chess rooks and
   the stacks were open at both ends (LOOKS11-4, 11-6). (The film maker draws both sides of a face and the game one: a loaf
   wound inside out looked right in the cloud and would have been hollow on the Mac.)
+- **America's houses, whole and struck** (inside `wallwork`, `LandFrameHouse.inl`). The farmhouse, the gabled house, the
+  gambrel barn, the main street's brick stores and false fronts and the church are laid board by board with paint that
+  has come off in flakes, and each has a level struck by a shell and most a burnt one: a rough ball (`Harm`) takes away
+  boards, laths, studs, rafters and floors in that order from its rim inward. What came down is not part of the house:
+  four pieces of wreckage (`RaiseWreck`: boards, a barn's boards, char, bricks) are planted one by one round the walls
+  (`Stand` in `LandAmerica.cpp`), so each lies on its own ground, never on a road. A barn is built along the slope, not
+  down it, and not at all where the ground falls more than 2.2 m under it; its ramps, the silo and the sheds go deep
+  enough for that (`land_field_test`, "a house with a plinth of its own").
 - **No purple strips beside a road** (LOOKS11-5). A point's color is kept as a share of its field's tone, and whole where
   hues differ across a seam. A neighbor without any tone, a road's floor, was passed over in that test, so the grass there
   was kept as a share of the corn's green and came out purple. Such a neighbor now counts as another tone (`Unpaint`).

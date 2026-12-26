@@ -1,8 +1,10 @@
 #include "Battle/LandScape.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <initializer_list>
+#include <utility>
 #include <vector>
 
 /**
@@ -61,7 +63,20 @@ namespace LandScape
 			KStack = 13,    // a haystack
 			KHouse2 = 14,   // a gable-front house, a storey and a half
 			KFront = 15,    // a frame store behind its false front
-			KGrain = 16     // a shock of grain: nine sheaves stood together
+			KGrain = 16,    // a shock of grain: nine sheaves stood together
+			// (the buildings a battle has been through, on trial "wallwork": LandFrameHouse.inl)
+			KHouseHit = 17,
+			KHouseBurnt = 18,
+			KHouse2Hit = 19,
+			KHouse2Burnt = 20,
+			KBarnHit = 21,
+			KBarnBurnt = 22,
+			KStoreHit = 23,
+			KFrontHit = 24,
+			KChurchHit = 25,
+			// (what came down from them: boards, a barn's boards, charred timbers, bricks)
+			KWreck = 26,
+			KEnd = 30
 		};
 		constexpr double PostStep = 5.0, PoleStep = 40.0, RailStep = 6.4;
 		// (the survey's quarter of a half-mile block: the lines its fields' fences may run on)
@@ -274,6 +289,7 @@ namespace LandScape
 		}
 
 #include "LandSheaves.inl"
+#include "LandFrameHouse.inl"
 
 		/** A corn shock: Bundles of stalks from a ragged foot in to the twine at 1.5 m and a little out again above it; near the
 		 * eye (bNear) their leaves, dry and curled, and the tassels. */
@@ -453,6 +469,7 @@ namespace LandScape
 				Month = F.Month >= 1 && F.Month <= 12 ? F.SeasonMonth() : 7;
 				// (the plains' wheat west of the 97th meridian and on the prairies of Canada; the east's and the Great Lakes'
 				// dairy country; the upper South; the corn belt between)
+				bWork = F.Tried("wallwork");
 				bPlains = F.Lon < -96.5;
 				bEast = !bPlains && (F.Lon > -84.0 || (F.Lat > 44.5 && F.Lon > -93.5));
 				bSouth = !bPlains && !bEast && F.Lat < 36.5;
@@ -1162,10 +1179,135 @@ namespace LandScape
 				case KStack: return "HayStack";
 				case KHouse2: return "GableHouse";
 				case KFront: return "FalseFront";
+				default: break;
+				}
+				if (!bWork) return nullptr;
+				switch (K)
+				{
+				case KHouseHit: return "FarmHouseHit";
+				case KHouseBurnt: return "FarmHouseBurnt";
+				case KHouse2Hit: return "GableHouseHit";
+				case KHouse2Burnt: return "GableHouseBurnt";
+				case KBarnHit: return "RedBarnHit";
+				case KBarnBurnt: return "RedBarnBurnt";
+				case KStoreHit: return "BrickStoreHit";
+				case KFrontHit: return "FalseFrontHit";
+				case KChurchHit: return "FrameChurchHit";
+				case KWreck: return "BoardWreck";
+				case KWreck + 1: return "BarnWreck";
+				case KWreck + 2: return "CharWreck";
+				case KWreck + 3: return "BrickWreck";
 				default: return nullptr;
 				}
 			}
-			bool KitBuilt(int K) const override { return K >= 0 && K <= KGrain; }
+			bool KitBuilt(int K) const override { return K >= 0 && K < (bWork ? KEnd : KGrain + 1); }
+			/** Its buildings stand about their plots' own middles, porch, ramp and all ("wallwork"). */
+			bool KitOnPlot(int K) const override { return bWork && (K <= KSilo || K == KCrib || K == KShed || K == KStore || K == KChurch || K == KElevator || K == KHouse2 || K == KFront || (K > KGrain && K < KWreck)); }
+			/** The building as the battle has left it: about half of them whole, a third struck, the rest burnt out. */
+			static int After(int K, uint64_t Own)
+			{
+				const double U = Unit(Hash(Own, 0xB417));
+				switch (K)
+				{
+				case KHouse: return U < 0.45 ? KHouse : U < 0.8 ? KHouseHit : KHouseBurnt;
+				case KHouse2: return U < 0.45 ? KHouse2 : U < 0.8 ? KHouse2Hit : KHouse2Burnt;
+				case KBarn: return U < 0.45 ? KBarn : U < 0.8 ? KBarnHit : KBarnBurnt;
+				case KStore: return U < 0.5 ? KStore : KStoreHit;
+				case KFront: return U < 0.5 ? KFront : KFrontHit;
+				case KChurch: return U < 0.4 ? KChurch : KChurchHit;
+				default: return K;
+				}
+			}
+			LandField::Base Left(int K, double X, double Y) const { return KitOf(bWork ? After(K, Hash(Seed, static_cast<uint64_t>(std::llround(X + 5000.0)), static_cast<uint64_t>(std::llround(Y + 5000.0)))) : K); }
+			/** A building as the battle has left it, on its plot (House's own rules), and what came down from it round its walls. */
+			bool Stand(Host& H, int K, double X, double Y, double Yaw, double Long, double Deep) const
+			{
+				const LandField::Base B = Left(K, X, Y);
+				if (!H.House(B, X, Y, Yaw, Long, Deep)) return false;
+				// (its hurts as LandFrameHouse.inl has them, seen from above in the plot's frame, and what fell there)
+				struct Hurt
+				{
+					double X, Y, R;
+					int What;
+				};
+				std::vector<Hurt> Of;
+				switch (static_cast<int>(B) - static_cast<int>(KitOf(0)))
+				{
+				case KHouseHit: Of = { { 3.3, -1.5, 2.6, 0 }, { -5.1, 2.6, 0.9, 0 } }; break;
+				case KHouseBurnt: Of = { { 2.7, 1.0, 5.8, 2 } }; break;
+				case KHouse2Hit: Of = { { 3.0, 1.6, 2.5, 0 } }; break;
+				case KHouse2Burnt: Of = { { 0.6, 3.6, 5.4, 2 } }; break;
+				case KBarnHit: Of = { { 4.6, -4.4, 3.3, 1 }, { -6.2, -6.5, 1.2, 1 } }; break;
+				case KBarnBurnt: Of = { { 4.4, 0.0, 8.5, 2 } }; break;
+				case KStoreHit: Of = { { 3.2, -7.0, 3.6, 3 }, { -6.4, -7.5, 1.4, 3 } }; break;
+				case KFrontHit: Of = { { -4.6, -5.6, 3.0, 0 }, { 5.2, -7.3, 1.7, 0 } }; break;
+				case KChurchHit: Of = { { -7.0, -1.9, 2.0, 0 }, { 3.0, -4.2, 2.9, 0 } }; break;
+				default: return true;
+				}
+				Rng R(Hash(Seed ^ 0x3A11, static_cast<uint64_t>(std::llround(8.0 * X + 40000.0)), static_cast<uint64_t>(std::llround(8.0 * Y + 40000.0))));
+				const double Ca = std::cos(Yaw), Sa = std::sin(Yaw);
+				for (const Hurt& Each : Of)
+					for (int Side = 0; Side < 4; ++Side)
+					{
+						// (out over the walls it is near: below a hole on the ground outside, round a fire on every side)
+						const bool bEnd = Side < 2;
+						const double S = Side % 2 ? 1.0 : -1.0, Wall = 0.5 * (bEnd ? Long : Deep), Mid = bEnd ? Each.X : Each.Y, Along = bEnd ? Each.Y : Each.X, Reach = 0.5 * (bEnd ? Deep : Long);
+						if (S * Mid + Each.R < Wall - 0.8) continue;
+						const int N = std::max(1, static_cast<int>(std::lround(Each.R / 1.5)));
+						for (int I = 0; I < N; ++I)
+						{
+							const double T = std::clamp(Along + Each.R * (2.0 * (I + 0.5) / N - 1.0) + R.Range(-0.5, 0.5), -Reach, Reach), D = Wall + R.Range(0.5, 1.7);
+							const double U = bEnd ? S * D : T, V = bEnd ? T : S * D, PX = X + U * Ca - V * Sa, PY = Y + U * Sa + V * Ca;
+							const double Turn = R.Range(0.0, 2.0 * Pi), Size = R.Range(0.85, 1.15), Lit = R.Range(0.86, 1.06);
+							const double Bare = R.Next();
+							if (H.At(PX, PY).Kind == KLane) continue;
+							// (a frame house's bricks are its chimney's, a brick one's boards its floors': a few among the rest)
+							const int What = Each.What != 2 && Bare < 0.14 ? (Each.What == 3 ? 0 : 3) : Each.What;
+							H.Plant(KitOf(KWreck + What), PX, PY, Turn, Size, Size, Tint(Lit, Lit, Lit));
+						}
+					}
+				return true;
+			}
+			/** One of its buildings board by board, its three levels; false for what is not one. */
+			bool Raise(int K, LandField::BaseMesh& M) const
+			{
+				M.Mid = LandField::Mesh();
+				LandField::Mesh* const To[3] = { &M.Near, &M.Mid, &M.Far };
+				for (int Lod = 0; Lod < 3; ++Lod)
+				{
+					Writer W(*To[Lod]);
+					const uint64_t Key = Hash(0xF4A3E, static_cast<uint64_t>(K));
+					switch (K)
+					{
+					case KHouse:
+					case KHouseHit:
+					case KHouseBurnt: RaiseFarmhouse(W, Lod, K == KHouse ? 0 : K - KHouseHit + 1, Key); break;
+					case KHouse2:
+					case KHouse2Hit:
+					case KHouse2Burnt: RaiseGableHouse(W, Lod, K == KHouse2 ? 0 : K - KHouse2Hit + 1, Key); break;
+					case KBarn:
+					case KBarnHit:
+					case KBarnBurnt: RaiseBarn(W, Lod, K == KBarn ? 0 : K - KBarnHit + 1, Key); break;
+					case KStore:
+					case KStoreHit: RaiseStores(W, Lod, K == KStore ? 0 : 1, true, Key); break;
+					case KFront:
+					case KFrontHit: RaiseStores(W, Lod, K == KFront ? 0 : 1, false, Key); break;
+					case KChurch:
+					case KChurchHit: RaiseChurch(W, Lod, K == KChurch ? 0 : 1, Key); break;
+					case KElevator: RaiseElevator(W, Lod, Key); break;
+					case KShed: RaiseShed(W, Lod, Key); break;
+					case KCrib: RaiseCrib(W, Lod, Key); break;
+					case KSilo: RaiseSilo(W, Lod, Key); break;
+					case KWreck:
+					case KWreck + 1:
+					case KWreck + 2:
+					case KWreck + 3: RaiseWreck(W, Lod, K - KWreck, Key); break;
+					default: return false;
+					}
+				}
+				M.MidFrom = K == KElevator || K == KChurch || K == KChurchHit ? 70.0f : 55.0f;
+				return true;
+			}
 			void KitLook(int K, LandField::BaseMesh& M) const override
 			{
 				auto Sight = [&M](float Mid, float Half, float Across) {
@@ -1184,12 +1326,21 @@ namespace LandScape
 				case KStore:
 				case KFront:
 				case KChurch:
-					M.FarFrom = 220.0f;
+				case KHouseHit:
+				case KHouseBurnt:
+				case KHouse2Hit:
+				case KHouse2Burnt:
+				case KBarnHit:
+				case KBarnBurnt:
+				case KStoreHit:
+				case KFrontHit:
+				case KChurchHit:
+					M.FarFrom = bWork ? 130.0f : 220.0f;
 					Sight(0.5f, 0.5f, 0.85f);
 					break;
 				case KSilo:
 				case KElevator:
-					M.FarFrom = 400.0f;
+					M.FarFrom = bWork ? 170.0f : 400.0f;
 					Sight(0.5f, 0.5f, 0.7f);
 					break;
 				case KMill: M.FarFrom = 160.0f; break;
@@ -1212,6 +1363,7 @@ namespace LandScape
 			{
 				M.Near = LandField::Mesh();
 				M.Far = LandField::Mesh();
+				if (bWork && Raise(K, M)) return;
 				Writer W(M.Near);
 				bool bFar = false; // (a far level of its own written below; else the near one drawn at every distance)
 				switch (K)
@@ -1508,7 +1660,15 @@ namespace LandScape
 				case KPost:
 				{
 					// a split oak post, weathered, 1.3 m out of the ground; three strands of barbed wire to the next post 5 m on
-					W.Box(0.0, 0.0, 0.6, 0.055, 0.05, 0.7, 0.0, Rgb(100, 88, 72));
+					if (bWork)
+					{
+						// (split from the log: a little out of true, thinner at its head, gray as such posts go)
+						const Tone Low = Wearing(Rgb(92, 84, 72), LandField::OfWood), Up = Wearing(Rgb(126, 120, 110), LandField::OfWood);
+						Tube(W, 0.0, 0.0, -0.3, 0.078, 0.012, 0.008, 0.7, 0.07, 5, Low, Mixed(Low, Up, 0.7));
+						Tube(W, 0.012, 0.008, 0.7, 0.07, 0.034, -0.012, 1.32, 0.052, 5, Mixed(Low, Up, 0.7), Up);
+						Tube(W, 0.034, -0.012, 1.32, 0.052, 0.03, 0.0, 1.35, 0.004, 5, Up, Up);
+					}
+					else W.Box(0.0, 0.0, 0.6, 0.055, 0.05, 0.7, 0.0, Rgb(100, 88, 72));
 					M.Far = M.Near;
 					for (const double Z : { 0.55, 0.85, 1.15 }) W.Box(0.5 * PostStep, 0.0, Z, 0.5 * PostStep, 0.006, 0.006, 0.0, Rgb(84, 80, 76));
 					bFar = true;
@@ -1643,16 +1803,34 @@ namespace LandScape
 				for (const auto& [OX, OY] : Farmhouses)
 					if (std::hypot(X - OX, Y - OY) < 240.0) return false;
 				const bool bTwo = R.Next() < 0.7;
-				if (!H.House(KitOf(bTwo ? KHouse : KHouse2), X, Y, bTwo ? A : A, bTwo ? 10.6 : 7.6, bTwo ? 9.4 : 12.0)) return false;
+				if (!Stand(H, bTwo ? KHouse : KHouse2, X, Y, bTwo ? A : A, bTwo ? 10.6 : 7.6, bTwo ? 9.4 : 12.0)) return false;
 				++Built;
 				Farmhouses.push_back({ X, Y });
 				double PX = 0.0, PY = 0.0;
 				// the barn behind the house, its gable end to the yard or its side, the silo at its end
 				const double BU = R.Range(-22.0, 22.0), BV = R.Range(48.0, 62.0);
 				const bool bAcross = R.Next() < 0.5;
-				const double BA = bAcross ? A + 0.5 * Pi : A;
+				double BA = bAcross ? A + 0.5 * Pi : A;
+				bool bSteep = false; // (no barn where the ground falls away under it)
 				At(BU, BV, PX, PY);
-				if (H.House(KitOf(KBarn), PX, PY, BA, 20.6, 13.4))
+				if (bWork)
+				{
+					// (built along the slope, not down it: its walls and its two ramps go some 1.6 m into the ground)
+					auto Falls = [&](double Way) {
+						double Low = 1e9, High = -1e9;
+						for (const double U : { -12.4, 0.0, 12.4 })
+							for (const double V : { -6.4, 0.0, 6.4 })
+							{
+								const double Z = H.Top(PX + U * std::cos(Way) - V * std::sin(Way), PY + U * std::sin(Way) + V * std::cos(Way));
+								Low = std::min(Low, Z);
+								High = std::max(High, Z);
+							}
+						return High - Low;
+					};
+					if (Falls(BA) > 1.3 && Falls(BA + 0.5 * Pi) < Falls(BA) - 0.2) BA += bAcross ? -0.5 * Pi : 0.5 * Pi;
+					bSteep = Falls(BA) > 2.2;
+				}
+				if (!bSteep && Stand(H, KBarn, PX, PY, BA, 20.6, 13.4))
 				{
 					++Built;
 					const double End = R.Next() < 0.5 ? 1.0 : -1.0;
@@ -1805,7 +1983,7 @@ namespace LandScape
 									if (!Along(L, MS + U + Shift, X, Y, A)) continue;
 									const double Set = Half + 3.2 + 8.0;
 									const double SX = X - Sd * std::sin(A) * Set, SY = Y + Sd * std::cos(A) * Set;
-									if (H.House(KitOf(bBrick ? KStore : KFront), SX, SY, Sd > 0.0 ? A : A + Pi, 16.0, 16.0))
+									if (Stand(H, bBrick ? KStore : KFront, SX, SY, Sd > 0.0 ? A : A + Pi, 16.0, 16.0))
 									{
 										StoreAt.push_back({ SX, SY });
 										Built += 2;
@@ -1818,7 +1996,7 @@ namespace LandScape
 						{
 							const double U = R.Range(-0.4, 0.4) * TR, V = (R.Next() < 0.5 ? 1.0 : -1.0) * R.Range(0.7, 1.3) * StreetStep;
 							const double CX = TownMX + U * TownCa - V * TownSa, CY = TownMY + U * TownSa + V * TownCa;
-							if (H.House(KitOf(KChurch), CX, CY, MA + (V > 0.0 ? 0.5 * Pi : -0.5 * Pi), 21.0, 10.0))
+							if (Stand(H, KChurch, CX, CY, MA + (V > 0.0 ? 0.5 * Pi : -0.5 * Pi), 21.0, 10.0))
 							{
 								++Built;
 								break;
@@ -1853,7 +2031,7 @@ namespace LandScape
 									const bool bGable = R.Next() < 0.7;
 									// (its front to the street: the street on its -y side)
 									const double Yaw = Sd > 0.0 ? MA : MA + Pi;
-									if (H.House(KitOf(bGable ? KHouse2 : KHouse), HX, HY, Yaw, bGable ? 7.6 : 10.6, bGable ? 12.0 : 9.4)) ++Built;
+									if (Stand(H, bGable ? KHouse2 : KHouse, HX, HY, Yaw, bGable ? 7.6 : 10.6, bGable ? 12.0 : 9.4)) ++Built;
 								}
 							}
 						}
@@ -1864,7 +2042,7 @@ namespace LandScape
 									double X = 0.0, Y = 0.0, A = 0.0;
 									if (!Along(L, MS + Dir * U, X, Y, A) || R.Next() < 0.3) continue;
 									const double Set = Half + 12.0;
-									if (H.House(KitOf(KHouse2), X - Sd * std::sin(A) * Set, Y + Sd * std::cos(A) * Set, Sd > 0.0 ? A : A + Pi, 7.6, 12.0)) ++Built;
+									if (Stand(H, KHouse2, X - Sd * std::sin(A) * Set, Y + Sd * std::cos(A) * Set, Sd > 0.0 ? A : A + Pi, 7.6, 12.0)) ++Built;
 								}
 					}
 				}
@@ -2100,6 +2278,7 @@ namespace LandScape
 
 		private:
 			int Month = 7;
+			bool bWork = false; // (the trial "wallwork": LandFrameHouse.inl)
 			bool bPlains = false, bEast = false, bSouth = false, bBelt = false, bBare = false;
 			double SnowLying = 0.0, MeanZ = 0.0;
 			Tone SoilC = Rgb(92, 80, 64), GrassT = Rgb(100, 114, 58);
