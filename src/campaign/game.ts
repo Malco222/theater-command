@@ -3477,6 +3477,9 @@ function ticketAfter(lines: TicketLine[]): TicketLine[] {
 export const fieldSeed = (g: Game, target: Region, attNat: string): number => hashString(`field:${g.seed}:${g.turn}:${target.id}:${attNat}`) >>> 0;
 export const attemptsOn = (g: Game, target: Region, attNat: string): number => g.reports.filter((x) => x.turn === g.turn && x.region === target.id && x.attNat === attNat).length;
 
+/** The share of an army lost, on the side that lost more, from which a battle broken off on the field counts as a whole day's fighting. */
+const MET_AT = 0.03;
+
 export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts: AttackOpts = {}): BattleReport {
   let a = assess(g, attackers, target, opts);
   // The grand campaign: the fight may be for the town itself, or to raise the siege of a town of the attackers' own side.
@@ -3547,6 +3550,10 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   const real = realLuckOn(g);
   const RL = opts.fought === undefined ? billed : real ? opts.fought
     : a.luck ? a.odds * (a.luck[0] + (a.luck[1] - a.luck[0]) * clamp((opts.fought / Math.max(1e-6, a.odds) - a.dice[0]) / (a.dice[1] - a.dice[0]), 0, 1)) : opts.fought;
+  // How much of a day's fighting it was, 0 to 1 (the land testers' BREAKER2-1, 26 December 2026): an attack the player
+  // turned round on the field before the armies met shakes nobody and teaches nobody anything, however often it is made;
+  // it has cost him his march. Every other battle, and every battle the staffs settle, is a whole one.
+  const met = opts.field?.whole && !opts.field.broke && R < 1.2 ? clamp(Math.max(opts.field.att, opts.field.def) / MET_AT, 0, 1) : 1;
   const attU = attackers.map(reportUnit), defU = defenders.map(reportUnit);
   const attGens = attackers.map((c) => generalOf(g, c)), defGens = defenders.map((c) => generalOf(g, c));
   const mobile = attackers.some((c) => KIND[c.kind].mobile);
@@ -3583,8 +3590,8 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     c.str *= 1 - Math.min(0.6, attFrac * attW[i] * attK * tollFor(a.faced?.toll, c) * cmdLoss(g, c));
     // (Release 2, fieldhospitals.ts, behind its switch) Of what the fight took, the wounded who can come back.
     woundedBook(g, c, had - c.str);
-    c.org = clamp(c.org - (0.1 + 0.08 / RL) * cmdSteady(g, c) * nerve(c), 0, 1);
-    c.xp = Math.min(1, c.xp + 0.05);
+    c.org = clamp(c.org - (0.1 + 0.08 / RL) * cmdSteady(g, c) * nerve(c) * met, 0, 1);
+    c.xp = Math.min(1, c.xp + 0.05 * met);
     c.fought = true;
     attU[i].lost = before - men(c);
     attLost += attU[i].lost;
@@ -3610,8 +3617,8 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     // (The grand campaign: a light blow costs the defence in proportion to its weight. Everywhere else the weight is 1.)
     c.str *= 1 - Math.min(0.8, defK * defFrac * defW[i] * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready)) * a.weight;
     woundedBook(g, c, had - c.str);
-    c.org = clamp(c.org - clamp(0.18 + 0.14 * RL, 0.2, 0.75) * stood * cmdSteady(g, c) * nerve(c) * a.weight, 0, 1);
-    c.xp = Math.min(1, c.xp + 0.04);
+    c.org = clamp(c.org - clamp(0.18 + 0.14 * RL, 0.2, 0.75) * stood * cmdSteady(g, c) * nerve(c) * a.weight * met, 0, 1);
+    c.xp = Math.min(1, c.xp + 0.04 * met);
     c.fought = true;
     defU[i].lost = before - men(c);
     defLost += defU[i].lost;
@@ -3622,13 +3629,13 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   // and troops who were attacked dig slower that month, or not at all.
   if (!town && g.flags.open === 1) {
     for (const c of defenders) {
-      if (c.dug && a.wear > 0) c.dugFor = Math.max(0, worksOf(c) - a.wear);
-      c.pressed = true;
+      if (c.dug && a.wear > 0) c.dugFor = Math.max(0, worksOf(c) - a.wear * met);
+      if (met > 0) c.pressed = true;
       // And they meet the next blow of the month tired.
-      if (a.weight > 0) c.blows = Math.min(DEFENCE.tired.most, (c.blows ?? 0) + a.weight);
+      if (a.weight > 0) c.blows = Math.min(DEFENCE.tired.most, (c.blows ?? 0) + a.weight * met);
     }
   }
-  moraleBattle(g, attackers, defenders, RL, win, bled, enemyCapital);
+  if (met > 0) moraleBattle(g, attackers, defenders, RL, win, bled, enemyCapital);
   // Whoever fights an army learns what it is made of: each side has identified the other's corps.
   identify(g, defenders, attNat);
   for (const nat of new Set(defenders.map((c) => c.nat))) identify(g, attackers, nat);

@@ -1304,6 +1304,21 @@ describe('the hand-off with a real campaign', () => {
       expect(lost(rep) / Math.max(staff * bar * bar, 1)).toBeCloseTo(1, 1);
     }
   });
+  it('an attack turned round before the armies meet shakes nobody and teaches nobody (the land testers\' BREAKER2-1)', () => {
+    const off = (att: number, def: number) => {
+      const g = playing(5), { c, r } = anAttack(g), foe = r.units[0];
+      const was = { org: foe.org, xp: foe.xp, own: c.org, learnt: c.xp };
+      orderAttack(g, [c], r, 1.19, { corps: {}, att, def, whole: true });
+      return { shaken: was.org - foe.org, taught: foe.xp - was.xp, tired: was.own - c.org, learnt: c.xp - was.learnt, fought: c.fought };
+    };
+    expect(off(0, 0)).toEqual({ shaken: 0, taught: 0, tired: 0, learnt: 0, fought: true });
+    // A few shots count for a few; from three in a hundred lost on either side it is a whole day's fighting.
+    const little = off(0.015, 0), whole = off(0.03, 0.01), more = off(0.08, 0.05);
+    expect(little.shaken / whole.shaken).toBeCloseTo(0.5, 6);
+    expect(little.learnt / whole.learnt).toBeCloseTo(0.5, 6);
+    expect(more.shaken).toBeCloseTo(whole.shaken, 9);
+    expect(more.learnt).toBeCloseTo(0.05, 9);
+  });
   it('with no battle fought, the rules run exactly as before', () => {
     const g1 = playing(5), g2 = playing(5);
     const a1 = anAttack(g1), a2 = anAttack(g2);
