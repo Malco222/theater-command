@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of fd7333e07 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 273651c18 2026-12-26. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -23171,9 +23171,11 @@
     const k = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].findIndex((m) => low.includes(m));
     return k < 0 ? 7 : k + 1;
   }
+  var inlandBalkans = (lat, lon) => lat >= 41.6 && lat <= 45.2 && lon <= 29 && lon >= 17.3 + 1.7 * Math.max(0, 44 - lat);
   function climateOf(f) {
     const c = climateAt(f.lat, f.lon);
     if (f.tried("climate") && c === "alpine" && f.lat < 30.2 && f.lon >= 72 && f.lon < 81) return "dryplain";
+    if (f.tried("climate") && c === "drysouth" && (inlandBalkans(f.lat, f.lon) || f.lat >= 42.6 && f.lon >= 41.5 && f.lon < 45.5)) return "temperate";
     return c;
   }
   function countryOf(f) {
