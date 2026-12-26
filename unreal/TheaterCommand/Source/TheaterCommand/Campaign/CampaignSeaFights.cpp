@@ -461,6 +461,7 @@ void ACampaignMapActor::MakeSeaFight(FTheaterSeaFight& Now)
 			Wake->SetMaterial(0, GetWakeMaterial());
 			Wake->RegisterComponent();
 			Hull.Wake = Wake;
+			Hull.FoamPoints = MoveTemp(Foam.Vertices);
 			Hull.FoamInks = MoveTemp(Foam.Colors);
 			if (Foam.Beams.Num() > 0) { Hull.Foam = MoveTemp(Foam.UVs); } // (torn foam only: it is carried astern as she runs)
 		}
@@ -549,7 +550,7 @@ void ACampaignMapActor::MoveSeaFight(FTheaterSeaFight& Now, double Time)
 			}
 			if (Foam.Num() > 0 || Inks.Num() > 0)
 			{
-				Wake->UpdateMeshSection(0, TArray<FVector>(), TArray<FVector>(), Foam, Inks, TArray<FProcMeshTangent>());
+				Wake->UpdateMeshSection(0, Hull.FoamPoints, TArray<FVector>(), Foam, Inks, TArray<FProcMeshTangent>());
 			}
 		}
 	}

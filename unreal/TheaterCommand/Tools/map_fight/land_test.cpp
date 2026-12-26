@@ -316,6 +316,7 @@ int main(int Words, char** Word)
 	std::printf("men and tanks were seen in the water %lld times, at most %.1f m from their boats\n", static_cast<long long>(InWater), Farthest);
 	std::printf("set out in %.1f ms, at most %.1f; moved in %.2f ms; drawn with at most %.0f puffs; at most %d sounds\n", Middle(StageMs, 0.5), Middle(StageMs, 1.0), Middle(MoveMs, 0.5), MostLumps, MostHeard);
 	for (const auto& [Fault, Many] : Said) { std::printf("  %d times %s\n", Many, Fault.c_str()); }
+	Check(UProceduralMeshComponent::Refused == 0, "a mesh is to change without its points: the engine does nothing", std::to_string(UProceduralMeshComponent::Refused));
 	std::printf("%lld checks, %lld faults\n", static_cast<long long>(Checks), static_cast<long long>(Faults));
 	return Faults ? 1 : 0;
 }

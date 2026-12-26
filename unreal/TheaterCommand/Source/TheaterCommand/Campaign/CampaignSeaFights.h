@@ -57,6 +57,7 @@ struct FTheaterSeaFight
 		double Scale = 1.0;                     // her own metres in the plan's
 		TArray<FVector2D> Foam;                 // how her wake reads the foam's picture as it was laid
 		TArray<FColor> FoamInks;
+		TArray<FVector> FoamPoints; // (a mesh takes no new colours without its points)
 		double Beam = 10.0, FoamLeft = 1.0;
 		bool bThere = false;
 	};
