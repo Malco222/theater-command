@@ -118,6 +118,15 @@ puts it into one.
   Under 5.5 m/s (`Calm` in `HullWash::Lay`) the wave that stands at her side is drawn on her plates as water, as high as it stands
   (`Lap`), and always over the end of her black band. Its foot runs out over the sea for a few metres (`Skirts`) and thins out: her dark
   side in the water, and no line where the two meet. Seen from 7 m up that strip is a hand high, so less than 2 m of it does nothing.
+- At 39 knots the wave she makes herself stood 4 m high beside her stem in the net, a smooth white wedge like folded paper, and what was
+  thrown up her side ended on it in a ruled line. Where that is drawn on her plating (`FleetWake::Ship::bLow`) the net's own wave lies low
+  (`LowRise` in `SeaFoam.cpp`), white right through under the thrown water (`Whole`; a gap there was a dark hole), and the sheet begins in
+  it clear (`Tosses` in `HullWash::Lay`). Look at a destroyer at full speed that goes into a sea, from 4 m up and 60 m off her bow.
+- Her stem rakes forward as it goes up, so a ship that plunges meets the level sea metres farther ahead, and one that rides high farther
+  aft. `Tell` moves `Rake` by that; else the foam stood ahead of her bow, or began behind it.
+- A ship that is lost runs on for half a minute. The water at her side used to vanish in the same picture, with a bare smooth heap of foam
+  springing up at her bows, just as the film's camera turned to her. Now it goes from her over 14 seconds, over 4 where she breaks or
+  blows up, and sooner as she leans over (`Shows` in `Riders::Ride`), and no heap comes back (`bLost`).
 - That foot must not lie over the foam beside her (`Foot`): the sheet is drawn after the foam, and turned white water to gray.
 - Her plating is read a metre about, so at her stem it is a metre too wide: drawn whole there, the water stood off her as a flag.
 - On ships under way the same water did little and showed as a pane on dark hulls, so they have none of it.

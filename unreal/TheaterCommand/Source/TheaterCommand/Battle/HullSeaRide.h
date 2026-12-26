@@ -70,6 +70,7 @@ namespace HullSea
 		{
 			double Long = 0.0, Rake = -1.0, CameX = 0.0, CameY = 0.0;
 			HullSea::Ride Told, More;
+			double LostAt = -1.0, Shows = 1.0; // (since when she is lost, and how much there still is of the water at her side)
 		};
 		Under Sea;
 		Fleet All;
