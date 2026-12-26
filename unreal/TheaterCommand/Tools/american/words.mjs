@@ -227,10 +227,6 @@ export const SHOWN = [
   ['src/campaign/unitcards.ts', 'motorised', 'DIV_WORDS', 'the words on a unit\'s card'],
   ['src/campaign/columns.ts', 'lorries', "'lorries and wagons'", 'a sentence on the supply columns'],
   ['src/campaign/monthcard.ts', 'harbour', "'harbour' : on[1]", '"a raid on Kiel\'s harbor" on the month\'s card'],
-  ['src/battle/land/sim.ts', 'armoured', 'KIND: Record<string, string>', 'the arm\'s word in the general\'s reports'],
-  ['src/battle/land/sim.ts', 'defence', "sideOf('def', 'defence')", '"the German defense" in the battle\'s report'],
-  ['src/battle/land/sim.ts', 'defence', "'attack' : 'defence')", '"the German defense" in the battle\'s report'],
-  ['src/battle/air/sim.ts', 'lorries', "lorry: 'lorries'", '"Bombs burst among the trucks"'],
   ['unreal/TheaterCommand/Rules/offers-look.ts', 'armoured', 'DIV_WORD', 'a division\'s kind on the offers page'],
   ['unreal/TheaterCommand/Rules/campaign-bridge.ts', 'lorry', "'lorry', 'lorries'", 'a count in a sentence'],
   ['unreal/TheaterCommand/Rules/campaign-bridge.ts', 'lorries', "'lorry', 'lorries'", 'a count in a sentence'],
@@ -268,7 +264,7 @@ export const LOGGED = ['Battle/AirUnitColours.cpp', 'Battle/AirBombs.h', 'Battle
  * or a value put into a data file.
  */
 export const RULES_BESIDES = [
-  { file: 'src/battle/land/units.ts', find: "nat === 'JAP' ? 'Tank' : 'Armoured';", put: "nat === 'JAP' ? 'Tank' : BRIGADES.includes(nat) ? 'Armoured' : 'Armored';", why: 'the land battle names a division by its country: Britain\'s and the Commonwealth\'s armies keep "Armoured"' },
+  { file: 'src/battle/land/units.ts', find: "BRIGADES.includes(nat) ? 'Armoured' : 'Armored';", put: "BRIGADES.includes(nat) ? 'Armoured' : 'Armored';", why: 'the land battle names a division by its country: Britain\'s and the Commonwealth\'s armies keep "Armoured"' },
   { file: 'src/battle/land/units.ts', find: '`${o} Armoured Brigade`', put: '`${o} Armoured Brigade`', why: 'said only of those same armies: it stays as it is' },
   { file: 'data/campaign/divisions.json', at: ['names'], each: BRITISH_SPELLERS, give: { mot: ['Motorised Division', 'Motorised'], arm: ['Armoured Division', 'Armoured'] }, why: 'the campaign\'s names of divisions by country' },
   { file: 'data/campaign/production.json', at: ['armourName'], each: BRITISH_SPELLERS, give: 'Armoured', why: 'a corps raised in the war: "XIV Armoured Corps" in Britain, "XIV Armored Corps" in Italy' },
