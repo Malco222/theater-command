@@ -3,13 +3,13 @@
 # materials after M_UnderSea, but leaves every hash here as it is; a change here lands only with the change it pins.
 # (The graphs as fake_unreal.py stands in for the engine, its pictures included: a change to that model re-pins
 # here, in the same commit.)
-# (pinned from build_content.py ff9095e71672e7db...)
-8b433f8eb9518cb97b0d787edfe1563d3edc5c12c9c9826d352bd06ef8f4a8a0  M_MapSurface
+# (pinned from build_content.py aa6133fa758a50fd...)
+e3f6a5645d373ae127e9d4c5360c77ff06bc0e78052616e897e3285e5db3e179  M_MapSurface
 8ed9058add55531fa691e636ee80e1176d864f2cae63f29b46490278c2389fd2  M_Solid
 ccdae1791cd80d869beaa28f8e06a6f2b2de80b007de3a4093738a6935b1b7f6  M_Highlight
 54c8141339a877465083610609321c04fa0cff2f6297efbd1e3c2c99d4ad2a53  M_Flag
-959731ff7dc4ca5317e727bf30db98c07806ab1948209c177f3d8adde3c82e9f  M_Land
-f137a7bae885647528012b47906d92b2461108323e407806285809937bc3144a  M_Sea
+463534c7b971f63463488f0faec3be7fd20f4a71bed58205ddc5677ca073b477  M_Land
+0b4d932a372249b7fcee330624db7c316a59049bb6d2d3665b2be48d2dd8f9c3  M_Sea
 d7efe5297fe38fa459ff3072cc2dc0b12746076bbd5272fd0d39e338ba7ea162  M_Wake
 d65fccf356abec8e3de54f388749fa28a5d466d0af8e50e0e246ac09a6c38bdf  M_FlakSmoke
 b79d2c57463fdfbfc68f9c20b28fa7c154719d8e97073fe8cb002f428a444f0b  M_Beam
