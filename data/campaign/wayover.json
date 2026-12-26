@@ -6,6 +6,7 @@
     "move": 1
   },
   "force": 5,
+  "few": 3,
   "foothold": 15,
   "corps": 1,
   "places": 6,

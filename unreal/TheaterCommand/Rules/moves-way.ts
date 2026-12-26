@@ -7,7 +7,7 @@ import { ARSENAL, liftView } from '../../../src/campaign/arsenal';
 import { byHand } from '../../../src/campaign/depth';
 import { BUDGET } from '../../../src/campaign/economy';
 import { fieldRepairCost, fieldRepairing, whyNotFieldRepair } from '../../../src/campaign/fieldstate';
-import { placeName } from '../../../src/campaign/game';
+import { placeName, theName } from '../../../src/campaign/game';
 import { landReady } from '../../../src/campaign/goodshores';
 import { marchOf } from '../../../src/campaign/marches';
 import { inWords } from '../../../src/campaign/rifles';
@@ -236,7 +236,7 @@ export function wayHalf(s: Game, up: boolean): WayHalf {
   const sections: RoomPage['sections'] = [];
   let head = '';
   for (const w of ways) {
-    const foe = s.nations[w.foe], heading = `THE WAY TO ${foe.name.toUpperCase()}`;
+    const foe = s.nations[w.foe], heading = `THE WAY TO ${theName(foe).toUpperCase()}`;
     if (!w.fair && !w.planned) {
       // (His staff would not take it: said in a line, with no button to set it going.)
       const why = w.risk >= WAYOVER.risk && !w.clear ? `about ${Math.round(w.risk * 100)} in 100 of the men would be caught at sea, and you know of more enemy ships on the way than your fleets could drive off` : w.after === 'lost' ? 'the force would be thrown back into the sea within three months' : `${corpsN(w.foes)} hold${w.foes === 1 ? 's' : ''} the beach, and the force would not get ashore`;

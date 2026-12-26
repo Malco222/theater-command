@@ -127,8 +127,11 @@ function farFoes(g: Game, me: string): string[] {
   const byLand = armyReach(g, me), great = new Set(majorsOf(g));
   const held = (x: string): number => g.regions.reduce((n, r) => n + (r.ctrl === x ? 1 : 0), 0);
   const small = (x: string): boolean => { const n = ashoreIn(g, me, x); return n > 0 && n < WAYOVER.foothold; };
-  return g.nations[me].atWar
-    .filter((x) => g.nations[x]?.alive && g.nations[x].capital >= 0 && g.regions[g.nations[x].capital].ctrl === x && (!byLand[g.nations[x].capital] || (great.has(x) && small(x))))
+  const all = g.nations[me].atWar
+    .filter((x) => g.nations[x]?.alive && g.nations[x].capital >= 0 && g.regions[g.nations[x].capital].ctrl === x && (!byLand[g.nations[x].capital] || (great.has(x) && small(x))));
+  // (With a great power to get at, the small ones wait: Germany of February 1941 was shown a way to Australia by one corps
+  // from Mogadishu under its way to Britain.)
+  return (all.some((x) => great.has(x)) ? all.filter((x) => great.has(x)) : all)
     .sort((a, b) => Number(small(b)) - Number(small(a)) || Number(great.has(b)) - Number(great.has(a)) || held(b) - held(a) || (a < b ? -1 : 1));
 }
 
@@ -253,7 +256,8 @@ function read(g: Game, me: string, told: Told[]): WayOver[] {
   for (const r of g.regions) {
     if (!r.port || !r.seas.length || !allied(g, me, r.ctrl) || harbourShut(g, me, r) || hostileUnits(g, r, me).length) continue;
     const force = forceAt(r);
-    if (!force.length) continue;
+    // (Germany of September 1940, Paris still French, was shown a way to London by the one corps on its way to Rouen.)
+    if (!force.length || (force.length < WAYOVER.few && r.id !== plan?.from.id)) continue;
     const months = force.length >= WAYOVER.force ? Math.max(...force.map((w) => w.months)) : WAYOVER.gather + 1 + (WAYOVER.force - force.length);
     const k = r.seas.join(), had = quays.get(k);
     // (The harbour of his plan stands for its stretch of water, whoever could gather sooner elsewhere.)
