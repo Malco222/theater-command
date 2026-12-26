@@ -415,7 +415,7 @@ int main(int Argc, char** Argv)
 	Check(bSource, "the source read");
 	if (bSource)
 	{
-		Check(Count(Rules, "TEXT(\"flyPropSpin\"), TEXT(\"Turning airscrews\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoPropSpin\"), false, TEXT(\"TheaterAirPropSpin\")") == 1
+		Check(Count(Rules, "TEXT(\"flyPropSpin\"), TEXT(\"Turning propellers\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoPropSpin\"), false, TEXT(\"TheaterAirPropSpin\")") == 1
 				&& Count(Rules, "RuleKey.StartsWith(TEXT(\"fly\")") == 1,
 			"the row on the card, off unless asked (-TheaterAirPropSpin), never sent to the land rules (its key begins \"fly\")");
 		Check(Count(Battle, "FLandLive::RuleNow(TEXT(\"flyPropSpin\"))") == 1 && Count(State, "int PropSpinOn = -1;") == 1 && Count(Battle, "State->PropSpinOn = ") == 1,
