@@ -1500,6 +1500,10 @@ battle alone; `Battle::RollDust` turns a puff into such a piece and `ReadDust` r
   behind a fast tank and over 1 s behind one that crawls (`fade_in_s`, `fade_in_slow_s`), or it pops in behind the slow one.
   So does the haze between the billows: whole at once, it stood as a flat sheet between a slow tank's wheels, cut off where it
   met her side (every piece fades only over its last 10 cm before something solid).
+- **Behind a vehicle that crawls it is a veil** (`crawl`, `crawl_to`, `crawl_from`). A truck at a man's pace lays only two or
+  three pieces, and whole ones stood on the desert behind her like pillows. Now each is a little under half there, out of
+  the film's worn last part, and whole from about a fifth of full speed on (a truck at 4 m/s): `Tools/land_dust` holds that
+  it thickens with her pace and never jumps.
 - **Dry ground gives it body, wet ground and woods a veil** (`lean`): with the full body everywhere it hung in a wood like smoke.
 - It thins out by being eaten from its edge, as all filmed smoke does, and lies on the ground it was thrown from.
 - **It is of the soil under the wheels.** `LandField::Ground::SoilAt` says what color the bare earth has at a place (the road's

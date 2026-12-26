@@ -8674,6 +8674,9 @@ namespace TheaterFx
 		W.Turn = SafeNum(Num(P + "turn", W.Turn), 0.0, 3.2, W.Turn);
 		W.FadeIn = SafeNum(Num(P + "fade_in_s", W.FadeIn), 0.02, 3.0, W.FadeIn);
 		W.FadeInSlow = SafeNum(Num(P + "fade_in_slow_s", W.FadeInSlow), 0.02, 3.0, W.FadeInSlow);
+		W.Crawl = SafeNum(Num(P + "crawl", W.Crawl), 0.0, 1.0, W.Crawl);
+		W.CrawlTo = SafeNum(Num(P + "crawl_to", W.CrawlTo), 0.01, 1.0, W.CrawlTo);
+		W.CrawlFrom = SafeNum(Num(P + "crawl_from", W.CrawlFrom), 0.0, 0.9, W.CrawlFrom);
 		W.RollS = SafeNum(Num(P + "roll_s", W.RollS), 0.1, 60.0, W.RollS);
 		W.Haze = SafeNum(Num(P + "haze", W.Haze), 0.0, 1.0, W.Haze);
 		W.LowHaze = SafeNum(Num(P + "low_haze", W.Haze), 0.0, 1.0, W.Haze);
@@ -8732,11 +8735,14 @@ namespace TheaterFx
 		// (it swells out of the ground: at once behind a fast tank, gently behind a slow one, whose few puffs are each seen come.
 		// The haze too: whole at once, it stood as a flat sheet between a slow tank's wheels, cut off where it met her side)
 		B.FadeIn = std::max(B.FadeIn, W.FadeIn * Fast + W.FadeInSlow * (1.0 - Fast));
+		// (wheels that crawl lift no more than a veil: whole billows behind a lorry at a man's pace, two or three of them and
+		// far between, lay on the desert like pillows)
+		const double Up = Clamp01(Fast / W.CrawlTo), Raised = W.Crawl + (1.0 - W.Crawl) * Up * Up * (3.0 - 2.0 * Up);
 		if (S.U() < (bLow ? W.LowHaze : W.Haze))
 		{
 			B.Col = B.Col2 = Folds.Mix(Sunny, 0.5) * (W.Ink * Tone);
-			B.Alpha *= W.HazeThick;
-			B.HazeAlpha = std::min(B.Alpha, B.HazeAlpha * W.HazeThick);
+			B.Alpha *= W.HazeThick * Raised;
+			B.HazeAlpha = std::min(B.Alpha, B.HazeAlpha * W.HazeThick * Raised);
 			B.Heart = B.Inner = 0.45;
 			return;
 		}
@@ -8746,14 +8752,15 @@ namespace TheaterFx
 		B.FilmPaint = 1.0;
 		B.FilmRollS = W.RollS;
 		B.FilmFlip = S.U() < 0.5;
-		const double First = W.From.Pick(S); // (past the film's first pictures, which are one smooth ball)
+		double First = W.From.Pick(S); // (past the film's first pictures, which are one smooth ball)
+		if (W.CrawlFrom > First) First += (W.CrawlFrom - First) * (1.0 - Up);
 		B.FilmFrom = std::clamp(First, 0.0, 0.9) * FilmFrames + (S.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
 		B.FilmDrawn = std::clamp(W.Drawn.Pick(S), 1.0, 4.0);
 		B.StretchBy = 0.6 * B.Life;
 		B.FilmSeat = B.From;
 		B.FilmFlat = (bLow ? W.LowFlat : W.Flat) * S.U(0.85, 1.15);
 		// (damp ground gives thin dust: less of each piece, and more of what is behind it seen through it)
-		const double Dusty = std::min(1.0, W.Lean + std::max(Share, 0.0));
+		const double Dusty = std::min(1.0, W.Lean + std::max(Share, 0.0)) * Raised;
 		B.FilmSheer = std::clamp(W.Sheer.Pick(S) * Dusty, 0.05, 0.99);
 		B.Turn = S.U(-W.Turn, W.Turn) * (bLow ? 0.4 : 1.0);
 		B.Rough = B.TwinPx = 0.0;

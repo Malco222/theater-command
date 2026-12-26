@@ -2693,6 +2693,8 @@ namespace TheaterFx
 			double SunSide = 1.0, Turn = 0.4, RollS = 3.0;
 			double FadeIn = 0.2, FadeInSlow = 1.0; // (how soon a piece has swollen out of the ground, behind a fast vehicle and a slow one)
 			double Lean = 0.25;                    // (how much of a piece there is: this and the ground's own share of dust, 1 at the most)
+			double Crawl = 1.0, CrawlTo = 0.35;    // (behind a vehicle that only just moves there is this much of a piece; the whole of it from so far up to full speed)
+			double CrawlFrom = 0.0;                // (and it begins so far on in the smoke's film, where that is worn soft; 0: where the others do)
 			double Haze = 0.3, HazeThick = 0.45;   // (this share of the puffs stays soft, the haze between the billows, this much as dense)
 			double LowHaze = 0.3;                  // (and this share of the low ones; without a key of its own, haze's)
 			double MostThin = 1.6;                 // (a far trail thinned further than this keeps its soft puffs, which reach back over their gaps)

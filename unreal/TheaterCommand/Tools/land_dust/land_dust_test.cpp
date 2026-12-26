@@ -10,6 +10,7 @@
 //   - all of it together covers no more of the picture than before, so it is no dearer to draw;
 //   - it goes as far and hangs as long as before, it stands on the ground wherever the wind takes it, and it still hides what
 //     drives behind it;
+//   - behind a truck at a man's pace there is a veil, whole billows only as she gets under way;
 //   - nothing in it glows, and none of it comes or goes from one picture to the next;
 //   - a far column's trails, thinned to fewer and longer puffs, mostly stay as they were;
 //   - every number is a number.
@@ -169,6 +170,7 @@ namespace
 		int Most = 0;
 		long Pieces = 0, Filmed = 0;
 		double Covers = 0.0;                     // (the area of all its pieces on the picture, a frame)
+		double Thick = 0.0;                      // (how much of what is behind a piece it hides, in the mean over all of them)
 		double Hides = 0.0;                      // (how much of a tank twelve metres behind the first one is hidden)
 		double Far = 0.0, High = 0.0;            // (its last piece's way behind the vehicle; the highest point of what shows)
 		double Floats = 0.0, Sinks = 0.0;        // (how high its pieces' feet stand over the ground, in the mean; and the most one reaches under it)
@@ -252,6 +254,7 @@ namespace
 			}
 			Is.bGone = Laid == 0;
 		}
+		Is.Thick = Told_ / std::max(Is.Covers, 1.0);
 		Is.Hides /= std::max(Whole, 1);
 		Is.Floats /= std::max(Told_, 1.0);
 		return Is;
@@ -284,6 +287,20 @@ namespace
 		}
 		const Trail Was = Drive(Plain, "sand", 9.0, Vec(2.6, 1.2, 0.0), true), Is = Drive(Laid, "sand", 9.0, Vec(2.6, 1.2, 0.0), true);
 		Check("a tank's trail on sand still hides much of what follows it", Is.Hides > 0.6 * Was.Hides, Said("%.2f, before %.2f", Is.Hides, Was.Hides));
+		// (a lorry at a man's pace lifts a veil: its two or three billows, whole, lay on the desert like pillows)
+		double Slower = 0.0;
+		bool bRises = true;
+		std::string Each;
+		for (const double Pace : { 1.3, 1.9, 3.0, 4.5, 6.5 })
+		{
+			const double Now = Drive(Laid, "sand", Pace, Vec(2.6, 1.2, 0.0), false).Thick;
+			bRises &= Now > 0.93 * Slower;
+			Slower = Now;
+			Each += Said(" %.2f at %.1f m/s", Now, Pace);
+		}
+		const double Slow = Drive(Laid, "sand", 1.9, Vec(2.6, 1.2, 0.0), false).Thick, Quick = Drive(Laid, "sand", 6.5, Vec(2.6, 1.2, 0.0), false).Thick;
+		Check("behind a truck that crawls there is a veil, behind a quick one whole billows", Slow < 0.7 * Quick && Slow > 0.35 * Quick, Each);
+		Check("and it thickens with her pace, without a jump", bRises);
 	}
 
 	/** What one shell on open ground comes to, all its pieces and those of its low dust that are filmed. */
