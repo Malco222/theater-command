@@ -1,0 +1,61 @@
+// WHERE NO LORRY FOLLOWS (the newcomer's playtest of 26 December 2026, night round, Italy by hand on the whole-world map).
+// The list of attacks worth making named Wad Medani in the Sudan at 80% and said nothing of supplies; four corps took it
+// and stood there unfed; ATTACK AT 2 PLACES sent them on to El Obeid, which no lorry reaches either; and in November the
+// first of them laid down its arms. The row that told of it said "keep a fleet on the Red Sea", which was open, or "lift it
+// off by sea", five provinces inland. The attack's own card had the sentence all along.
+import { vi } from 'vitest';
+vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
+
+import { describe, expect, it } from 'vitest';
+import { addCorps, computeSupply, declareWar, storesEnd } from '../src/campaign/game';
+import { SURE, attacksNow } from '../src/campaign/goodattacks';
+import { loadGame, saveGame } from '../src/campaign/save';
+import type { Game } from '../src/campaign/types';
+import { unfedAdvice } from '../src/campaign/unfedwords';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => unknown;
+interface Page { sections: { heading: string; rows: { title: string; lines: string[]; buttons: { label: string; act: string; ok: boolean }[] }[] }[] }
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+const war = (): Game => loadGame((TC().save() as { text: string }).text)!;
+/** Italy's army of East Africa on the Sudan's border, with one small British garrison in each place in front of it. */
+function sudan(): Game {
+  TC().start({ human: 'ITA', view: 'grand', seed: 4, world: true, level: 'colonel', depth: 'theatre' });
+  const g = war(), at = (n: string) => g.byName[n];
+  declareWar(g, 'ITA', 'UK');
+  const near = (n: string): boolean => ['Kassala', 'Gedaref', 'Gallabat', 'Wad Medani', 'Tokar', 'Atbara', 'Khartoum', 'Roseires'].includes(n);
+  for (const c of g.corps) if (near(g.regions[c.reg].name)) c.dead = true;
+  g.corps = g.corps.filter((c) => !c.dead);
+  for (const r of g.regions) { r.units = r.units.filter((c) => !c.dead); if (r.garr) r.garr = r.garr.filter((c) => !c.dead); }
+  for (const n of ['Kassala', 'Gedaref', 'Gallabat']) { at(n).ctrl = 'ITA'; for (let i = 0; i < 4; i++) addCorps(g, 'ITA', `Test corps ${i + 1} of ${n}`, 'inf', 3, n, {}); }
+  for (const n of ['Wad Medani', 'Tokar']) addCorps(g, 'UK', `Test guard of ${n}`, 'inf', 1, n, {});
+  computeSupply(g);
+  TC().load(saveGame(g));
+  return war();
+}
+
+describe('an attack his supplies would not follow', () => {
+  it('says so on its row, is his to call, and is left out of the press for all', () => {
+    const g = sudan(), all = attacksNow(g), dry = all.find((x) => x.at === g.byName['Wad Medani'].id)!, fed = all.find((x) => x.at === g.byName.Tokar.id)!;
+    expect([storesEnd(g, 'ITA', g.byName['Wad Medani']), storesEnd(g, 'ITA', g.byName.Tokar)]).toEqual([true, false]);
+    expect(Math.round(dry.chance * 100)).toBeGreaterThanOrEqual(SURE * 100);
+    expect(dry).toMatchObject({ hungry: true, sure: false });
+    expect(fed.hungry).toBeUndefined();
+    const row = (TC().page('moves') as Page).sections.find((s) => s.heading.startsWith('ATTACKS WORTH MAKING'))!.rows.find((r) => r.title.startsWith('Wad Medani'))!;
+    expect(row.lines.at(-1)).toMatch(/^No supplies would reach them there: on this ground lorries carry them (?:two|three) provinces past the last railway or port, and a corps with none lays down its arms after about three months, so it is yours to call\.$/);
+    TC().act('strike:all', -1);
+    expect(war().byName['Wad Medani'].ctrl).not.toBe('ITA');
+  }, 60000);
+});
+
+describe('corps that stand too far from the last railway or port', () => {
+  it('are told so, and which way back is fed; not to keep a fleet on an open sea', () => {
+    const g = sudan(), w = g.byName['Wad Medani'];
+    for (const c of g.corps) if (c.reg === w.id) c.dead = true;
+    w.units = []; w.ctrl = 'ITA';
+    addCorps(g, 'ITA', 'Test column', 'inf', 1, 'Wad Medani', {});
+    computeSupply(g);
+    const said = unfedAdvice(g, 'ITA', [w.id], true);
+    expect(said).toMatch(/^It stands too far from your last railway or port: on such ground lorries carry supplies (?:two|three) provinces past it\. March it back towards (?:Kassala|Gedaref|Gallabat)\.$/);
+  }, 60000);
+});

@@ -3,9 +3,10 @@
 // page is drawn by C++ that knows none of this: buttons and sections are data, their acts come back to the bridge.
 
 import { aimView, roadTo } from '../../../src/campaign/aims';
-import { theName } from '../../../src/campaign/game';
+import { byLorry, theName } from '../../../src/campaign/game';
 import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from '../../../src/campaign/goals';
 import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
+import { numberWord } from '../../../src/campaign/navy';
 import { vowKey } from '../../../src/campaign/promised';
 import { quietArmies } from '../../../src/campaign/radiosilence';
 import { alliesOf, meetingOn, monthName, placesFor } from '../../../src/campaign/meeting';
@@ -87,6 +88,7 @@ function yours(s: Game, x: GoodAttack): string {
   if (x.sure) return '';
   if (x.seat) return `It takes troops out of ${s.regions[s.nations[s.human!].capital].name}, where your government sits and the enemy can land, so it is yours to call.`;
   if (x.vow?.early) return `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}. Take the place now, and your word is kept. Be thrown back now, and you still owe it, so it is yours to call.`;
+  if (x.hungry) return `No supplies would reach them there: on this ground lorries carry them ${numberWord(byLorry(s.regions[x.at], s.human!))} provinces past the last railway or port, and a corps with none lays down its arms after about three months, so it is yours to call.`;
   if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
   if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind ${x.bare.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
   if (x.round.length) return `A win would leave ${names(s, x.round)} empty, and the army you beat can fall back beside ${x.round.length === 1 ? 'it' : 'them'} and walk in this month, so it is yours to call.`;

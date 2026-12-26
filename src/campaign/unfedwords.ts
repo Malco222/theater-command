@@ -1,7 +1,7 @@
 // (The Pacific playtest, 24 December 2026.) The words of advice to corps that have no supplies. Words only: nothing
 // here decides who is fed, and no rule reads it. The 3D game's to-do list prints it (campaign-bridge.ts).
-import { allied } from './game';
-import { closedTo } from './navy';
+import { allied, byLorry, storesEnd } from './game';
+import { closedTo, numberWord } from './navy';
 import { seaWhat } from './sea-words';
 import type { Game, Region } from './types';
 
@@ -19,10 +19,19 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
   const ours = (r: Region): boolean => r.ctrl === me || allied(s, r.ctrl, me);
   const it = one ? 'it' : 'them';
   const shutSeas = new Set<string>(), openSeas = new Set<string>(), bare = new Set<string>(), take = new Set<string>();
+  const far = new Map<string, number>(), back = new Set<string>();
   let road = false, bySea = false;
   for (const id of [...new Set(regs)]) {
     const seen = new Set<number>([id]), q = [id];
     for (let i = 0; i < q.length && q.length < 600; i++) for (const k of s.regions[q[i]].nb) if (!seen.has(k) && ours(s.regions[k])) { seen.add(k); q.push(k); }
+    // (The newcomer's playtest of 26 December 2026: Italian corps at Wad Medani, five provinces inland, were told to "keep a
+    // fleet on the Red Sea" or to be lifted off by sea. The harbour was open: no lorry goes that far from it.)
+    if (storesEnd(s, me, s.regions[id])) {
+      far.set(s.regions[id].name, byLorry(s.regions[id], me));
+      const fed = q.find((k) => k !== id && s.supply[me]?.[k]);
+      if (fed !== undefined) back.add(s.regions[fed].name);
+      continue;
+    }
     const ports = q.map((k) => s.regions[k]).filter((r) => r.port && r.seas.length > 0);
     if (ports.length) {
       bySea = true;
@@ -41,6 +50,11 @@ export function unfedAdvice(s: Game, me: string, regs: number[], one: boolean): 
     }
   }
   const out: string[] = [];
+  if (far.size) {
+    const all = [...far.keys()], alone = far.size === new Set(regs).size, who = !alone ? list(all.slice(0, 3)) : one ? 'It' : 'They', at = alone ? (one ? 'stands' : 'stand') : all.length > 1 ? 'lie' : 'lies';
+    out.push(`${who} ${at} too far from your last railway or port: on such ground lorries carry supplies ${numberWord(Math.max(...far.values()))} provinces past it. March ${it} back${back.size ? ` towards ${[...back].slice(0, 2).join(' or ')}` : ' to ground your supplies reach'}.`);
+    if (far.size === new Set(regs).size) return out[0];
+  }
   if (road) out.push(take.size > 0 && take.size <= 3 ? `March ${it} back to ground your supplies reach, or take ${[...take].join(' or ')}: enemy ground there cuts the road.` : `March ${it} back to ground your supplies reach, or take the ground that cuts the road.`);
   if (shutSeas.size) out.push(`${road ? 'For those across the water, no' : 'No'} supply ship gets through: the enemy holds ${list([...shutSeas].slice(0, 3))}. Put a fleet there to open it, or lift ${road ? 'them' : it} off by sea.`);
   else if (openSeas.size) out.push(`${road ? 'Those across the water are' : one ? 'It is' : 'They are'} fed by sea: keep a fleet on ${list([...openSeas].slice(0, 3))} so the supply ships get through, or lift ${road ? 'them' : it} off by sea.`);
