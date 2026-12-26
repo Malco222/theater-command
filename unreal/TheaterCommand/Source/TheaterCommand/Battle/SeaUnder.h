@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Battle/SeaUnderCore.h"
 #include "Battle/SeaUnderLook.h"
+#include "Battle/SeaUnderSound.h"
 #include "Battle/SeaUnderTale.h"
 #include "Engine/Scene.h"
 #include "UObject/StrongObjectPtr.h"
@@ -168,6 +169,11 @@ private:
 	UAudioComponent* MakeBed(const TCHAR* Name);
 	USoundBase* SoundOf(const TCHAR* Name, bool bLoop = false);
 	void Play(const TCHAR* Name, float Volume, float Pitch = 1.0f);
+	/** (row "undersound") A real recording heard now, or once it has had its way through the water (Heard::Wait). */
+	UAudioComponent* Play(const UnderSound::Heard& What);
+	void Later(const UnderSound::Heard& What, double Now);
+	/** (row "undersound") The nearest ship's screws and the nearest torpedo's run, as loud as they are near. */
+	void HearRunning(const SeaShow::Show& Show, bool bHeard);
 	int32 BoatNow() const;
 	double WindowFrom() const;
 	/** Every hull afloat now, into HullsNow (its room kept). */
@@ -216,6 +222,19 @@ private:
 	TMap<FName, TStrongObjectPtr<USoundBase>> Sounds;
 	TSet<FName> SoundsMissing;
 	TWeakObjectPtr<UAudioComponent> UnderBed, Screws, BedsSeen[2];
+	/** (row "undersound", Battle/SeaUnderSound.h) Real recordings: what is on its way through the water, the last ping still
+	 * ringing, the screws far off, a torpedo's run, and when the hull last groaned and a tube last fired. */
+	struct FDue
+	{
+		double At = 0.0;
+		UnderSound::Heard What;
+	};
+	bool bRealSound = false;
+	UnderSound::Ears Ears;
+	UnderSound::Running Running;
+	TArray<FDue> DueNow;
+	TWeakObjectPtr<UAudioComponent> Ringing, ScrewsOff, FishRun;
+	double GroanAt = -1e9, TubeAt = -1e9;
 	bool bBedDulled[2] = { false, false };
 	TArray<float> FramesUnder;
 	/** The film's water (null: November's), what stirs it, a frame of it, and the shapes of a charge and a torpedo. */

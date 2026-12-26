@@ -16,6 +16,7 @@
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -227,6 +228,11 @@ void FSeaUnder::Bind(const FRoom& InRoom, const SeaShow::Field& InBoard)
 	// (clearer water sees farther: an unfound boat must be the farther off for the eye to go under near her)
 	ClearBy = SeaUnder::UnheldClearBy(DaySee, NightSee);
 	Sea.Begin(Board, DaySee, NightSee);
+	// (row "undersound", Battle/SeaUnderSound.h: real recordings for all that is heard down here; without them in the game,
+	// the made ones as before)
+	bRealSound = FParse::Param(FCommandLine::Get(), TEXT("TheaterUnderSound")) && !FParse::Param(FCommandLine::Get(), TEXT("TheaterOldSounds"))
+		&& SoundOf(TEXT("under_charge_near_01")) != nullptr;
+	Ears.Begin(Board.Seed);
 	ReadSun();
 	UE_LOG(LogTheater, Display, TEXT("Sea battle: the view under the water is %s (Shift+U turns it on or off; U goes under by hand). The stage's sun stands %.0f deg up from %.0f deg: the water's day %.2f."),
 		bOn ? TEXT("on") : TEXT("off"), SunUp, SunFrom, Daylight);
@@ -454,7 +460,14 @@ void FSeaUnder::Effect(const SeaShow::Fx& E, const SeaShow::Show& Show, double N
 		}
 		if (bOn && bUnder && !bSkip && E.Key == BoatNow())
 		{
-			Play(TEXT("hull_rattle"), 1.0f);
+			if (bRealSound)
+			{
+				Later(Ears.Hull(1.4), Now);
+			}
+			else
+			{
+				Play(TEXT("hull_rattle"), 1.0f);
+			}
 		}
 		return;
 	}
@@ -462,13 +475,35 @@ void FSeaUnder::Effect(const SeaShow::Fx& E, const SeaShow::Show& Show, double N
 	{
 		return;
 	}
+	if (bRealSound && bUnder && !bSkip && (E.Kind == SeaShow::FxKind::TorpedoHit || E.Kind == SeaShow::FxKind::TrackStart))
+	{
+		// (a torpedo strikes, or one leaves a submarine's tubes: a destroyer's are on her deck, above the water)
+		const double Off = FVector::Dist(World(SeaUnder::P3(E.At.X, E.At.Y, -SeaUnderFilm::RunsAt)), EyeNow) / Room.UnitsPerMetre;
+		const SeaShow::ShipOut* From = E.Kind == SeaShow::FxKind::TrackStart ? Show.Ship(static_cast<int32>(E.Size)) : nullptr;
+		if (E.Kind == SeaShow::FxKind::TorpedoHit)
+		{
+			Later(Ears.Struck(Now, Off), Now);
+		}
+		else if (From && From->Class == "ss" && Now - TubeAt > 0.8)
+		{
+			TubeAt = Now;
+			Later(UnderSound::Ears::Tube(Off), Now);
+		}
+	}
 	if (E.Kind == SeaShow::FxKind::ChargeBurst)
 	{
 		const SeaUnder::P3 At(E.At.X, E.At.Y, E.At.Z);
 		Sea.Burst(Now, At, E.What);
 		// (heard through the water and her hull at once at these ranges, the louder the nearer; none past ThudHeard m)
 		const double Far = FVector::Dist(World(At), EyeNow) / Room.UnitsPerMetre;
-		if (bUnder && !bSkip && Far <= ThudHeard)
+		if (bRealSound)
+		{
+			if (bUnder && !bSkip)
+			{
+				Later(Ears.Charge(Now, Far), Now);
+			}
+		}
+		else if (bUnder && !bSkip && Far <= ThudHeard)
 		{
 			Play(TEXT("under_thud"), static_cast<float>(FMath::Clamp(60.0 / FMath::Max(Far, 20.0), 0.2, 1.0)), static_cast<float>(FMath::Clamp(1.1 - Far / 1000.0, 0.8, 1.1)));
 		}
@@ -676,12 +711,17 @@ void FSeaUnder::GoUnder(const SeaShow::Show& Show, double Now, bool bSkip)
 	}
 	if (!bSkip)
 	{
-		Play(TEXT("under_plunge"), 0.8f);
+		Play(bRealSound ? TEXT("under_dip") : TEXT("under_plunge"), 0.8f);
 	}
 }
 
 void FSeaUnder::ComeUp()
 {
+	if (UAudioComponent* Last = Ringing.Get())
+	{
+		Last->FadeOut(0.4f, 0.0f); // (row "undersound": a ping doesn't ring on above the sea)
+	}
+	DueNow.Reset();
 	for (const FKeptFog& Kept : KeptFogs)
 	{
 		if (UExponentialHeightFogComponent* Fog = Kept.Fog.Get())
@@ -1063,6 +1103,18 @@ void FSeaUnder::Hear(const SeaShow::Show& Show, double Now, bool bSkip)
 	using namespace SeaUnderParts;
 	const double Since = HeardTo;
 	HeardTo = Now;
+	for (int32 K = DueNow.Num() - 1; K >= 0; --K)
+	{
+		// (what has had its way through the water by now)
+		if (!bSkip && Now >= DueNow[K].At)
+		{
+			Play(DueNow[K].What);
+		}
+		if (bSkip || Now >= DueNow[K].At)
+		{
+			DueNow.RemoveAtSwap(K);
+		}
+	}
 	const int32 Who = BoatNow();
 	const SeaShow::ShipOut* Boat = Who >= 0 ? Show.Ship(Who) : nullptr;
 	if (bSkip || Since < 0.0 || !Boat)
@@ -1079,7 +1131,20 @@ void FSeaUnder::Hear(const SeaShow::Show& Show, double Now, bool bSkip)
 		const double Far = Show.PieceMiddle(Escort, Where, Face) ? FMath::Sqrt(FMath::Square(Where.X - Boat->At.X) + FMath::Square(Where.Y - Boat->At.Y)) : 1500.0;
 		if (PingAt < 0.0 || Now >= PingAt)
 		{
-			Play(TEXT("under_ping"), static_cast<float>(FMath::Clamp(1.2 - Far / 2500.0, 0.35, 1.0)));
+			const double Loud = FMath::Clamp(1.2 - Far / 2500.0, 0.35, 1.0);
+			if (bRealSound)
+			{
+				// (a real ping rings on in the sea for seconds: the last one gives way as the next begins)
+				if (UAudioComponent* Last = Ringing.Get())
+				{
+					Last->FadeOut(0.7f, 0.0f);
+				}
+				Ringing = Play(Ears.Ping(Loud));
+			}
+			else
+			{
+				Play(TEXT("under_ping"), static_cast<float>(Loud));
+			}
 			PingAt = Now + FMath::Clamp(Far / 700.0 * PingClose, PingClose, PingMost);
 		}
 	}
@@ -1094,6 +1159,16 @@ void FSeaUnder::Hear(const SeaShow::Show& Show, double Now, bool bSkip)
 	LastKeel = Boat->Keel;
 	for (const SeaUnder::Creak& C : Creaks)
 	{
+		if (bRealSound)
+		{
+			// (a groan lasts eight seconds: the next waits for the most of it, unless a blow wrings it out of her)
+			if (C.bRattle || Now - GroanAt > 5.0)
+			{
+				GroanAt = Now;
+				Play(Ears.Hull(C.Gain * (C.bRattle ? 1.4 : 1.0)));
+			}
+			continue;
+		}
 		Play(*FString::Printf(TEXT("hull_creak_%d"), C.Which), static_cast<float>(C.Gain));
 		if (C.bRattle)
 		{
@@ -1141,23 +1216,37 @@ void FSeaUnder::Beds(UAudioComponent* DayBed, float DayLevel, UAudioComponent* B
 	// face, or as soon as the view is turned off (Shift+U while under), so neither plays on above.
 	if (bHeard && !UnderBed.IsValid())
 	{
-		UnderBed = MakeBed(TEXT("under_bed"));
+		UnderBed = MakeBed(bRealSound ? TEXT("under_water_loop") : TEXT("under_bed"));
 	}
 	if (bHeard && !Screws.IsValid())
 	{
-		Screws = MakeBed(TEXT("under_screws"));
+		Screws = MakeBed(bRealSound ? TEXT("under_screws_near_loop") : TEXT("under_screws"));
+	}
+	if (bRealSound && bHeard && !ScrewsOff.IsValid())
+	{
+		ScrewsOff = MakeBed(TEXT("under_screws_far_loop"));
+	}
+	if (bRealSound && bHeard && !FishRun.IsValid())
+	{
+		FishRun = MakeBed(TEXT("under_torpedo_loop"));
 	}
 	if (UAudioComponent* Roar = UnderBed.Get())
 	{
 		if (bHeard && !Roar->IsPlaying())
 		{
-			Roar->SetVolumeMultiplier(0.5f);
-			Roar->FadeIn(0.6f, 0.5f);
+			const float Level = bRealSound ? 1.0f : 0.5f; // (the recording is quiet already)
+			Roar->SetVolumeMultiplier(Level);
+			Roar->FadeIn(0.6f, Level);
 		}
 		else if (!bHeard && Roar->IsPlaying())
 		{
 			Roar->FadeOut(0.4f, 0.0f);
 		}
+	}
+	if (bRealSound)
+	{
+		HearRunning(Show, bHeard);
+		return;
 	}
 	UAudioComponent* Thrashing = Screws.Get();
 	if (!Thrashing)
@@ -1195,6 +1284,76 @@ void FSeaUnder::Beds(UAudioComponent* DayBed, float DayLevel, UAudioComponent* B
 	{
 		Thrashing->Play();
 	}
+}
+
+void FSeaUnder::HearRunning(const SeaShow::Show& Show, bool bHeard)
+{
+	// (row "undersound") What runs through the water about the eye, a loop each, its level set every frame: the nearest
+	// ship's screws, thrashing close by and a beat farther off, and the nearest torpedo.
+	const SeaUnder::P3 Eye = BoardOf(EyeNow);
+	UnderSound::Screws Best;
+	double Fish = 0.0;
+	if (bHeard)
+	{
+		for (const SeaShow::ShipOut& Ship : Show.Ships())
+		{
+			if (Ship.Class == "ss" || Ship.Doing == SeaShow::Fate::Gone || Ship.Speed < 2.0)
+			{
+				continue;
+			}
+			const UnderSound::Screws One = UnderSound::ScrewsOf(FMath::Sqrt(FMath::Square(Ship.At.X - Eye.X) + FMath::Square(Ship.At.Y - Eye.Y) + FMath::Square(Eye.Z)), Ship.Speed);
+			if (One.Close + 0.1 * One.Off > Best.Close + 0.1 * Best.Off)
+			{
+				Best = One;
+			}
+		}
+		for (const SeaShow::TorpOut& Torpedo : Show.Torpedoes())
+		{
+			Fish = FMath::Max(Fish, UnderSound::FishAt(FMath::Sqrt(FMath::Square(Torpedo.At.X - Eye.X) + FMath::Square(Torpedo.At.Y - Eye.Y) + FMath::Square(Eye.Z + SeaUnderFilm::RunsAt))));
+		}
+	}
+	Running.Step(Best, Fish, FApp::GetDeltaTime());
+	const TPair<UAudioComponent*, double> Loops[] = { { Screws.Get(), Running.Ship.Close }, { ScrewsOff.Get(), Running.Ship.Off }, { FishRun.Get(), Running.Fish } };
+	for (const TPair<UAudioComponent*, double>& Loop : Loops)
+	{
+		if (!Loop.Key)
+		{
+			continue;
+		}
+		const bool bAudible = Loop.Value > 0.003;
+		if (bAudible)
+		{
+			Loop.Key->SetVolumeMultiplier(static_cast<float>(Loop.Value));
+			Loop.Key->SetPitchMultiplier(Loop.Key == FishRun.Get() ? 1.0f : static_cast<float>(Running.Ship.Pitch));
+			if (!Loop.Key->IsPlaying())
+			{
+				Loop.Key->FadeIn(0.4f, 1.0f);
+			}
+		}
+		else if (Loop.Key->IsPlaying())
+		{
+			Loop.Key->FadeOut(0.4f, 0.0f);
+		}
+	}
+}
+
+void FSeaUnder::Later(const UnderSound::Heard& What, double Now)
+{
+	if (What)
+	{
+		DueNow.Add({ Now + What.Wait, What });
+	}
+}
+
+UAudioComponent* FSeaUnder::Play(const UnderSound::Heard& What)
+{
+	USoundBase* Sound = What ? SoundOf(*FString(What.Take)) : nullptr;
+	UAudioComponent* Made = Sound && Room.Owner ? UGameplayStatics::SpawnSound2D(Room.Owner, Sound, static_cast<float>(What.Gain), static_cast<float>(What.Pitch)) : nullptr;
+	if (Made)
+	{
+		Made->bIsUISound = false; // (as MakeBed's: silent through a pause)
+	}
+	return Made;
 }
 
 void FSeaUnder::Muffle(UAudioComponent* Heard) const
@@ -1278,6 +1437,8 @@ void FSeaUnder::Skipped()
 	// The battle jumped ahead: nothing of what was skipped is heard, and the hull starts creaking afresh.
 	HeardTo = -1.0;
 	PingAt = -1.0;
+	GroanAt = TubeAt = -1e9;
+	DueNow.Reset();
 	LastCreak = -1e9;
 	LastKeel = -1.0;
 }
@@ -1289,7 +1450,8 @@ void FSeaUnder::End()
 		ComeUp();
 		bUnder = false;
 	}
-	for (TWeakObjectPtr<UAudioComponent>* Each : { &UnderBed, &Screws })
+	DueNow.Reset();
+	for (TWeakObjectPtr<UAudioComponent>* Each : { &UnderBed, &Screws, &ScrewsOff, &FishRun })
 	{
 		if (UAudioComponent* Playing = Each->Get())
 		{
