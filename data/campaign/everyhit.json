@@ -1,0 +1,19 @@
+{
+  "_about": {
+    "what": "Every bomber counts against ships (release 2, src/campaign/everyhit.ts; the air battle tester, 26 December 2026). One rule behind one switch (the flag 'everyhit', act 'everyhitrule:on'), the grand campaign only, for every navy, every year and the player on either end. With the switch off nothing here is read and every war is what it was.",
+    "why": "A strike on a fleet at sea could sink no more than 35 % of the ships it found (carriers.json strike.most), all classes cut down together. So a ship alone at sea got away two times in three, whatever was sent: 190 Japanese bombers over one American carrier off the Ryukyus, August 1945, and she sailed on. And past a point more bombers sank less: over a carrier with four destroyers 60 carrier bombers sank her 78 times in 100, 190 of them 43 times and 380 of them 35 times, because the destroyers' share went on growing and the cut took it from her.",
+    "sea": "A strike on a fleet at sea, with the switch on. The count of hits, how they are shared out ('aim') and what a ship takes are carriers.json's, unchanged. Each class has its own limit instead of one for the whole fleet: room = the greater of 'most' x the ships there and 'alone' (never more than are there), and sunk = room x (1 - exp(-(asked / room) ^ 'sharp')) ^ (1 / 'sharp'), where 'asked' is hits / takes as ever. So a small strike does what it did, a great one comes up to the limit and never past it, and one bomber more never sinks less. Crews go for the big ships, and those can all be lost; destroyers scatter and turn, and most get away.",
+    "harbour": "A raid on a harbour whose own law is on (berths.json): the first ship of a class has no share taken off for the others that hide her: room is at least 'alone'. A destroyer alone at a quay lived through 300 bombers six times in ten.",
+    "fit": "Held against the record, at the hits carriers.json gives: Prince of Wales and Repulse with 4 destroyers (88 bombers, 10 December 1941: both, no destroyer), Cornwall and Dorsetshire alone (53 dive bombers, 5 April 1942: both), Hermes and a destroyer (about 80, 9 April 1942: both), Shoho with 4 cruisers and a destroyer (75 bombers, 7 May 1942: Shoho alone), Tanikaze alone (about 55, 5 June 1942: not hit; a destroyer alone keeps two chances in five), Musashi's fleet (24 October 1944: one battleship of 5), the four carriers off Cape Engano (25 October 1944: all four, a destroyer), Yamato with a cruiser and 8 destroyers (about 280 bombers, 7 April 1945: Yamato, the cruiser and 4)."
+  },
+  "sea": {
+    "most": { "bb": 1, "cv": 1, "ca": 0.8, "dd": 0.35, "ss": 0 },
+    "alone": { "bb": 1, "cv": 1, "ca": 1, "dd": 0.6, "ss": 0 },
+    "sharp": 3
+  },
+  "harbour": { "alone": { "bb": 0.9, "cv": 0.95, "ca": 0.85, "dd": 0.75, "ss": 0 } },
+  "says": {
+    "on": "Every bomber counts against ships: a ship alone at sea can be sunk like any other, and sending more bombers never sinks fewer ships.",
+    "off": "A strike on a fleet at sea sinks at most about a third of the ships it finds, so a ship alone gets away two times in three."
+  }
+}

@@ -51,6 +51,7 @@ import { cloudAim, cloudGuns, cloudMet, grounded, skyAt, skyAtSea, weatherOn, wh
 import { pickedAim } from './wxstations';
 import { airPiece, nightGunShare, whyNotField, wrecked } from './airversion';
 import { berthsLaw, evenBerths, type BerthsLaw } from './berths';
+import { EVERYHIT, everyHitOn, hitRoom, sunkAtSea, type SeaLaw } from './everyhit';
 import { cityDefences, cityNight, lightsAt, lightsFloor, markNightRaid } from './citydefences';
 import { FIELD, burnedRoom, damageField, fieldKnown, fieldRules, fieldShut, fieldTier, planFieldHit, type FieldBlow, type FieldHit } from './fieldstate';
 import { sightOf } from './intel';
@@ -2785,6 +2786,8 @@ export interface AirAssess {
   surprise: boolean;
   /** Ships in harbour (release 2, berths.ts), a raid on a harbour only and only with the switch on: the harbour's own law of hits and this raid's luck. Absent otherwise. */
   berths?: BerthsLaw;
+  /** Every bomber counts against ships (release 2, everyhit.ts), a strike on a fleet at sea only and only with the switch on: each class's own limit. Absent otherwise. */
+  atSea?: SeaLaw;
   /** The sky over the target (weather, ruling 127): clear with no weather. */
   sky: Sky;
   /** What cloud leaves of the bombs that find the target: 1 under a clear sky. */
@@ -2845,6 +2848,8 @@ export interface ShipLaw {
   tough?: number[];
   /** Ships in harbour (release 2, berths.ts): the harbour's own law and the raid's luck; only a raid on a harbour with that switch on (AirAssess.berths). */
   berths?: BerthsLaw;
+  /** Every bomber counts against ships (release 2, everyhit.ts), a strike on a fleet at sea only and only with the switch on: each class's own limit. Absent otherwise. */
+  atSea?: SeaLaw;
 }
 
 export function shipLaw(a: AirAssess, m: AirMission, found = 1): ShipLaw {
@@ -2855,6 +2860,7 @@ export function shipLaw(a: AirAssess, m: AirMission, found = 1): ShipLaw {
     fleets: a.ships.map((x) => ({ id: x.id, nat: x.nat, name: x.name, ships: { ...x.ships } })),
     ...(a.tough ? { tough: [...a.tough] } : {}),
     ...(a.berths && m === 'harbour' ? { berths: a.berths } : {}),
+    ...(a.atSea && m !== 'harbour' ? { atSea: a.atSea } : {}),
   };
 }
 
@@ -2873,10 +2879,13 @@ export function shipHitsBy(L: ShipLaw, through: number): ShipHits {
   if (B) {
     // Crews go for the big ships; each class has its own limit; later hits pile on ships already sinking; the raid's luck.
     for (const c of SHIPS) {
-      const room = have[c] * B.most[c], h = ((hits * have[c] * aim[c]) / weight) * B.luck[c];
+      const room = B.alone ? hitRoom(have[c], B.most[c], B.alone[c]) : have[c] * B.most[c], h = ((hits * have[c] * aim[c]) / weight) * B.luck[c];
       sunk[c] = room > 0 && h > 0 ? Math.min(have[c], room * (1 - Math.exp(-Math.pow(h / (B.takes[c] * room), B.pile)))) : 0;
       count += sunk[c];
     }
+  } else if (L.atSea && !L.harbour) {
+    // (Every bomber counts, everyhit.ts: each class its own limit, so that one bomber more never sinks less.)
+    for (const c of SHIPS) { sunk[c] = sunkAtSea(L.atSea, c, have[c], ((hits * have[c] * S.aim[c]) / weight) / S.takes[c]); count += sunk[c]; }
   } else {
     for (const c of SHIPS) { sunk[c] = Math.min(have[c], ((hits * have[c] * S.aim[c]) / weight) / S.takes[c]); count += sunk[c]; }
     // No strike sinks more than so much of what it finds.
@@ -2980,7 +2989,8 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
   // A harbour raided in the month war is declared on its fleet is caught unready.
   out.surprise = m === 'harbour' && out.ships.some((x) => g.flags[`war:${nat}:${x.nat}`] === g.turn);
   // (Ships in harbour, release 2, berths.ts: the harbour's own law of hits and this raid's luck, only with its switch on.)
-  if (m === 'harbour') { const b = berthsLaw(g, nat, target, fleets.map((f) => f.id)); if (b) out.berths = b; }
+  if (m === 'harbour') { const b = berthsLaw(g, nat, target, fleets.map((f) => f.id)); if (b) out.berths = everyHitOn(g) ? { ...b, alone: { ...EVERYHIT.harbour.alone } } : b; }
+  if (m === 'fleet' && everyHitOn(g)) out.atSea = EVERYHIT.sea;
   // (Airfields as targets: a field raided in the month war opens between the two is caught unready, as a harbour is.)
   if (m === 'airfield' && g.regions[target]) out.surprise = warOpens(g, nat, g.regions[target].ctrl);
   const unready = out.surprise ? CARRIERS.harbour.unready : 1;

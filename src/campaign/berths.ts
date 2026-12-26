@@ -42,7 +42,7 @@ export const berthsOn = (g: Game): boolean => g.flags.berths === 1 && g.flags.op
  * ship of each class takes, the most of each class a raid can sink, how fast later hits pile on ships already hit,
  * and this raid's luck by class (1: even luck).
  */
-export interface BerthsLaw { aim: Ships; takes: Ships; most: Ships; pile: number; luck: Ships }
+export interface BerthsLaw { aim: Ships; takes: Ships; most: Ships; pile: number; luck: Ships; /** (Every bomber counts, everyhit.ts, only with its switch on: the first ship of a class has at least this much of her to lose.) */ alone?: Ships }
 
 const CLASSES = ['bb', 'cv', 'ca', 'dd', 'ss'] as const;
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
