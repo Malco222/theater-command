@@ -187,7 +187,7 @@ describe('the outbreak of war', () => {
     expect(listed()).toBe('NEXT AIM: CLEAR NORTH AFRICA');
     const e = entry()!;
     expect(e.heading).toBe('NEXT AIM  \u00B7  CLEAR NORTH AFRICA');
-    expect(e.text).toBe('No enemy holds a province in North Africa by the end of August 1941.\nAn offer, never a duty: nothing is lost by leaving it, and another follows.\nIt runs to the end of August 1941 (24 months left).');
+    expect(e.text).toBe('No enemy holds a province in North Africa by the end of August 1941.\nAn offer, never a duty: nothing is lost by leaving it, and another follows.\n24 months are left.');
     // The month after, it stands: an aim laid in the war is not set aside by the war.
     const m = endMonth();
     expect(m.announce.filter((c) => /AIM/.test(c.title))).toEqual([]);

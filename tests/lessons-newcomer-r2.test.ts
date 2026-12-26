@@ -180,6 +180,17 @@ describe('a player who follows the staff\'s buttons and no note', () => {
     expect(rows.find((r: any) => r.id === 'town').state).toBe('now');
   }, 120000);
 
+  it('"Read the month card" lies on the cards of two months, and is done by the third for a player who clicks no line of them', () => {
+    // (The newcomer's night of 26 December 2026: it lay on every card he opened, until one of its pins was clicked.)
+    month(2, upTo('card'));
+    const card = (): any => TC().lessonNow({ card: true });
+    for (let k = 0; k < STANDS_MOST; k++) { expect(card().note?.id, `card ${k + 1}`).toBe('card'); TC().endMonth(); }
+    const third = card();
+    expect([third.note?.id === 'card', third.stamped]).toEqual([false, ['card']]);
+    expect(card().stamped).toEqual([]);
+    expect(TC().notebook().book.done).toContain('card');
+  }, 60000);
+
   it('the notebook keeps the months of the campaign last played, and lends them to no other', () => {
     const g = game(), b = readNotebook({ on: true, came: { war: `GER:${g.flags.seat ?? 1}`, at: { raid: 1, nonsense: 2, goals: 99 } } });
     expect(b.came!.at).toEqual({ raid: 1, goals: 99 });
