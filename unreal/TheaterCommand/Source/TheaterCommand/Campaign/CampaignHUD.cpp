@@ -25351,6 +25351,8 @@ namespace
 				// rows alone are listed, as rows were before. What a shelf holds is its bar's tip. A press on a bar opens
 				// its shelf. Off, every row is listed, as before.
 				TArray<FGameOption> OnShelf;
+				FString OpenShelf;          // (the open shelf's key; empty with the shelves off)
+				bool bFirstShelf = true;    // (the shelf the page opens on: THE CONTROLS stand under it alone)
 				if (ACampaignPlayerController::IsOptionShelvesStyle())
 				{
 					TArray<int32> ShelfHeld;
@@ -25360,10 +25362,13 @@ namespace
 						++ShelfHeld[OptionShelves::Of(Option.Id, Option.Name.ToString())];
 					}
 					int32 ShelfOpen = OptionShelves::Find(OptionShelfKey);
+					const int32 ShelfFirst = ShelfHeld.IndexOfByPredicate([](int32 ShelfRows) { return ShelfRows > 0; });
 					if (ShelfOpen == INDEX_NONE || ShelfHeld[ShelfOpen] == 0)
 					{
-						ShelfOpen = ShelfHeld.IndexOfByPredicate([](int32 ShelfRows) { return ShelfRows > 0; });
+						ShelfOpen = ShelfFirst;
 					}
+					bFirstShelf = ShelfOpen == ShelfFirst;
+					OpenShelf = ShelfOpen == INDEX_NONE ? FString() : FString(OptionShelves::At(ShelfOpen).Key);
 					TArray<TSharedRef<SWidget>> ShelfBars;
 					for (int32 ShelfAt = 0; ShelfAt < ShelfHeld.Num(); ++ShelfAt)
 					{
@@ -25455,7 +25460,7 @@ namespace
 								SNew(SVerticalBox)
 								+ SVerticalBox::Slot().AutoHeight()
 								[
-									Folding(TEXT("Options.Name"), SNew(STextBlock).Text(Option.Name).Font(Font(TEXT("Bold"), 13)).ColorAndOpacity(Cream).AutoWrapText(true))
+									Folding(TEXT("Options.Name"), SNew(STextBlock).Text(FText::FromString(OptionShelves::Plain(OpenShelf, Option.Name.ToString()))).Font(Font(TEXT("Bold"), 13)).ColorAndOpacity(Cream).AutoWrapText(true))
 								]
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
 								[
@@ -25478,40 +25483,44 @@ namespace
 						]);
 				}
 				AddGrid(Cells, 2);
-				Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)
-				[
-					ListHead(TEXT("THE CONTROLS"))
-				];
-				const TCHAR* Controls[][2] =
+				// (26 December 2026: they stood under every shelf, a screen of small type below the last row of each.)
+				if (bFirstShelf)
 				{
-					{ TEXT("Move the view"), TEXT("drag the table, or W A S D or the arrow keys; double-click a place to center on it") },
-					{ TEXT("Zoom, turn and tilt"), TEXT("scroll, or + and -; drag with the right button, or Q and E") },
-					{ TEXT("Views"), TEXT("Shift with 6, 7, 8 or 9 keeps the view you are looking at; the key alone comes back to it") },
-					{ TEXT("The bare ground"), TEXT("hold B to lift every piece off the table; hold P to ink every province line") },
-					{ TEXT("Armies and fleets"), TEXT("click a flag or a fleet to take it in hand; right-click where it should go; Esc puts it down; Tab goes to the next army yet to move") },
-					{ TEXT("The month"), TEXT("Enter ends it; Space skips what is being shown") },
-					{ TEXT("Screens"), TEXT("1 to 5 open the top bar's; L forces, R report, O goals, C your capital, H how to play") },
-					{ TEXT("Map views"), TEXT("Y steps through them: flat colors, wealth, friend and foe, and the admiral's chart of the seas you have searched") },
-				};
-				for (const auto& Line : Controls)
-				{
-					Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 3.0f)
+					Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)
 					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth()
-						[
-							SNew(SBox).WidthOverride(170.0f)
-							[
-								SNew(STextBlock).Text(FText::FromString(Line[0])).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(Cream)
-							]
-						]
-						+ SHorizontalBox::Slot().FillWidth(1.0f)
-						[
-							Folding(TEXT("Options.Control"), SNew(STextBlock).Text(FText::FromString(Line[1])).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true))
-						]
+						ListHead(TEXT("THE CONTROLS"))
 					];
+					const TCHAR* Controls[][2] =
+					{
+						{ TEXT("Move the view"), TEXT("drag the table, or W A S D or the arrow keys; double-click a place to center on it") },
+						{ TEXT("Zoom, turn and tilt"), TEXT("scroll, or + and -; drag with the right button, or Q and E") },
+						{ TEXT("Views"), TEXT("Shift with 6, 7, 8 or 9 keeps the view you are looking at; the key alone comes back to it") },
+						{ TEXT("The bare ground"), TEXT("hold B to lift every piece off the table; hold P to ink every province line") },
+						{ TEXT("Armies and fleets"), TEXT("click a flag or a fleet to take it in hand; right-click where it should go; Esc puts it down; Tab goes to the next army yet to move") },
+						{ TEXT("The month"), TEXT("Enter ends it; Space skips what is being shown") },
+						{ TEXT("Screens"), TEXT("1 to 5 open the pages at the top; L forces, R report, O goals, C your capital, H how to play") },
+						{ TEXT("Map views"), TEXT("Y steps through them: flat colors, wealth, friend and foe, and the admiral's chart of the seas you have searched") },
+					};
+					for (const auto& Line : Controls)
+					{
+						Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 3.0f)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth()
+							[
+								SNew(SBox).WidthOverride(170.0f)
+								[
+									SNew(STextBlock).Text(FText::FromString(Line[0])).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(Cream)
+								]
+							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f)
+							[
+								Folding(TEXT("Options.Control"), SNew(STextBlock).Text(FText::FromString(Line[1])).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true))
+							]
+						];
+					}
 				}
-				// ---- The credits (the UI director, 18 November 2026): the last section of this page, so that MENU reaches
+				// ---- The credits (the UI director, 18 November 2026): the last section of this page (under SOUND AND FILM), so that MENU reaches
 				// them too. A line for each creator, A to Z: the name, each recording's title in quotes, and its licence
 				// (each title its own where one creator's differ). Read from Sounds/Real/credits.json in the game's
 				// folder, the one list CREDITS.md is made from; with no list there is no section.
@@ -25560,7 +25569,7 @@ namespace
 							Credits.Sort([](const FCredited& A, const FCredited& B) { return A.Creator.Compare(B.Creator, ESearchCase::IgnoreCase) < 0; });
 						}
 					}
-					if (Credits.Num() > 0)
+					if (Credits.Num() > 0 && (OpenShelf.IsEmpty() || OpenShelf == TEXT("sound"))) // (they are the sounds' credits: under every shelf, they were its longest part)
 					{
 						Starts->AddSlot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 6.0f)
 						[
