@@ -932,6 +932,10 @@
 # The picture flickers every few seconds in all of them, and whole parts of it vanish in the "parts" runs: that is the test.
 # No picture of these runs is for anybody but the speed thread. Left in ~/Claude Game/tonight/speed/, which it reads there.
 . "$HOME/Claude Game/tonight/tool/night-lib.sh"
+# (26 Dec) The battles flown from a file of their own lie beside this script (scenes/) and in the built game's tree: each is put into the night's folder where it is
+# not there yet, so that a flight does not leave itself out for a file nobody carried over. One that is there stays as it is.
+scenes() { local f; mkdir -p "$S"; for f in "$(dirname "$0")/scenes"/*.json "$T/speed_night/scenes"/*.json; do [ -e "$f" ] && [ ! -e "$S/${f##*/}" ] && cp "$f" "$S/"; done; return 0; }
+scenes
 # (24 December, 13:30Z, for a daytime window on the Mac: names of pieces given on the command line are done in that order and no others, as
 #   bash night-speed.sh speed-size-full speed-size-small speed-shade-vin
 # with marks of their own (marks/now-<piece>) and a folder of their own (speed/now), so the night's own list finds nothing done before)
