@@ -110,6 +110,8 @@ export interface Reserves {
   stays: StayPut[];
   /** No enemy stands beside his side's ground where his corps could march: the places are the border of a country he is at peace with (`FrontPlace.war` false). */
   eve: boolean;
+  /** Troops beside a capital with an enemy two marches off, who guard it as well from the capital itself or from a place at the front beside it: they go there (`near`) and nowhere else. */
+  hearth?: { corps: Set<Corps>; near: Set<number> };
 }
 
 const weigh = (cs: Corps[]): number => cs.reduce((n, c) => n + (fights(c) || c.kind === 'fort' ? c.divs * c.str : 0), 0);
@@ -338,6 +340,13 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   let short = calls ? asked - weigh(seat!.held) - weigh(seat!.coming) : 0;
   if (calls) room = [seat!, ...room.filter((f) => f.region !== cap)];
   const leaving = new Set<Corps>(), waiting: Corps[] = [];
+  // (The newcomer's playtest, 26 December 2026: Hungary at war with Yugoslavia, seven divisions in Slovakia and at Debrecen
+  // "guard your capital" for six months, and Transdanubia before the enemy with nobody in it.) Troops beside the capital with
+  // no enemy next door guard it as well from the capital itself, or from a place at the front beside it: as many as those have room for.
+  // (Not where the seat itself calls for a guard, a government's last harbour: that one comes first, and the rest stay by it.)
+  const hearth = new Set<Corps>(), hearthPlaces = cap >= 0 && probe && !calls ? room.filter((f) => !f.seat && !f.coast && (f.region === cap || g.regions[cap].nb.includes(f.region))) : [];
+  let hearthRoom = 0;
+  for (const f of hearthPlaces) { const more: Corps[] = []; while (more.length < 5 && takesOneMore(g, f, more, probe!)) more.push(probe!); hearthRoom += more.length; }
   // (Who is asked to stay first: the lightest, and tanks and motorized troops last.)
   const quick = (c: Corps): number => (c.kind === 'arm' || c.kind === 'mot' ? 1 : 0);
   const light = (a: Corps, b: Corps): number => Number(realUnit(b)) - Number(realUnit(a)) || quick(a) - quick(b) || a.divs * a.str - b.divs * b.str || a.id - b.id;
@@ -401,7 +410,8 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
       const home: Corps[] = [];
       let lacks = seatRoad?.[reg] ? short : 0;
       for (const c of go.filter(fights).reverse()) { if (lacks <= 0) break; home.push(c); lacks -= c.divs * c.str; }
-      keep('capital', go.filter((c) => !home.includes(c)));
+      if (!r.nb.some((j) => seen[j] && g.regions[j].units.some(threat))) for (const c of go.filter((c) => fights(c) && !home.includes(c)).reverse()) if (hearth.size < hearthRoom) hearth.add(c);
+      keep('capital', go.filter((c) => !home.includes(c) && !hearth.has(c)));
       beside = home;
     }
     // A harbour or a coast that is worth something to him and that an enemy could land at: leftempty.ts's own reading of
@@ -477,7 +487,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   const behind = near && (places < waiting.length || fronts.some(hardPressed)) ? behindOf(g, me, fronts, bound, waiting).filter((b) => near[b.region]) : [];
   let close = 0, at = 0;
   for (const b of behind) { const here = waiting.filter((c) => c.reg === b.region).length, spare = spareBehind(b); at += Math.min(here, spare); close += Math.max(0, spare - here); }
-  return { waiting, fronts, room: room.sort(thin), places, behind, close, ready: Math.max(0, Math.min(at, waiting.length - places)), stays, eve };
+  return { waiting, fronts, room: room.sort(thin), places, behind, close, ready: Math.max(0, Math.min(at, waiting.length - places)), stays, eve, ...(hearth.size ? { hearth: { corps: hearth, near: new Set(hearthPlaces.map((f) => f.region)) } } : {}) };
 }
 
 /**
@@ -528,7 +538,7 @@ export const monthsAway = (w: ReserveWay): number => (w.months > 1 && w.c.ap > 0
  * engineers go last, and only where troops that fight stand or are sent. `pressed`: the places at the front that a corps
  * near them is not marched away from (RESERVE_NEAR).
  */
-export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly FrontPlace[], pressed: readonly FrontPlace[] = []): { goals: ReserveGoal[]; full: Corps[]; far: Corps[]; jam: Corps[] } {
+export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly FrontPlace[], pressed: readonly FrontPlace[] = [], hearth?: Reserves['hearth']): { goals: ReserveGoal[]; full: Corps[]; far: Corps[]; jam: Corps[] } {
   const grounds = new Map<string, ReturnType<typeof farGround>>(), walls = wallsOf(g, g.human!, pool);
   // (`through`: the road as it would be with no province full.)
   const groundOf = (c: Corps, through: boolean): ReturnType<typeof farGround> => {
@@ -546,6 +556,7 @@ export function shareOut(g: Game, pool: readonly Corps[], fronts: readonly Front
   };
   const way = (c: Corps, to: number, through = false): ReserveWay | null => {
     if (c.reg === to) return { c, cost: 0, months: 0 };
+    if (hearth?.corps.has(c) && !hearth.near.has(to)) return null;
     const end = groundOf(c, through).get(to);
     if (!end) return null;
     const months = monthsOf(c, end.cost);
@@ -611,7 +622,7 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
   // (Those whose road leads to no place with room find none, however much there is beyond the sea.)
   const road = joined(g, g.human!, now.room.map((f) => f.region));
   let pressed = now.fronts.filter(hardPressed);
-  const all = shareOut(g, now.waiting.filter((c) => road[c.reg]), now.room, pressed);
+  const all = shareOut(g, now.waiting.filter((c) => road[c.reg]), now.room, pressed, now.hearth);
   // (With the troops this press brings them some of those fronts are hard pressed no longer. The corps they kept are then
   // free for the others, at the same press and not at a second one.)
   while (all.full.length) {
@@ -620,7 +631,7 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
     const still = pressed.filter((f) => hardPressed(with_(f)));
     if (still.length === pressed.length) break;
     pressed = still;
-    const again = shareOut(g, all.full, now.room.map(with_), pressed);
+    const again = shareOut(g, all.full, now.room.map(with_), pressed, now.hearth);
     for (const x of again.goals) {
       const had = all.goals.find((y) => y.front.region === x.front.region);
       if (!had) { all.goals.push(x); continue; }
@@ -634,11 +645,12 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
   const ours = (f: FrontPlace): boolean => g.regions[f.region].ctrl === g.human || [...f.held, ...f.coming].some((c) => c.nat === g.human);
   const alone = all.goals.filter((x) => x.send.length === 1 && x.months > LONE_FAR && !ours(x.front)), lone = alone.map((x) => x.send[0].c);
   const plan = { ...all, goals: all.goals.filter((x) => !alone.includes(x)) };
-  const back = closeUp(g, [...plan.full, ...plan.jam, ...now.waiting.filter((c) => !road[c.reg])], now.behind, pressed);
+  // (Those that guard the capital are never sent to stand behind some other place.)
+  const athome = (c: Corps): boolean => !!now.hearth?.corps.has(c), back = closeUp(g, [...plan.full, ...plan.jam, ...now.waiting.filter((c) => !road[c.reg])].filter((c) => !athome(c)), now.behind, pressed);
   // (Those the full provinces keep from a place at the front are said so, unless they find one just behind it.)
   const placed = new Set([...back.ready, ...back.goals.flatMap((x) => x.send.map((y) => y.c))]), jam = [...new Set([...plan.jam, ...back.jam])].filter((c) => !placed.has(c));
   const but = (cs: Corps[]): Corps[] => cs.filter((c) => !jam.includes(c));
-  const out: ReservePlan = { now, goals: plan.goals, close: back.goals, ready: back.ready, full: but(back.full), far: but([...plan.far, ...back.far]), jam, lone };
+  const out: ReservePlan = { now, goals: plan.goals, close: back.goals, ready: back.ready, full: [...but(back.full), ...[...plan.full, ...plan.far].filter(athome)], far: but([...plan.far, ...back.far]).filter((c) => !athome(c)), jam, lone };
   keptPlan.set(now, out);
   return out;
 }

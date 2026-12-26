@@ -18,8 +18,8 @@
 # ---- Belgium, May 1940: an army has come up -----------------------------------------------------------------------------------
 # 001: the war loaded. Must show, first in the chief's list and in amber, A STRONGER ENEMY BESIDE ANTWERP (31 letters: check
 # that none is cut off). Its card, with the pointer on it: "German troops have come up to Brabant, beside Antwerp, and can
-# attack it next month. The enemy has about 15 divisions beside it, against four of yours there, and about 94 chances in a
-# hundred of taking it."
+# attack it next month. The enemy has about 15 divisions beside it, against four of yours there, and a chance of about 94% to
+# take it."
 load	feel7-bel-may1940.save.json
 # 002: that row pressed. Must show the army at Antwerp in hand, in the middle of the map
 press	A STRONGER ENEMY BESIDE ANTWERP
@@ -34,7 +34,7 @@ load	feel7-ger-sep1940.save.json
 # SEND 12 CORPS UP, and ATTACKS WORTH MAKING · 1 with "Paris · about 74%"
 press	12 CORPS WAIT IN THE REAR
 # 006: the shores brought into view. Must show SHORES YOU COULD LAND ON · 1 with "Corsica · nobody seen there", its lines "To win: a
-# harbour.", "1 corps from Liguria.", "About 22 in 100 of the men would be caught at sea." and "Nobody could reach them by land
+# harbour.", "1 corps from Liguria.", "About 22% of the men would be caught at sea." and "Nobody could reach them by land
 # within three months. The sea behind them is yours today, but the enemy has ships enough to fight you for it.", and three
 # buttons side by side: LAND 1 CORPS, PICK UP THE ARMY, GO THERE
 scroll-to	LAND 1 CORPS
