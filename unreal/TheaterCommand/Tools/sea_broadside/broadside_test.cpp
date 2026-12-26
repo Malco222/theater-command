@@ -214,7 +214,7 @@ namespace
 	struct Shown
 	{
 		int Pieces = 0, Filmed = 0, Hot = 0;
-		double Cover = 0.0, High = -1.0e9, Low = 1.0e9, Glow = 0.0;
+		double Cover = 0.0, High = -1.0e9, Low = 1.0e9, LowHot = 1.0e9, Glow = 0.0; // (LowHot: how low the flames of a burning piece reach, nine tenths of its picture's half width)
 		bool bNumbers = true;
 	};
 	Shown Look(Battle& Kit, double Now, const Battle::View& Eye)
@@ -258,6 +258,9 @@ namespace
 				++Out.Filmed;
 				Out.Glow = std::max(Out.Glow, static_cast<double>(F[Tell + 5]));
 				Out.Hot += F[Tell + 5] > 0.6f ? 1 : 0;
+				double Half = 1.0e9;
+				for (size_t I = Rim; I < Rim + static_cast<size_t>(Ring); ++I) { Half = std::min(Half, (P[I] - P[First]).Length()); }
+				Out.LowHot = F[Tell + 5] > 1.0f ? std::min(Out.LowHot, P[First].Z - 0.9 * Half) : Out.LowHot;
 			}
 		}
 		return Out;
@@ -386,7 +389,7 @@ namespace
 			Fire(Was, 1.0, R, Vec());
 			// (each frame of a sixtieth, as it is played)
 			Shown At05, At40, At100, At150, At600;
-			double MostCover = 0.0, WasCover = 0.0, SumCover = 0.0, SumWas = 0.0, FireGone = 0.0, Lowest = 0.0, Dips = 0.0;
+			double MostCover = 0.0, WasCover = 0.0, SumCover = 0.0, SumWas = 0.0, FireGone = 0.0, Lowest = 0.0, Dips = 0.0, FireLow = 1.0e9;
 			int MostPieces = 0, WasPieces = 0;
 			bool bNumbers = true;
 			for (int K = 1; K <= 60 * 50; ++K)
@@ -402,6 +405,7 @@ namespace
 				WasPieces = std::max(WasPieces, Old.Pieces);
 				FireGone = Is.Hot > 0 ? Since : FireGone;
 				Lowest = std::min(Lowest, Is.Pieces > 0 ? Is.Low : 0.0);
+				FireLow = K >= 6 && K <= 24 ? std::min(FireLow, Is.LowHot) : FireLow;
 				if (K == 3) { At05 = Is; }
 				if (K == 24) { At40 = Is; }
 				if (K == 60) { At100 = Is; }
@@ -412,6 +416,7 @@ namespace
 			Check(bNumbers && At05.Filmed > 0 && At05.Glow > 2.0 && At05.Hot >= At05.Filmed * 3 / 4, "after 0.05 s it is fire", Say("%.0f pieces, %.0f of them burning, glow %.1f", At05.Pieces, At05.Hot, At05.Glow));
 			Check(FireGone > 0.1 && FireGone < 1.0 && At100.Hot == 0 && At100.Filmed >= R.Turrets * 4, "gone well within the second, its smoke in its place", Say("the last glow at %.2f s, %.0f pieces at 0.4 s, %.0f at 1", FireGone, At40.Pieces, At100.Pieces));
 			Check(At600.Pieces >= R.Turrets * 4 && At600.High > 0.09 * R.Long && Dips == 0.0, "the smoke stands and drifts, and is gone by 45 s", Say("at 6 s %.0f pieces, up to %.0f m", At600.Pieces, At600.High));
+			Check(FireLow > -0.12 * Over.Numbers[std::string("muzzle.") + R.Row + ".blast.ball_m"], "its fire stays on the water, no flame below the foam it tears up (its ragged edge takes the rest)", Say("%.1f m", FireLow));
 			Check(Lowest > -0.35 * Long, "nothing far under the sea (a billow's own picture is clear at its corners)", Say("%.1f m", Lowest));
 			std::printf("       what it costs, seen from the broadside's own camera: %d pieces at most (%d with today's rows), the picture covered %.1f times over at most (%.1f), %.0f picture-seconds in all (%.0f)\n",
 				MostPieces, WasPieces, MostCover, WasCover, SumCover, SumWas);

@@ -16911,7 +16911,7 @@ namespace
 			// (26 December 2026, the tester who breaks things on purpose.) A doubled click does what one click does: the page is
 			// laid anew under the hand, and the second click ended the next country's trade agreement, sent the next agent home,
 			// or said YES, LAY THEM DOWN where LAY DOWN YOUR ARMS had just stood.
-			return Aimed(FName(*(TEXT("act:") + Button.Act)), OfficeButton(*Button.Label, Button.bDanger ? Alarm : BrightBrass, Button.bOk, Button.Tip, [this, Act = Button.Act, bRed = Button.bDanger]() { if (Controller.IsValid() && !Controller->IsDoubledPress(Act, bRed)) { Controller->PressPage(Act); } }));
+			return Aimed(FName(*(TEXT("act:") + Button.Act)), OfficeButton(*Button.Label, Button.bDanger ? Alarm : BrightBrass, Button.bOk, Button.Tip, [this, Act = Button.Act, bRed = Button.bDanger]() { if (Controller.IsValid() && !Controller->IsDoubledPress(Act, bRed)) { Controller->PressPage(Act); } }, true));
 		}
 
 		/** A row of buttons that wraps onto the next line when there are many. */
@@ -22073,7 +22073,8 @@ namespace
 			if (General.bSack)
 			{
 				const bool bAsked = Controller.IsValid() && Controller->GetSackAsked() == General.Id;
-				AddAct(OfficeButton(bAsked ? TEXT("DISMISS HIM FOR GOOD? PRESS AGAIN") : TEXT("DISMISS"), bAsked ? Alarm : Muted, true,
+				// (The question has to fit beside CHOOSE HIS CORPS: "DISMISS HIM FOR GOOD? PRESS AGAIN" ran over the next general's card; 26 December 2026.)
+				AddAct(OfficeButton(bAsked ? TEXT("YES, DISMISS HIM") : TEXT("DISMISS"), bAsked ? Alarm : Muted, true,
 					General.bPopular ? TEXT("He leaves the army for good and cannot be recalled. He is popular with his men: his corps is shaken, as after a fight, and you lose political capital.")
 						: TEXT("He leaves the army for good and cannot be recalled."),
 					[this, Id = General.Id]() { if (Controller.IsValid()) { Controller->SackGeneral(Id); } }));
@@ -22314,12 +22315,12 @@ namespace
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 8.0f, 0.0f)
 				[
-					OfficeButton(TEXT("\u2212"), BrightBrass, Field.bFewer, TEXT("Take a team off this branch."), [this, Id = Field.Id, N = Field.Teams - 1]() { if (Controller.IsValid()) { Controller->SetResearchTeams(Id, N); } })
+					OfficeButton(TEXT("\u2212"), BrightBrass, Field.bFewer, TEXT("Take a team off this branch."), [this, Id = Field.Id, N = Field.Teams - 1]() { if (Controller.IsValid()) { Controller->SetResearchTeams(Id, N); } }, true)
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)[Pips]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 10.0f, 0.0f)
 				[
-					OfficeButton(TEXT("+"), BrightBrass, Field.bMore, TEXT("Put another team on this branch. It needs an idle team."), [this, Id = Field.Id, N = Field.Teams + 1]() { if (Controller.IsValid()) { Controller->SetResearchTeams(Id, N); } })
+					OfficeButton(TEXT("+"), BrightBrass, Field.bMore, TEXT("Put another team on this branch. It needs an idle team."), [this, Id = Field.Id, N = Field.Teams + 1]() { if (Controller.IsValid()) { Controller->SetResearchTeams(Id, N); } }, true)
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 				[
@@ -22680,11 +22681,26 @@ namespace
 			return Rest.IsEmpty() || Rest.EndsWith(TEXT(".")) ? Rest : Rest + TEXT(".");
 		}
 
-		TSharedRef<SWidget> OfficeButton(const TCHAR* Label, const FLinearColor& Ink, bool bEnabled, const FString& Tip, TFunction<void()> Pressed)
+		/**
+		 * A button of a room. bAgain: one that is pressed again and again where it lies (+, a page's own, which asks IsDoubledPress).
+		 * (A doubled click presses one button; found by breaking the game on purpose, 26 December 2026.) A room is laid anew as a press is
+		 * answered: DISMISS became DISMISS HIM FOR GOOD? under the same hand, and a doubled click sent a general home for good
+		 * before the question was read. A button that has come to lie there since his last press takes none for a moment, a red one and a YES for longer.
+		 */
+		TSharedRef<SWidget> OfficeButton(const TCHAR* Label, const FLinearColor& Ink, bool bEnabled, const FString& Tip, TFunction<void()> Pressed, bool bAgain = false)
 		{
 			return SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(12.0f, 5.0f)).IsFocusable(false).IsEnabled(bEnabled)
 				.ToolTipText(FText::FromString(Tip))
-				.OnClicked_Lambda([Pressed]() { Pressed(); return FReply::Handled(); })
+				.OnClicked_Lambda([this, Pressed, bAgain, Laid = FPlatformTime::Seconds(), Wait = Ink == Alarm || FCString::Strnicmp(Label, TEXT("YES"), 3) == 0 ? 0.5 : 0.3]()
+				{
+					const double Now = FPlatformTime::Seconds();
+					if (bAgain || Laid < OfficePressedAt || Now - OfficePressedAt >= Wait)
+					{
+						OfficePressedAt = Now;
+						Pressed();
+					}
+					return FReply::Handled();
+				})
 				[
 					SNew(STextBlock).Text(FText::FromString(Label)).Font(Font(TEXT("Bold"), 10, 160)).ColorAndOpacity(bEnabled ? Ink : Faint)
 				];
@@ -28429,6 +28445,7 @@ namespace
 		int32 RaiseLaidOpening = INDEX_NONE;
 		int32 HomeLaidOpening = -1, HomeLaidFilter = -1;
 		TSharedPtr<SVerticalBox> GeneralsList;
+		double OfficePressedAt = 0.0; // his last press on a button of a room: see OfficeButton
 		TSharedPtr<SVerticalBox> GeneralsVacant;
 		int32 ShownGenerals = -1;
 		TSharedPtr<SVerticalBox> ResearchFields;

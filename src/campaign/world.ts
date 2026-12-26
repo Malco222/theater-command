@@ -382,6 +382,16 @@ export function followersInto(g: Game, nat: string, into: string[]): { nat: stri
 }
 
 /**
+ * The mother country whose wars a dominion makes its own while the two stand in one alliance, or null: worldMonth's own
+ * reading, also for one in a player's hands (war-yours.ts tells its player which wars wait for his word).
+ */
+export function motherOf(g: Game, id: string): string | null {
+  if (!worldOn(g) || (g.flags.dom ?? 0) > 0) return null;
+  const of = WORLD.follow[id], n = g.nations[id], M = of ? g.nations[of] : undefined;
+  return of && n?.alive && M?.alive && allied(g, id, of) ? of : null;
+}
+
+/**
  * The wider world's month: a dominion follows its mother country into every war she is in, while the two stand in
  * the same alliance. One in the player's hands goes to war only when its player says so.
  */

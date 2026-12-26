@@ -43,6 +43,8 @@ pieces at once at the most), `TheaterFx::Battle::SideSpray` lays it: five narrow
   `sea_touch`), less the more the eye looks down on it. Over 6 m, as smoke and fire do, a near miss seen along the deck was cut by the plates at an
   upright line and hid the men at the rail whole. **Made again with TC_REBUILD=M_SeaFilm**; an older one cuts it as before.
 - The falls aboard: `SeaDeluge.h` (which ship, where and when; engine-free), `FHeavyWeather::Deluge` (lays them on the deck that stands there).
+  Each stands on level deck as wide as itself (`Fall::Across`, `AAirStage::DeckUnder` with `ShipDecks::Seat`, 0.03 ms a fall): laid on the one point
+  under it, one in ten stood on a lamp or a funnel's rim, most of its foot in the air, a white shelf with a ruled edge. Its foot always fades out.
 - A column a few metres off a ship: its picture turns to the eye, so to an eye that looks along her half of it stood inside her, cut by her
   plates at a ruled line. `SeaDeluge::Beside` says off which side it stands and how far; `FHeavyWeather::Beside` tells the kit right before the
   column is laid (`StandsBeside`), and `LayColumn` moves it out as it widens, as far as its water would reach in and no further. An eye

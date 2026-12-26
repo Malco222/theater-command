@@ -398,8 +398,11 @@ public:
 	bool ShipModel(int32 Id, FString& OutFile, FVector& OutStretch) const;
 	/** The deck under a world point where it lies over a ship of the stage (her waterline where she lies now, settled,
 	 * and her deck's height above it, as her looks lay a burst): the effects kit's ground there, so a hit not on armour
-	 * bursts on her deck, not at the sea inside her hull. False off every ship, and over a ship going down. */
-	bool DeckUnder(const FVector& WorldAt, FVector& OutDeck) const;
+	 * bursts on her deck, not at the sea inside her hull. False off every ship, and over a ship going down.
+	 * Across over 0: for what stands that many metres wide on her (water that breaks aboard): the nearest place with a level
+	 * deck or roof under most of it, a metre along her and four across at the most (ShipDecks::Seat). Laid at the one point
+	 * under it, one fall of water in ten stood on a funnel's rim or a lamp's roof with the rest of its foot in the air. */
+	bool DeckUnder(const FVector& WorldAt, FVector& OutDeck, double Across = 0.0) const;
 	/** Ship Id's funnels, bow to stern, where her model has them: each the middle of its top where she lies now (world,
 	 * X Y Z) and its width there in metres (W), for the effects kit's funnel smoke. False if her model has none the stage
 	 * can find (it finds them by their dark caps), or she is going down or gone. */
