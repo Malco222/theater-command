@@ -5303,7 +5303,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    the camera goes round her to the side with the most of the battle behind her (Battle/AirView, AirBattleView.cpp): every aircraft and ship in the picture counts by how large it would be there, the sun in the picture takes a little off, and
    going far round costs a little. It starts there at a cut, then drifts with what it looks at (3 degrees a second at the most) and goes round (9 at the most) only where another side has shown 1.6 times as much for 4 seconds, not again for
    15; sooner where all but nothing is behind her. Which of the squadron it holds (AirHold) counts by the same: the one with the battle behind her.
-   His hand on the camera, a drag or letting go of a locked aircraft, ends it until the next squadron is picked. A bomber group is seen as before, from behind along its trails; so are the films' own shots, the ships', the guns' and the parachutes'.
+   His hand on the camera, a drag or letting go of a locked aircraft, ends it until the next squadron is picked. A bomber group is seen as before, from behind along its trails (but for where item 212 begins on one); so are the films' own shots, the ships', the guns' and the parachutes'.
    Off: -TheaterAirNoFightView; for a run: -TheaterAirFightView. With the row off AirHold's sums are the same to the byte. TC_REBUILD: nothing.
    The log: "Air battle: "The camera looks into the fight" (flyFightView) on: ..."; each going round at Verbose.
    Measured over thirteen recorded raids, a fighter squadron followed from start to end: the middle count of aircraft twelve pixels or larger in the picture went from 2 to 10 over Bremen, 4 to 25 in a raid of a hundred, 8 to 42 over London; the share
@@ -5323,3 +5323,24 @@ with what they send (nothing of it is in any recording today, so every golden st
    Measured over fifteen recorded raids: lifted or sunk 0.46 to 0.52 m in the middle, 1.05 one time in twenty; no two brought more than 2.6 m nearer to one another; 95 to 661 shoves a battle.
    Tests: air_rough_test. Look for: a wave running back through the box as it flies, a bomber heaving as a shell bursts beside her and coming back. Wrong: one that jerks, all of them bobbing together, smoke or guns' flashes beside the aircraft they
    belong to, one shaken as she stands on the ground.
+212. **The camera goes about the battle** (release 2, 26 December 2026; the owner: "i want the air battles to be grand and epic feeling", "more realistic, and dramatic battles"; the row "flyRoam", "The camera goes about the battle", on for the
+   update after 26 December's, switched on for him overnight on his "Don't wait on me for a yes"; he may drop it).
+   Eleven whole raids were played through with the hands off the controls: each film of a moment (items 163, 185, 201, 202) plays once, and between them the picture was one formation from one side for one to six minutes on end, ten in the biggest.
+   With the row on and nobody's hand on the mouse or a key for ten seconds, the picture is cut to another place in the battle for some 5 to 10 real seconds, once or twice, and back to where he had it for 13 (Battle/AirRoam, AirBattleRoam.cpp):
+   - **beside** one of a formation, the others beyond her and the fighters going through them; a formation flying **past** a place in the sky; the **whole fight** from some way off; **behind a fighter** after another or going in at a bomber; the
+     **two of them** from the side, he with his guns on the other; and **with one that goes down**, as she falls away;
+   - never the same twice running, the kind longest not seen first, the place with the most to see in it (each aircraft counts by how large it is there, a fighter for 2.2 bombers); a fall whenever there is a new one, and none twice. Where the
+     aircraft it is beside or behind is shot down, the next shot is her fall;
+   - the eye keeps clear of every other aircraft, the ground and the deck of cloud, draws aside for one that comes up on it, and ends a shot in which there is next to nothing left to see.
+   Any movement of the mouse, a button or a key gives him back his own camera on the next frame, where and as he had it; then it waits twice as long, and after the third time it lets him be for the battle. A line says so once a battle. It
+   comes after everything: never while another film, the bomb run's eye, a card or a question has the picture, nor with a squadron in his hand or followed, nor while a crew is about to bail out whose film is still to come. The clock is his: a
+   shot of this neither holds it back nor hurries it.
+   **His own picture of a formation** begins from the side with the most of the other side's fighters about it (AirView::Told::bBox: as they will be over the next five seconds; a fighter near him counts for three), where it was always the same
+   side; it stays there, does not go round, and from the first time he turns the camera himself the way he looks at one is his for the battle.
+   It reads Show::Planes() and changes nothing in the show. Off: -TheaterAirNoRoam; for a run: -TheaterAirRoam. Off, the picture is as before to the byte. TC_REBUILD: nothing.
+   The log: "Air battle: "The camera goes about the battle" (flyRoam) on: ..."; "Air battle: the camera about the battle: <what>, from air ... s (aircraft ..., ...)." for each; "... his hand, back to his own (...)".
+   Measured over the recorded raids, hands off: his own picture stands 13 to 15 s at the most with formations about (30 at Midway), where it stood 97 to 598; in a sweep of fighters alone up to two minutes in a lull with nobody fighting. An enemy
+   fighter to be seen in his picture of a formation: 29 % of the time to 42 over Bremen, 34 to 44 with the Lancasters, 35 to 57 in the raid of the LeOs. One look for a place, once a cut: 2 to 14 ms on the cloud's core.
+   Tests: air_roam_test (every raid three times: without it, with it, and with his hand on the mouse now and then; every other film begins when and with whom it does without it), and the scene's side from its source. Look for, on the Mac: Bremen
+   from the first fight on, the mouse left alone for two minutes, then moved: the cuts, the fighters going through the bombers, his own camera back at once. Wrong: a hitch at a cut, a far shape seen close up, an aircraft through the lens, a shot
+   that goes on with an empty sky, a cut while he has the mouse in his hand.

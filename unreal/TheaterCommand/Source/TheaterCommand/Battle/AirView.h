@@ -12,6 +12,11 @@
 //  - While it holds her it stays, and goes round again only when another way has been much better for a while, slowly, as
 //    a camera carried round her.
 //  - His hand on the camera ends it: the way he turns it is the way it looks, until the picture is next cut.
+// With the row "flyRoam" (item 212) a bomber formation is begun on the same way, each time the picture is cut to it: from the
+// side with the most of the fight about it, the other side's fighters counting for more (26 December 2026, the air battle
+// playtest: over a box held an enemy fighter large enough to be one was in the picture a fifth of the time, though half the
+// time some were within 600 metres of it). It does not go round a formation, and once his hand has turned the camera his own
+// way is kept for formations for the whole of the battle.
 // What it gives is a turn and a tilt to be laid over his own (AAirBattle::Yaw and Pitch), which stay as he left them; over
 // bombers, or with the row off, none. Plain C++, for Unreal and the tests alike.
 #pragma once
@@ -44,6 +49,11 @@ public:
 	/** A ship under attack counts as an aircraft so far across (metres), for so much; and a way with the sun in the picture
 	 * is worth so much of itself. */
 	static constexpr double ShipM = 150.0, ShipCounts = 2.0, SunCounts = 0.8;
+	/** (Over a formation) The other side's fighters count for so many times as much, the light on those seen for so much of the
+	 * whole, and another way than his own must be so many times as good. */
+	static constexpr double FoeCounts = 3.0, LightCounts = 0.2, BoxBetter = 1.25;
+	/** And they count where they will be about it so many air seconds on: they are through a formation in five. */
+	static constexpr double SoonS[4] = { 0.0, 1.5, 3.0, 5.0 };
 	/** How fast it goes round at the most, degrees a real second, and how soon it is up to that (seconds). */
 	static constexpr double TurnMost = 9.0, TurnEase = 1.6;
 
@@ -58,6 +68,10 @@ public:
 		AirShow::Vec Look;        // where it looks
 		std::vector<AirShow::Vec> Ships; // the ships afloat, where they are
 		AirShow::Vec Sun;         // toward the sun (none by night, or not known: length 0)
+		/** (The row "flyRoam") A formation is held, to be begun on from the side with the most of the fight about it; and
+		 * whose the camera's is. False: over a formation his own way of looking, as it was. */
+		bool bBox = false;
+		int Side = 0;
 	};
 	struct Turn
 	{
@@ -74,7 +88,9 @@ public:
 private:
 	Turn Out, Want;
 	double VelYaw = 0.0, VelPitch = 0.0, BetterFor = 0.0, Since = 0.0, Stood = 0.0;
-	bool bHis = false, bStarted = false, bGoing = false;
+	bool bHis = false, bHisBox = false, bStarted = false, bGoing = false;
+	/** The aircraft about a formation as they fly on beside it, each fighter once for every one of SoonS. */
+	static std::vector<AirShow::PlaneOut> Soon(const std::vector<AirShow::PlaneOut>& Planes, const Told& Now);
 	/** The best of the ways tried within so many degrees of the one it has (From, Tilted: the compass's degrees, and up), that
 	 * one unless another is better; and what it is worth. */
 	static Turn Best(const std::vector<AirShow::PlaneOut>& Planes, const Told& Now, double From, double Tilted, double Within, double Step, double& OutWorth);
