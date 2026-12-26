@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0034bdd04 2026-12-26. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of a007ad7a2 2026-12-26. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -92623,12 +92623,14 @@
       `Aces and veteran bomber crews in the air battle (switch 'aces', src/battle/air/aces.ts; Brian, 11 December 2026: "some way to see when an ace is in the battle or a veteran bombing crew ... perform better ... distinct difference"). Each side's whole quality is already in the raid card (its worth, air.ts assessAir); this moves who does the fighting within a side, never how much the side does: the card holds.`,
       "share: the share of its group's victories each of its best pilots has, best first. The historian's count for the 56th Fighter Group (the design director's file losses-aces-crews-1126): its top ace about 4% of the group's air victories, its six best about 20%. A pilot with 5 or more is an ace (the air forces' own count). slots: how many a group may bring into one battle.",
       "rate: how many times a common pilot's rate an ace scores at: r0 at 5 victories, rPer more for each victory beyond, never past rMax. James Dunnigan (How to Make War): about five per cent of combat pilots account for the majority of air-to-air victories; were it exactly half, an ace scores at (0.5/0.05)/(0.5/0.95) = 19 times a common pilot's rate, the most. A new ace well below it.",
+      "most: no pilot brings down more than this in one battle, for his guns hold only some 10 to 20 seconds of fire (guns.ts); his rate falls with each victory as his rounds go (a.r * (1 - scored / most)), and his group's other pilots get the rest. Until 26 December 2026 nothing held him: in a slaughter (648 bombers, 24 escorts) one ace was credited with 26 bombers in six minutes. A G; five in one sortie was already rare enough to be famous.",
       "fell: how likely an ace is to be the one of his group lost, beside a common pilot (1). Aces were shot down far less often than new pilots; no rate was found (losses-aces-crews-1126): a G, not measured, kept well under one.",
       "vet: a bomber crew is a veteran from this share of its nation's tour on (stories.json bombers.tours: 25 missions for the Eighth). guns: how much harder an all-veteran box's gunners hit than an all-green one; hold: how much less an all-veteran box is hit, holding a tight formation. Both shared out over the raid's boxes so the raid's gunners and its losses are the card's. risk: within its box, how likely a veteran crew is to be the one lost, beside what the campaign already says (stories.json bombers.risk: 0.8 from 15 missions, 1.6 for a crew's first five), so more of them live to finish their tour (names only: the box's count is the box's). Gs, not measured; the campaign already makes green crews the likelier loss by name (stories.json bombers.risk). lines: the most veteran-crew lines a battle tells."
     ],
     share: [0.04, 0.035, 0.03],
     slots: 3,
     least: 5,
+    most: 6,
     rate: { r0: 10, rPer: 0.05, rMax: 19 },
     fell: 0.3,
     vet: { from: 0.5, guns: 0.5, hold: 0.3, risk: 0.6, lines: 6 },
@@ -92649,6 +92651,7 @@
   // ../../src/battle/air/aces.ts
   var ACES = air_aces_default;
   var aceRate = (kills) => Math.min(ACES.rate.rMax, ACES.rate.r0 + ACES.rate.rPer * Math.max(0, kills - ACES.least));
+  var aceLeft = (a) => a.r * Math.max(0, 1 - a.scored / ACES.most);
   function aceName(nat, key10) {
     const N2 = ACES.names[nat] ?? ACES.names[ACES.sameAs[nat] ?? ""] ?? ACES.names.UK;
     const h = hashString(`ace:${key10}`), h2 = hashString(`ace2:${key10}`);
@@ -152198,8 +152201,8 @@
       return Math.max(1, u.n0 - up4.length + up4.reduce((t, a) => t + a.r, 0)) / u.n0;
     }
     /**
-     * (Switch 'aces') A loss's aces: the ace of the group it fell to who got it (each of its living aces by his rate
-     * against its common pilots'), and whether it was one of its own group's aces (each at ACES.fell beside a common
+     * (Switch 'aces') A loss's aces: the ace of the group it fell to who got it (each of its living aces by the rate he has
+     * left against its common pilots'), and whether it was one of its own group's aces (each at ACES.fell beside a common
      * pilot). An ace lost takes his rate out of his group's fight from now on.
      */
     aceLoss(u, by2, back) {
@@ -152208,10 +152211,10 @@
       const v = typeof by2 === "number" ? this.unit(by2) : void 0;
       const theirs = v && v.air === "ftr" ? (this.aces.get(v.id) ?? []).filter((a) => !a.fell) : [];
       if (v && theirs.length) {
-        const all = Math.max(0, v.n - theirs.length) + theirs.reduce((t, a) => t + a.r, 0);
+        const all = Math.max(0, v.n - theirs.length) + theirs.reduce((t, a) => t + aceLeft(a), 0);
         let x = R3.next() * all;
         for (const a of theirs) {
-          x -= a.r;
+          x -= aceLeft(a);
           if (x < 0) {
             won = a;
             break;
@@ -154407,6 +154410,7 @@
       if (this.over) return false;
       const mine6 = (ids2) => (ids2 ?? []).map((i) => this.unit(i)).filter((u) => u && u.side === by2 && !off2(u) && u.state !== "routing");
       const fighters = (ids2) => mine6(ids2).filter((u) => u.air === "ftr" && u.job.do !== "wait");
+      const armed = (us) => us.filter((u) => u.job.do !== "home" || u.air !== "ftr" || u.vig >= SKY.spent);
       switch (c.do) {
         case "auto":
           this.ai[c.side] = c.on;
@@ -154440,7 +154444,7 @@
         }
         case "move":
         case "hold": {
-          const us = fighters(c.units);
+          const us = armed(fighters(c.units));
           for (const u of us) u.job = c.do === "move" ? { do: "patrol", x: c.x, y: c.y } : { do: "patrol", x: u.x, y: u.y };
           this.keptUp(us);
           return us.length > 0;
@@ -154448,7 +154452,7 @@
         case "attack": {
           const e = this.unit(c.target);
           if (!e || e.side === by2 || !flying2(e)) return false;
-          const us = fighters(c.units);
+          const us = armed(fighters(c.units));
           if (this.rules.rejoin) {
             for (const u of us) if (u.job.do !== "intercept" || !this.sent.has(u.id)) this.sent.set(u.id, { ...u.job });
           }
@@ -154460,7 +154464,7 @@
         case "air:escort": {
           const b = this.unit(Number(c.target));
           if (!b || b.side !== by2 || b.air !== "bmr" || off2(b)) return false;
-          const us = fighters(c.units);
+          const us = armed(fighters(c.units));
           for (const u of us) {
             u.job = { do: "escort", on: b.id, close: c.close !== false };
             u.to = c.close !== false ? b.band : u.to;
@@ -154469,7 +154473,7 @@
           return us.length > 0;
         }
         case "air:hunt": {
-          const us = fighters(c.units);
+          const us = armed(fighters(c.units));
           us.forEach((u) => {
             u.job = { do: "hunt" };
           });
@@ -154504,7 +154508,7 @@
         case "air:band": {
           const b = Number(c.band);
           if (b !== 0 && b !== 1 && b !== 2) return false;
-          const us = mine6(c.units).filter((u) => u.job.do !== "wait");
+          const us = armed(mine6(c.units).filter((u) => u.job.do !== "wait"));
           us.forEach((u) => {
             if (u.job.do === "strafe" && b > 0) {
               u.job = { do: "patrol", x: u.x, y: u.y };

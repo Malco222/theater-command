@@ -2653,6 +2653,8 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	};
 	TArray<FOrder> Orders;
 	const bool bBombers = S.HandHas(false), bFighters = S.HandHas(true);
+	// (nothing in his hand but squadrons out of ammunition: no order would turn them back, so the screen offers none)
+	const FString Spent = bLive ? Wide(AirHand::SpentSays(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, bAllFighters)) : FString();
 	FString Lead;
 	if (!bLive)
 	{
@@ -2696,7 +2698,7 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		{
 			Lead = FString::Printf(TEXT("%d SQUADRONS"), static_cast<int32>(S.Hand.size()));
 		}
-		if (bFighters)
+		if (bFighters && Spent.IsEmpty())
 		{
 			const bool bEscort = G && G->Job == "escort";
 			// (read for the defender, he has no bombers of his own for his fighters to stay close to or range ahead of)
@@ -2723,18 +2725,21 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 			}
 			Orders.Add({ TEXT("CORKSCREW"), TEXT("Z"), TEXT("corkscrew"), Night->Dark.Screw > 0.0 });
 		}
-		const double Alt = GroupOf(S, S.Hand.front()) ? GroupOf(S, S.Hand.front())->CountAlt : 4500.0;
-		Orders.Add({ TEXT("LOW"), TEXT(""), TEXT("low"), Alt < 3150.0 });
-		Orders.Add({ TEXT("MIDDLE"), TEXT(""), TEXT("middle"), Alt >= 3150.0 && Alt < 5850.0 });
-		Orders.Add({ TEXT("HIGH"), TEXT(""), TEXT("high"), Alt >= 5850.0 });
-		if (bBombers)
+		if (Spent.IsEmpty())
 		{
-			Orders.Add({ TEXT("DROP BOMBS NOW"), TEXT(""), TEXT("jettison"), false });
+			const double Alt = GroupOf(S, S.Hand.front()) ? GroupOf(S, S.Hand.front())->CountAlt : 4500.0;
+			Orders.Add({ TEXT("LOW"), TEXT(""), TEXT("low"), Alt < 3150.0 });
+			Orders.Add({ TEXT("MIDDLE"), TEXT(""), TEXT("middle"), Alt >= 3150.0 && Alt < 5850.0 });
+			Orders.Add({ TEXT("HIGH"), TEXT(""), TEXT("high"), Alt >= 5850.0 });
+			if (bBombers)
+			{
+				Orders.Add({ TEXT("DROP BOMBS NOW"), TEXT(""), TEXT("jettison"), false });
+			}
+			Orders.Add({ TEXT("BREAK OFF"), TEXT("R"), TEXT("breakoff"), false });
 		}
-		Orders.Add({ TEXT("BREAK OFF"), TEXT("R"), TEXT("breakoff"), false });
 	}
 	const double OrderGap = 6.0;
-	const bool bNamed = Orders.Num() > 0 && !S.Hand.empty(); // (whose orders these are)
+	const bool bNamed = (Orders.Num() > 0 || !Spent.IsEmpty()) && !S.Hand.empty(); // (whose orders these are)
 	const FSlateFontInfo LeadFace = bNamed ? Typed(10.0f, true) : Typed(10.0f);
 	const double LeadW = Lead.IsEmpty() ? 0.0 : Pen.WideOf(Lead, LeadFace) + 16.0;
 	// (the rows: what goes in each, from the first)
@@ -2798,9 +2803,9 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	}
 	// (with fighters in hand, until the player has sent some with the right button once: that it can be done. It gives way
 	// to the sentence of a button under the pointer)
-	else if (bLive && bFighters && !bPointed && !S.bClose && S.Question == 0 && !ButtonAt(HoverAt))
+	else if (bLive && bFighters && (!bPointed || !Spent.IsEmpty()) && !S.bClose && S.Question == 0 && !ButtonAt(HoverAt))
 	{
-		const FString Tip = Pen.Cut(TEXT("Right-click an enemy to attack it, or a place in the sky or on the map to fly there."), Typed(10.0f), Right - FootIn - 16.0);
+		const FString Tip = Pen.Cut(Spent.IsEmpty() ? FString(TEXT("Right-click an enemy to attack it, or a place in the sky or on the map to fly there.")) : Spent, Typed(10.0f), Right - FootIn - 16.0);
 		Top -= OrderGap + 24.0;
 		Pen.Fill(FootIn, Top, Pen.WideOf(Tip, Typed(10.0f)) + 16.0, 24.0, Plate, 6);
 		Pen.Write(Tip, FootIn + 8.0, Top + 4.0, Typed(10.0f), Cream, 7);

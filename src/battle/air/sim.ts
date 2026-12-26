@@ -24,7 +24,7 @@ import { airDrawn } from './drawn';
 import { airRules, type AirRule } from './rules';
 import { crashThrough, type CrashBox } from './crash';
 import { groupOf, partsOf, splitUnits, squadOf } from './squadrons';
-import { ACES, aceFellWords, aceLines, aceScoredWords, vetFellWords, vetScoredWords, type AceBack, type AirAce } from './aces';
+import { ACES, aceFellWords, aceLeft, aceLines, aceScoredWords, vetFellWords, vetScoredWords, type AceBack, type AirAce } from './aces';
 import { tourOf } from '../../campaign/bombers';
 import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, placedAndLed, cloudWords, type DayCloud, type DayDraw } from './day';
 import { metres, flareWord, NIGHT, NightBook, nightLines, type DarkGroup, type FlareColour, type NightView } from './night';
@@ -741,8 +741,8 @@ export class AirSim implements BattleSim<AirUnit> {
   }
 
   /**
-   * (Switch 'aces') A loss's aces: the ace of the group it fell to who got it (each of its living aces by his rate
-   * against its common pilots'), and whether it was one of its own group's aces (each at ACES.fell beside a common
+   * (Switch 'aces') A loss's aces: the ace of the group it fell to who got it (each of its living aces by the rate he has
+   * left against its common pilots'), and whether it was one of its own group's aces (each at ACES.fell beside a common
    * pilot). An ace lost takes his rate out of his group's fight from now on.
    */
   private aceLoss(u: AirUnit, by: number | 'flak' | null | undefined, back: boolean): { won?: AceLive; fell?: AceLive } | undefined {
@@ -751,9 +751,9 @@ export class AirSim implements BattleSim<AirUnit> {
     const v = typeof by === 'number' ? this.unit(by) : undefined;
     const theirs = v && v.air === 'ftr' ? (this.aces.get(v.id) ?? []).filter((a) => !a.fell) : [];
     if (v && theirs.length) {
-      const all = Math.max(0, v.n - theirs.length) + theirs.reduce((t, a) => t + a.r, 0);
+      const all = Math.max(0, v.n - theirs.length) + theirs.reduce((t, a) => t + aceLeft(a), 0);
       let x = R.next() * all;
-      for (const a of theirs) { x -= a.r; if (x < 0) { won = a; break; } }
+      for (const a of theirs) { x -= aceLeft(a); if (x < 0) { won = a; break; } }
       if (won) { won.scored++; won.by[u.nat] = (won.by[u.nat] ?? 0) + 1; }
     }
     const mine = u.air === 'ftr' ? (this.aces.get(u.id) ?? []).filter((a) => !a.fell) : [];
@@ -3000,6 +3000,9 @@ export class AirSim implements BattleSim<AirUnit> {
     if (this.over) return false;
     const mine = (ids?: number[]): AirUnit[] => (ids ?? []).map((i) => this.unit(i)!).filter((u) => u && u.side === by && !off(u) && u.state !== 'routing');
     const fighters = (ids?: number[]): AirUnit[] => mine(ids).filter((u) => u.air === 'ftr' && u.job.do !== 'wait');
+    // One that has fought itself out is on its way home to rearm, and an order that sends it back is refused: it would only
+    // fly into the fight with empty guns and turn for home again within the second (tire).
+    const armed = (us: AirUnit[]): AirUnit[] => us.filter((u) => u.job.do !== 'home' || u.air !== 'ftr' || u.vig >= SKY.spent);
     switch (c.do) {
       case 'auto': this.ai[c.side] = c.on; if (c.on) this.think(c.side, true); return true;
       // Hand it to the staff (ruling 217(4), the design director 18:27Z): the rest is settled at once from where each
@@ -3015,7 +3018,7 @@ export class AirSim implements BattleSim<AirUnit> {
       }
       case 'withdraw': { const us = mine(c.units); us.forEach((u) => { this.markQuit(u); this.goHome(u); }); this.keptUp(us); if (this.quitter() === 'att') this.end(0); return us.length > 0; }
       case 'move': case 'hold': {
-        const us = fighters(c.units);
+        const us = armed(fighters(c.units));
         for (const u of us) u.job = c.do === 'move' ? { do: 'patrol', x: c.x, y: c.y } : { do: 'patrol', x: u.x, y: u.y };
         this.keptUp(us);
         return us.length > 0;
@@ -3023,7 +3026,7 @@ export class AirSim implements BattleSim<AirUnit> {
       case 'attack': {
         const e = this.unit(c.target);
         if (!e || e.side === by || !flying(e)) return false;
-        const us = fighters(c.units);
+        const us = armed(fighters(c.units));
         // (what it leaves for this, to go back to; one sent on from quarry to quarry goes back to what it did at first)
         if (this.rules.rejoin) for (const u of us) if (u.job.do !== 'intercept' || !this.sent.has(u.id)) this.sent.set(u.id, { ...u.job });
         for (const u of us) u.job = { do: 'intercept', on: e.id };
@@ -3034,12 +3037,12 @@ export class AirSim implements BattleSim<AirUnit> {
       case 'air:escort': {
         const b = this.unit(Number(c.target));
         if (!b || b.side !== by || b.air !== 'bmr' || off(b)) return false;
-        const us = fighters(c.units);
+        const us = armed(fighters(c.units));
         for (const u of us) { u.job = { do: 'escort', on: b.id, close: c.close !== false }; u.to = c.close !== false ? b.band : u.to; }
         this.keptUp(us);
         return us.length > 0;
       }
-      case 'air:hunt': { const us = fighters(c.units); us.forEach((u) => { u.job = { do: 'hunt' }; }); this.keptUp(us); return us.length > 0; }
+      case 'air:hunt': { const us = armed(fighters(c.units)); us.forEach((u) => { u.job = { do: 'hunt' }; }); this.keptUp(us); return us.length > 0; }
       // A raid on troops (release 2): send fighters down on the troops now, or ({ hold: true }) keep them up with the
       // bombers, so that they never go down on their own. Nothing else is offered: the campaign books the troops by
       // the bombers that drop and the fighters that strafe, not by which part of the column is hit.
@@ -3073,7 +3076,7 @@ export class AirSim implements BattleSim<AirUnit> {
       case 'air:band': {
         const b = Number(c.band);
         if (b !== 0 && b !== 1 && b !== 2) return false;
-        const us = mine(c.units).filter((u) => u.job.do !== 'wait');
+        const us = armed(mine(c.units).filter((u) => u.job.do !== 'wait'));
         // The player's own height order is priced as always, so it ends a staff's climb. Above the low band it takes a
         // group off its passes on the troops.
         us.forEach((u) => {

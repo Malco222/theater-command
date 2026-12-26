@@ -12,6 +12,7 @@
 #include "Battle/AirGlass.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirGroundLight.h"
+#include "Battle/AirHand.h"
 #include "Battle/AirLight.h"
 #include "Battle/AirLand.h"
 #include "Battle/AirLandClimate.h"
@@ -13347,7 +13348,8 @@ bool AAirBattle::Order(const FString& Command, bool bQuiet)
 	S.bOrderGiven = S.bOrderGiven || bTaken;
 	if (!bTaken)
 	{
-		S.Note = "That order cannot be given now.";
+		const std::string Spent = AirHand::SpentSays(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, false);
+		S.Note = Spent.empty() ? std::string("That order cannot be given now.") : Spent;
 		S.NoteAge = 0.0;
 		return false;
 	}
