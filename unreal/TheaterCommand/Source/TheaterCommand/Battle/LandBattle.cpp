@@ -6752,6 +6752,7 @@ void ALandBattle::MakeRiders()
 	S.RoofManned.assign(S.Armour ? S.Armour->Vehicles().size() : 0, 1);
 	if (!S.Men || !S.Armour || FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCommanders")))
 	{
+		ShutEmptyLids();
 		return;
 	}
 	static const char* const ClipNames[FRider::Kinds] = { "commander_hatch", "commander_roof_mg", "commander_roof_mg_burst", "die_hatch_slump", "die_hatch_drop" };
@@ -6878,6 +6879,29 @@ void ALandBattle::MakeRiders()
 	}
 	UE_LOG(LogTheater, Display, TEXT("Land battle: %d tank commanders up in their hatches (soldier_USA_tanker, soldier_GER_panzer): %d roof-gun bursts, %d killed up there (%d by a round at him)"),
 		static_cast<int32>(S.Riders.size()), Bursts, Killed, Struck);
+	ShutEmptyLids();
+}
+
+void ALandBattle::ShutEmptyLids()
+{
+	FLandBattleState& S = *State;
+	if (!S.Armour)
+	{
+		return;
+	}
+	std::vector<LandKit::Vehicle>& All = S.Armour->Vehicles();
+	std::vector<uint8_t> Headed(All.size(), 0);
+	for (const FLandBattleState::FRider& R : S.Riders)
+	{
+		if (R.Vehicle >= 0 && static_cast<size_t>(R.Vehicle) < Headed.size())
+		{
+			Headed[static_cast<size_t>(R.Vehicle)] = 1;
+		}
+	}
+	for (size_t V = 0; V < All.size(); ++V)
+	{
+		All[V].bShutLid = !Headed[V];
+	}
 }
 
 void ALandBattle::RideTanks()

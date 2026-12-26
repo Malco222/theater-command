@@ -1400,6 +1400,9 @@ private:
 	/** The tank commanders: a rider in the crowd for each American and German tank his crew file has a place on, with
 	 * her roof gun's bursts and his end read from the recording (after the replay has begun: its TankMg). */
 	void MakeRiders();
+	/** Tanks whose hatch nobody is there to stand up in go with its lid down (the land testers' FILMS2-8, 26 December
+	 * 2026: 60 of 106 tanks drove about with an open lid and an empty hole): the armies and models no crew file names. */
+	void ShutEmptyLids();
 	/** Each commander seated and posed for this frame (after the tanks are posed, before the men are updated). */
 	void RideTanks();
 	/** Men in lorries (the rules card's row): each lorried man near the eye seated on his lorry's bench, or on his way down

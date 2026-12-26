@@ -6650,7 +6650,7 @@ namespace LandKit
 			PlayAge("fire.rock", Shot, K.Turret); // the hull rocks along the gun, wherever the turret is trained
 			PlayAge("hit", T - Latest(HeavyHits, T), 0.0);
 		}
-		if (!Hatch.empty())
+		if (!Hatch.empty() && !bShutLid)
 		{
 			if (const Clip* Open = M.FindClip("open_up"))
 			{

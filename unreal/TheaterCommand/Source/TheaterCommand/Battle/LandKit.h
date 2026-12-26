@@ -622,6 +622,7 @@ namespace LandKit
 		std::string EngineCue;   // the loop playing now (tank_idle_loop, tank_loop ...), empty when dead
 		double RunLeft = 0.0, RunRight = 0.0; // metres each track (wheel side) has run
 		double TurretDeg = 0.0, GunDeg = 0.0, TraverseDeg = 0.0, SteerDeg = 0.0, HatchOpen = 0.0, Recoil = 0.0;
+		bool bShutLid = false;   // (the scene's word) nobody is there to stand up in her commander's hatch: its lid stays down however the rules have it
 		bool bDead = false, bBurning = false;
 		double Soot = 0.0;       // 0 to 1: how far the burning has blackened her (over 30 s)
 		double Fade = 1.0;       // 1 shown; to 0 over a second once she has left the field
