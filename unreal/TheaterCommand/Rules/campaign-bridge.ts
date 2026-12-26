@@ -319,7 +319,7 @@ import { angerLine, closedLine, landJobs, occupiedPage, occupiedRoom, skyLandAct
 import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJobs, stormBreadRule, stormLine, stormRow, stormStep, stormTodo, stormWaitSet } from './storm-bread-pages';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
 import { quick, quickTurns } from '../../../src/campaign/quickbuild';
-import { BOARD as RAISE_WORDS, FAR, linesBusy, raiseBoard, readyBy, unitOfBuild, type RaiseBoard, type Smaller } from '../../../src/campaign/raiseboard';
+import { BOARD as RAISE_WORDS, FAR, callPrice, linesBusy, raiseBoard, readyBy, unitOfBuild, type RaiseBoard, type Smaller } from '../../../src/campaign/raiseboard';
 import { WISH_MONTH, addWish, askedNames, dropWish, manyOf, noteLate, saidName, setWish, whyNoWish, wishBought, wishFor, wishMen, wishMoney, wishOfOrder, wishOn, wishStep, wishWork, wishesCame, wishesOf, type Wish, type WishHands } from '../../../src/campaign/wish';
 import { wishBook, wishCard, wishHere, wishOrders, wishWaits } from './wish-page';
 import { dropForce, forceMonth, forcesCame, forcesOf, forcesOn, forcesSet, setForces } from '../../../src/campaign/forces';
@@ -11924,8 +11924,8 @@ function raiseScreen(s: Game, sel: number) {
       return {
         k: x.k, ok: x.ok, n: x.n, text: x.k === 'money' ? `${n(shown(u.cost))} in the treasury` : x.text, tail: x.k === 'money' ? (x.ok ? `you have ${n(money)}` : saving(u.cost)) : x.tail,
         // (One press does something about it: its words, what it costs and takes, and why it cannot be pressed now.)
-        fix: f ? f.label : '', terms: f ? (f.do === 'callup' ? `${f.capital} political capital` : `${price ? `${n(price)}, ` : ''}${turnsWord(f.turns)}`) : '',
-        act: f ? (f.do === 'research' ? `raise:research:${f.id}` : f.do === 'callup' ? 'men:wider' : `raise:${f.do}:${f.region}`) : '', can: !!f && up && f.why === null, whyNot: f ? (!up ? notYet : f.why ?? '') : '',
+        fix: f ? f.label : '', terms: f ? (f.do === 'callup' || f.do === 'early' ? callPrice(f) : `${price ? `${n(price)}, ` : ''}${turnsWord(f.turns)}`) : '',
+        act: f ? (f.do === 'research' ? `raise:research:${f.id}` : f.do === 'callup' ? 'men:wider' : f.do === 'early' ? 'men:early' : `raise:${f.do}:${f.region}`) : '', can: !!f && up && f.why === null, whyNot: f ? (!up ? notYet : f.why ?? '') : '',
         under: f ? (!up ? notYet : ('under' in f ? f.under : undefined) ?? f.why ?? '') : '', // (what of it stands under the press; the whole is its hint)
       };
     }),

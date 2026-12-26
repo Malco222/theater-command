@@ -22,7 +22,7 @@ import type { Game } from './types';
 
 export interface ForcePart { id: string; any: string[]; own?: string; why: string }
 interface ForceWords { name: string; parts: ForcePart[]; counts: Record<string, Record<string, number>>; say: Record<string, string> }
-export const FORCES = data as unknown as { far: number; long: number; most: number; own: number; all: number; forces: Record<string, ForceWords> };
+export const FORCES = data as unknown as { far: number; long: number; most: number; own: number; all: number; dry: { turns: number; few: string; none: string; help: string; alone: string; under: string }; forces: Record<string, ForceWords> };
 
 /** A force his staff is building: which way of fighting it is for, when he pressed, and the turn the whole of it is to stand. Its units are the wishes marked with its number. */
 export interface Force {
@@ -71,7 +71,7 @@ export interface Pick { part: ForcePart; u: BoardUnit; n: number; /** Every unit
 /** How many of a unit one force may hold. */
 export const mostOf = (u: BoardUnit): number => (u.own && u.id !== 'heavy' ? FORCES.own : FORCES.most);
 /** Whether a unit is there within the turns a force may wait, the money for it left out. */
-const near = (u: BoardUnit): boolean => !u.road.stuck && u.wait <= FORCES.far;
+export const near = (u: BoardUnit): boolean => !u.road.stuck && u.wait <= FORCES.far;
 
 /**
  * The force that goes with a way of fighting, as his country can raise it: `ground` names the counts it opens with, and

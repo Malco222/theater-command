@@ -7,7 +7,7 @@
 // has asked for already, so the month under the button is the one his staff then works by.
 
 import { BUDGET } from '../../../src/campaign/economy';
-import { FORCES, addForce, forceDone, forceFor, forcesOf, mostOf, unitsOf, whyNoForce, type Force, type Pick } from '../../../src/campaign/forces';
+import { FORCES, addForce, forceDone, forceFor, forcesOf, mostOf, near, unitsOf, whyNoForce, type Force, type Pick } from '../../../src/campaign/forces';
 import { FAR, type BoardUnit, type RaiseBoard } from '../../../src/campaign/raiseboard';
 import { townName } from '../../../src/campaign/towns';
 import { boughtOf, firstWords, saidName, untilWords, wholeName, worksText, type Wish } from '../../../src/campaign/wish';
@@ -60,7 +60,7 @@ export function setCount(s: Game, plan: string, part: string, n: number): void {
 export function clearCounts(s: Game, plan: string): void { const all = { ...DRAFTS.get(s) }; delete all[plan]; DRAFTS.set(s, all); }
 /** He puts another unit in the place of one: at least one of it, since he asks for it. */
 export function swapUnit(s: Game, plan: string, part: string, units: BoardUnit[], money: number, gain: number): BoardUnit | null {
-  const x = drafted(s, plan, units, money, gain).picks.find((y) => y.part.id === part), u = x && nextOf(x), d = draftOf(s, plan);
+  const x = drafted(s, plan, units, money, gain, null).picks.find((y) => y.part.id === part), u = x && nextOf(x), d = draftOf(s, plan);
   if (!x || !u) return null;
   keep(s, plan, { n: { ...d.n, [part]: Math.max(1, Math.min(mostOf(u), x.n)) }, unit: { ...d.unit, [part]: u.key } });
   return u;
@@ -68,12 +68,42 @@ export function swapUnit(s: Game, plan: string, part: string, units: BoardUnit[]
 /** The unit that comes after this one among those that can play its part. */
 const nextOf = (x: Pick): BoardUnit | null => (x.may.length > 1 ? x.may[(x.may.indexOf(x.u) + 1) % x.may.length] : null);
 
-/** The force of a way of fighting with what he set, and its units one by one in the order they are asked for: what is there soonest first, the cheapest of those before the dear. */
-function drafted(s: Game, plan: string, units: BoardUnit[], money: number, gain: number): { picks: Pick[]; say: string; list: { x: Pick; u: BoardUnit }[]; mine: boolean } {
+/**
+ * The force of a way of fighting with what he set, and its units one by one in the order they are asked for: what is there soonest first, the cheapest of those before the dear.
+ *
+ * `book` tells which of them the men are there for. (26 December 2026: a Japan of April 1943, no man in the reserve and
+ * its armies 65 divisions short, was offered a breakthrough force for April 1950, with 38,000 in the treasury that buys
+ * bombers by June.) `dry`: the units it left out for want of men, those he added himself never among them.
+ */
+function drafted(s: Game, plan: string, units: BoardUnit[], money: number, gain: number, book: WishBook | null): { picks: Pick[]; say: string; list: { x: Pick; u: BoardUnit }[]; mine: boolean; dry: BoardUnit[] } {
   const { n: set, unit } = draftOf(s, plan), f = forceFor(s, s.human!, plan, units, money / BUDGET.scale, gain / BUDGET.scale, unit);
   const picks = f.picks.map((x) => ({ ...x, n: Math.min(mostOf(x.u), set[x.part.id] ?? x.n) }));
-  const list = picks.flatMap((x) => Array.from({ length: x.n }, () => ({ x, u: x.u }))).sort((a, b) => a.u.wait - b.u.wait || a.u.cost - b.u.cost).slice(0, FORCES.all);
-  return { picks, say: f.say, list, mine: Object.keys(set).length + Object.keys(unit).length > 0 };
+  const dry: BoardUnit[] = [];
+  let short = false;
+  const foot = (x: Pick): number => (short && !['men', 'peaks'].includes(x.part.id) ? 1 : 0); // (where men are short the infantry has the first call on them: gun crews alone are the worst buy there is)
+  const ordered = (): { x: Pick; u: BoardUnit }[] => picks.flatMap((x) => Array.from({ length: x.n }, () => ({ x, u: x.u }))).sort((a, b) => a.u.wait - b.u.wait || foot(a.x) - foot(b.x) || a.u.cost - b.u.cost).slice(0, FORCES.all);
+  const own = (x: Pick): boolean => set[x.part.id] !== undefined;
+  let list = ordered(), say = f.say;
+  // (The one that waits longest goes first: the others may have its men.)
+  for (; book && list.length;) {
+    const all = list.map((x) => x.u), men = book.together(all).men, G = book.going.length;
+    let late = list.map((_, k) => k).filter((k) => !own(list[k].x) && list[k].u.men > 0 && men[G + k] > FORCES.dry.turns);
+    // (A smaller country's own people, called up every three months, bring them soon: Manchukuo's force stands as it is, with that press under it.)
+    const c = late.length ? book.called(all) : null, than = c && !c.call.early ? c.plan.men : null;
+    if (than) late = late.filter((k) => than[G + k] > FORCES.dry.turns);
+    if (!late.length) break;
+    if (!short) { short = true; list = ordered(); continue; }
+    const last = late.sort((a, b) => men[G + b] - men[G + a] || b - a)[0];
+    dry.push(list[last].u); list[last].x.n--; list = ordered();
+  }
+  if (dry.length) {
+    const left = picks.some((x) => x.n > 0 && x.u.men > 0), air = plan === 'break' ? picks.find((x) => x.part.id === 'bmr' && !own(x) && near(x.u)) : undefined, D = FORCES.dry;
+    if (air) air.n = Math.min(mostOf(air.u), 2, air.n + dry.length);
+    // (Nobody is left to land, or to hold a line: ships alone are no such force.)
+    if (!left && !air) for (const x of picks) if (!own(x)) x.n = 0;
+    list = ordered(); say = `${left ? D.few : D.none}${!air ? '.' : left ? D.help : D.alone}`;
+  }
+  return { picks, say, list, dry, mine: Object.keys(set).length + Object.keys(unit).length > 0 };
 }
 
 /** "Nov 1939", "Nov to Dec 1939", "Dec to Mar 1940", and over more than a year "Dec 1939 to Mar 1941": short, for a narrow line. */
@@ -89,7 +119,7 @@ export function forceCard(s: Game, plan: string, board: RaiseBoard, book: WishBo
   if (!words || !s.human) return null;
   const going = forcesOf(s).find((f) => f.plan === plan && unitsOf(s, f).some((w) => w.order === undefined && w.came === undefined));
   if (going) return underWay(s, going, board, book, gain, up, notYet);
-  const { picks, say, list, mine } = drafted(s, plan, board.units, money, gain);
+  const { picks, say, list, mine, dry } = drafted(s, plan, board.units, money, gain, book);
   if (!picks.length) return null;
   const p = book.together(list.map((x) => x.u)), G = book.going.length, day = (k: number): number => p.roads[G + k].ready;
   const rows = picks.map((x): ForceRow => {
@@ -105,18 +135,20 @@ export function forceCard(s: Game, plan: string, board: RaiseBoard, book: WishBo
   const n = list.length, days = list.map((_, k) => day(k)), far = Math.max(0, ...days), now = list.filter((x, k) => p.at[G + k] === 0 && x.u.state === 'ready').length;
   const first = works(s, list.map((x) => x.u)), total = list.reduce((t, x) => t + shown(x.u.cost), 0) + first.reduce((t, x) => t + x.cost, 0);
   const other = forcesOf(s).find((f) => f.plan === plan && !forceDone(s, f)), late = other ? dueNow(s, other, book) : 0, before = !other ? '' : late - s.turn >= FAR ? 'One like it is on order already. ' : `One like it is on its way already, all of it here in ${when(late)}. `;
-  const held = far >= FAR ? list.find((_, k) => day(k) >= FAR)!.u : null, why = !up ? notYet : whyNoForce(s, s.human) ?? (n ? '' : 'Add a unit first.');
+  const held = far >= FAR ? list.find((_, k) => day(k) >= FAR)!.u : null, why = !up ? notYet : whyNoForce(s, s.human) ?? (n ? '' : dry.length ? FORCES.dry.under : 'Add a unit first.');
   // (Latvia's defense force took fourteen turns, eleven of them for want of men, and nothing on the card said so.)
-  const more = up && n && !why ? book.called(list.map((x) => x.u)) : null, than = more ? Math.max(...list.map((_, k) => more.plan.roads[G + k].ready)) : far;
+  const more = up && (dry.length ? whyNoForce(s, s.human) === null : n && !why) ? book.called([...list.map((x) => x.u), ...dry], dry.length > 0) : null, than = more && !dry.length ? Math.max(...list.map((_, k) => more.plan.roads[G + k].ready)) : far;
+  // (The last of it no sooner, since that one waits for money too, but others are.)
+  const some = !!more && list.some((_, k) => more.plan.roads[G + k].ready < day(k));
   // (What it does to the units he has asked for already, and to the work of his research teams.)
   const after = new Map<number, (typeof p.gives)[number]>();
   for (const x of p.gives) if (x.ahead >= G && x.behind < G && (after.get(x.behind)?.turns ?? 0) < x.turns) after.set(x.behind, x);
   const puts = [...after.values()].map((x) => ({ w: book.going[x.behind], turns: x.turns, men: x.men })), off = [...new Set(p.lent.filter((x) => x.by >= G).map((x) => x.of))].map((id) => ({ name: techById(id)!.name, until: untilWords(s, p.back.get(id)) }));
   return {
     plan, name: words.name, say, rows, on: false, can: !why, why, label: 'Build this force', act: `force:build:${plan}`, works: first, n, total, turns: Math.min(FAR, far), ready: !n || far >= FAR ? '' : when(s.turn + far), here: 0, share: 0, reset: mine && up ? `force:reset:${plan}` : '',
-    call: more && than < far ? { label: more.call.label, terms: `${far >= FAR ? `all here in ${when(s.turn + than)}` : `all here ${turns(far - than)} sooner`} · ${more.call.capital} political capital`, act: 'men:wider', can: more.call.why === null, why: more.call.why ?? '' } : null,
-    under: why || (held ? `${cap(saidName(wholeName(held)))}: ${heldWords(s, held, gain).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
-      : `${before}${now === n ? (n === 1 ? 'It is ordered at once.' : 'All of it is ordered at once.') : `${now ? `${cap(N[now])} of the ${N[n]} ${now === 1 ? 'is' : 'are'} ordered at once. ` : ''}Your staff orders ${now ? 'the rest' : 'each'} as soon as the money and the factories are there.`}${lentWords(off, 'it')}${puts.length ? ` It goes before ${firstWords(puts)}.` : ''}`),
+    call: more && (dry.length || than < far || some) ? { label: more.call.label, terms: `${dry.length || than >= far ? `men for ${N[more.call.divs] ?? more.call.divs} new division${more.call.divs === 1 ? '' : 's'}` : far >= FAR ? `all here in ${when(s.turn + than)}` : `all here ${turns(far - than)} sooner`} · ${more.call.price}`, act: more.call.early ? 'men:early' : 'men:wider', can: more.call.why === null, why: more.call.why ?? '' } : null,
+    under: why || (held ? `${cap(saidName(wholeName(held)))}: ${(heldWords(s, held, gain) || 'There is no date for it yet.').replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`
+      : `${before}${now === n ? (n === 1 ? 'It is ordered at once.' : 'All of it is ordered at once.') : `${now ? `${cap(N[now])} of the ${N[n]} ${now === 1 ? 'is' : 'are'} ordered at once. ` : ''}Your staff orders ${now ? 'the rest' : 'each'} as soon as the money and the factories are there.`}${dry.length ? ` ${FORCES.dry.under}` : ''}${lentWords(off, 'it')}${puts.length ? ` It goes before ${firstWords(puts)}.` : ''}`),
   };
 }
 /** What has to be put up for them first, each place counted once: "Shipyard in Athens", "2 factories in Riga", in the money the screen shows. */
@@ -178,7 +210,7 @@ export const forceDays = (s: Game, book: WishBook): { f: Force; day: number }[] 
 
 /** He presses the button: the units become wishes, in their order. `step` has his staff take the steps it can take today, and says what it did. */
 export function buildForce(s: Game, plan: string, board: RaiseBoard | null, book: WishBook, money: number, gain: number, step: () => void): { ok: boolean; note: string } {
-  const why = whyNoForce(s, s.human!), d = board && FORCES.forces[plan] ? drafted(s, plan, board.units, money, gain) : null;
+  const why = whyNoForce(s, s.human!), d = board && FORCES.forces[plan] ? drafted(s, plan, board.units, money, gain, book) : null;
   if (why || !d || !d.list.length) return { ok: false, note: why ?? (d?.picks.length ? 'Add a unit first.' : 'Your country cannot raise that force.') };
   const p = book.together(d.list.map((x) => x.u)), G = book.going.length, days = d.list.map((_, k) => p.roads[G + k].ready), far = Math.max(...days);
   const f = addForce(s, s.human!, plan, d.list.map((x, k) => ({ u: x.u, due: s.turn + days[k] })));

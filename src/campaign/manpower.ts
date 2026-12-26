@@ -215,6 +215,15 @@ export function earlyClass(g: Game, nat: string, callUp = 1): number {
   return Math.max(0, Math.min(classNow(g, nat, callUp) * MANPOWER.early.months, poolAtStart(g, nat) * MANPOWER.most - menLeft(g, nat)));
 }
 
+/** The months still to come in which no class comes of age, because one was called up early: 0 as a rule. */
+export const classGapLeft = (g: Game, nat: string): number => Math.max(0, classGapUntil(g, nat) - g.turn);
+
+/** (raiseboard.ts, wish.ts) What one early call would bring him today, in divisions' worth, and the months without a class it costs; null where it cannot be made or brings hardly anybody. */
+export function earlyCall(g: Game, nat: string, callUp = 1): { divs: number; gap: number } | null {
+  const divs = whyNotEarly(g, nat) === null ? earlyClass(g, nat, callUp) : 0;
+  return divs * MEN_PER_DIV >= 1000 ? { divs, gap: earlyGap(g, nat, divs, callUp) } : null;
+}
+
 /**
  * Calls the next class up early: months of classes join the reserve at once, and none comes of age for a while
  * after. Returns what came, in divisions' worth, or 0 where it cannot be done.
@@ -443,7 +452,7 @@ export function manpower(g: Game, nat: string | null = g.human, callUp = 1): Men
   const divs = menLeft(g, nat), start = poolAtStart(g, nat), cls = classNow(g, nat, callUp), home = homeShare(g, nat);
   const level = menLevel(g, nat);
   const months = cls > 0 ? Math.ceil(3 / cls) : 0;
-  const gap = Math.max(0, classGapUntil(g, nat) - g.turn), drawnDivs = g.flags[kx(nat)] ?? 0;
+  const gap = classGapLeft(g, nat), drawnDivs = g.flags[kx(nat)] ?? 0;
   const oneIn = divs >= 1 ? 0 : cls > 0 ? Math.max(1, Math.ceil((1 - divs) / cls)) + gap : -1;
   // (A country whose monthly class is under a division counts to the next single division, from what it has in hand:
   // that is what it can raise next, and "a corps of three" is years away for it.)

@@ -18,7 +18,8 @@ import { abroad as overThere, inExile } from './exile';
 import { barredKind } from './ground';
 import { busyLines, captured, cityTurns, freeLines, kindSlot, linesAt, nextFree, slotOf, worksAt, type Lines, type Slot } from './lines';
 import { MEN_PER_DIV, type Build, type Game, type Kind, type Region } from './types';
-import { classNow, menLeft, menRules } from './manpower';
+import { govMul } from './government';
+import { classGapLeft, classNow, earlyCall, menLeft, menRules } from './manpower';
 import { QUICK, quick, quickNeeds, worksAreFactories } from './quickbuild';
 import { gateOf, hasTech, locked, monthsFor, teamsOf, techById, techOf, whyNotResearch, whyNoPara, workOf } from './tech';
 import { eliteOf, specialsOf, whyNoElite } from './traits';
@@ -50,8 +51,8 @@ export interface BoardNeed {
   text: string; tail: string;
   /** How many of them, for the card's short row of ticks: 0 where a tick says it all. */
   n: number;
-  /** What one press does about it, or null: the technology to begin, the region and the work to order there, or more of the country's people to call up (wider.ts), at a price in political capital. `why` it cannot be pressed now, in full; `under`: what of that stands under the press, where the line itself says some of it already. */
-  fix: { do: 'research'; id: string; label: string; turns: number; why: string | null; under?: string } | { do: 'factory' | 'yard'; region: number; label: string; cost: number; turns: number; why: string | null } | { do: 'callup'; label: string; capital: number; turns: number; why: string | null; under?: string } | null;
+  /** What one press does about it, or null: the technology to begin, the region and the work to order there, more of the country's people to call up (wider.ts), at a price in political capital, or the next class to call up early (manpower.ts), after which none comes of age for `gap` turns. `why` it cannot be pressed now, in full; `under`: what of that stands under the press, where the line itself says some of it already. */
+  fix: { do: 'research'; id: string; label: string; turns: number; why: string | null; under?: string } | { do: 'factory' | 'yard'; region: number; label: string; cost: number; turns: number; why: string | null } | { do: 'callup'; label: string; men: number; capital: number; turns: number; why: string | null; under?: string } | { do: 'early'; label: string; men: number; gap: number; turns: number; why: string | null } | null;
 }
 
 export interface BoardUnit {
@@ -119,31 +120,43 @@ const inTurns = (n: number): string => (n <= 1 ? 'next turn' : `in ${n} turns`);
  * The men a unit is short of: the press that calls up more of the player's people where his country may (wider.ts), and
  * the turns until there are enough, by such calls or by the classes that come of age, whichever is sooner; `age` by those
  * classes alone.
+ *
+ * Where no such call can go out today, and for a great power, which has none, the press calls the next class up early
+ * (manpower.ts), if that brings enough. (26 December 2026: a Japan of April 1943 with 38,000 in the treasury and no man in
+ * the reserve read "15,000 men, you have 0" on every card, and tanks for April 1950. 75,000 men were one press away, on a
+ * page the card did not name.)
  */
 function menNeed(g: Game, nat: string, heads: number, men: number): { need: BoardNeed; turns: number; age: number } {
   const short = heads - men * MEN_PER_DIV, ok = short <= 1e-6;
   const need: BoardNeed = { k: 'men', ok, text: `${people(heads)} men`, tail: `you have ${people(men * MEN_PER_DIV)}`, n: 0, fix: null };
   if (ok) return { need, turns: 0, age: 0 };
-  const month = classNow(g, nat) * MEN_PER_DIV;
-  const age = Math.min(FAR, month > 0 ? Math.ceil(short / month - 1e-9) : FAR);
+  const mul = govMul(g, nat, 'men'), month = classNow(g, nat, mul) * MEN_PER_DIV;
+  const age = Math.min(FAR, month > 0 ? Math.ceil(short / month - 1e-9) + classGapLeft(g, nat) : FAR);
   let turns = age;
   const v = nat === g.human ? widerView(g) : null;
   if (v && v.men > 0 && (!v.why || v.wants)) {
     const first = v.wants === 'months' ? Math.max(1, (g.flags[`widet:${nat}`] ?? g.turn) + WIDER.gap - g.turn) : v.wants ? 1 : 0;
     turns = Math.min(turns, first + (Math.ceil(short / v.men - 1e-9) - 1) * WIDER.gap);
     need.fix = {
-      do: 'callup', label: `Call up ${people(v.men)} more men`, capital: v.cost, turns: 0, why: v.why,
+      do: 'callup', label: `Call up ${people(v.men)} more men`, men: v.men, capital: v.cost, turns: 0, why: v.why,
       ...(v.wants === 'months' ? { under: `The next call can go out in ${turnToDate(g.turn + first).label}.` } : {}),
     };
+  }
+  const early = nat === g.human && (!need.fix || need.fix.why !== null) ? earlyCall(g, nat, mul) : null;
+  if (early && short <= early.divs * MEN_PER_DIV + 1e-6) {
+    need.fix = { do: 'early', label: `Call up ${people(early.divs * MEN_PER_DIV)} men early`, men: early.divs * MEN_PER_DIV, gap: early.gap, turns: 0, why: null };
+    turns = 0;
   }
   return { need, turns: Math.min(turns, FAR), age };
 }
 
 /** (forces.ts) What a call-up of more of the player's people does for units that take so many men together: the press and its price, and the turns until the men are there. Null where they are there already, or no more can be called. */
-export function callUpFor(g: Game, nat: string, divs: number): { label: string; capital: number; why: string | null; turns: number } | null {
+export function callUpFor(g: Game, nat: string, divs: number): { early: boolean; label: string; price: string; why: string | null; turns: number; /** The divisions it brings the men for. */ divs: number } | null {
   const m = menNeed(g, nat, divs * MEN_PER_DIV, menLeft(g, nat)), f = m.need.fix;
-  return f?.do === 'callup' ? { label: f.label, capital: f.capital, why: f.why, turns: m.turns } : null;
+  return f?.do === 'callup' || f?.do === 'early' ? { early: f.do === 'early', label: f.label, price: callPrice(f), why: f.why, turns: m.turns, divs: Math.floor(f.men / MEN_PER_DIV + 1e-6) } : null;
 }
+/** What a call-up costs, in a few words: "20 political capital", "no more men for 6 turns". */
+export const callPrice = (f: { do: 'callup'; capital: number } | { do: 'early'; gap: number }): string => (f.do === 'early' ? `no more men for ${plural(f.gap, 'turn')}` : `${f.capital} political capital`);
 
 const people = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : Math.round(n / 100) * 100 >= 1000 ? (Math.round(n / 100) * 100).toLocaleString('en-US') : String(Math.max(0, Math.round(n))));
 

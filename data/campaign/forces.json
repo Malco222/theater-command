@@ -4,6 +4,8 @@
   "far": 12,
   "_long": "The force opens smaller where the treasury and so many turns' gain do not pay for it: the largest counts come down first, none under one.",
   "long": 8,
+  "_dry": "Late in a war the armies at the front draw every man who comes of age, and a division then waits for years. A part that would wait for men longer than so many turns opens at 0, and where the force has bombers they come in its place. 'few' and 'none' are said over it; 'help' and 'alone' with the bombers.",
+  "dry": { "turns": 24, "few": "Few men are left for new divisions", "none": "No men are left for new divisions", "help": ", so bombers help.", "alone": ", so bombers do the work.", "under": "Every man who comes of age goes to your armies in the field." },
   "_most": "No more of one unit, and no more units in all, than this.",
   "most": 3,
   "_own": "Of a special formation there are few: no more of one than this in a force.",

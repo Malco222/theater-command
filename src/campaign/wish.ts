@@ -26,7 +26,8 @@ import { BUDGET, PRODUCTION } from './economy';
 import { FAR, type BoardRoad, type BoardUnit, type RaiseBoard } from './raiseboard';
 import { harbourSite, yardLevel } from './arsenal';
 import { armySize, draftsPace, headline, theName } from './game';
-import { classNow, menLeft, menRules, menSpare } from './manpower';
+import { govMul } from './government';
+import { classGapLeft, classNow, earlyCall, menLeft, menRules, menSpare } from './manpower';
 import { riflesStand } from './rifles';
 import { asideOf, monthsFor, putAside, stopResearch, takeUp, teamsOf, techById, techOf, workOf } from './tech';
 import { townName } from './towns';
@@ -171,11 +172,12 @@ export const worksText = (g: Game, w: NonNullable<BoardRoad['works']>): string =
  * every force a month early.) And the store of `rifles` of a country that arms its new corps from one: four corps at
  * once were each promised the same rifles in China, and came four turns late.
  */
-export interface Pool { have: number; month: number; short: number; rate: number; paid?: number; rifles?: { have: number; month: number } | null }
-export function menPool(g: Game, nat: string): Pool | null {
+export interface Pool { have: number; month: number; /** The turns before the next class comes of age, after one was called up early. */ gap?: number; short: number; rate: number; paid?: number; rifles?: { have: number; month: number } | null }
+/** `early`: as if the next class were called up early today (manpower.ts), which only the player does. */
+export function menPool(g: Game, nat: string, early = false): Pool | null {
   if (!menRules(g)) return null;
-  const have = Math.max(0, menLeft(g, nat)), store = riflesStand(g, nat, 1);
-  return { have, month: classNow(g, nat), short: Math.max(0, have - menSpare(g, nat)), rate: PRODUCTION.manpower * draftsPace(g, nat) * Math.max(g.nations[nat].armyPeak, armySize(g, nat)),
+  const have = Math.max(0, menLeft(g, nat)), store = riflesStand(g, nat, 1), mul = govMul(g, nat, 'men'), call = early ? earlyCall(g, nat, mul) : null;
+  return { have: have + (call?.divs ?? 0), month: classNow(g, nat, mul), gap: call ? call.gap : classGapLeft(g, nat), short: Math.max(0, have - menSpare(g, nat)), rate: PRODUCTION.manpower * draftsPace(g, nat) * Math.max(g.nations[nat].armyPeak, armySize(g, nat)),
     paid: PRODUCTION.replacementCost, rifles: store && store.need > 0 ? { have: store.stock / store.need, month: store.inflow / store.need } : null };
 }
 
@@ -247,9 +249,9 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
   }
   // The money and the men are spoken for in the order of the units, each at the first turn that puts off none before it.
   // (What his staff's other desks and he himself are told is free leaves a whole turn's income over.)
-  const aside = Math.max(0, gain), spare = SPARE * aside, drawn = (t: number): number => (pool ? Math.min(pool.short, pool.rate * t) : 0);
+  const aside = Math.max(0, gain), spare = SPARE * aside, come = (t: number): number => (pool ? pool.have + pool.month * Math.max(0, t - (pool.gap ?? 0)) : 0), drawn = (t: number): number => (pool ? Math.min(pool.short, pool.rate * t, come(t)) : 0); // (the armies draw no more men, and pay for none, than there are)
   const purse = new Store(turns.map((t) => money + gain * t - (pool?.paid ?? 0) * drawn(t)), spare);
-  const reserve = pool && new Store(turns.map((t) => Math.max(0, pool.have + pool.month * t - drawn(t))));
+  const reserve = pool && new Store(turns.map((t) => come(t) - drawn(t)));
   const arms = pool?.rifles && new Store(turns.map((t) => pool.rifles!.have + pool.rifles!.month * t));
   const free = new Map<string, number>(), taken = new Map<string, [number, number][]>(); // (each place that builds: the turn it is free, and when it is spoken for)
   for (const a of aims) for (const l of a.road.lines) free.set(l.id, l.free);
@@ -533,9 +535,9 @@ export function wishStep(g: Game, nat: string, hands: WishHands, news = false): 
         break;
       }
       // (His men are his to call up. Every other press of the card's is the staff's, in the card's order.)
-      const x = u.needs.find((y) => !y.ok && y.fix && y.fix.why === null && y.fix.do !== 'callup' && !('cost' in y.fix && Math.min(n.pp, room) < y.fix.cost - 1e-6));
+      const x = u.needs.find((y) => !y.ok && y.fix && y.fix.why === null && y.fix.do !== 'callup' && y.fix.do !== 'early' && !('cost' in y.fix && Math.min(n.pp, room) < y.fix.cost - 1e-6));
       const f = x?.fix;
-      if (!f || f.do === 'callup') break;
+      if (!f || f.do === 'callup' || f.do === 'early') break;
       if (f.do === 'research') {
         if (!hands.research(f.id)) break;
         const t = techById(f.id)!;
