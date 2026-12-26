@@ -5,6 +5,9 @@
 // month, and every date that had passed while no book was kept was taken at once. Since then the month the book was
 // taken up is kept (history.ts bookFrom), a command keeps what it stood at over the record's figure in that month, and
 // the record's rows count from that month on. A campaign begun at such a stop reads as it did.
+// The same playtest, later that night: a Japan led by a person at Close to history still lost 500 aircraft at month 59
+// and 940 at month 65 by the record's dates. A country a person leads is not moved by the calendar at any stop: its
+// commands keep the most the record has given them. The staffs' commands are read as above.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as { TC_FAR?: unknown }).TC_FAR = 1; });
 
@@ -21,8 +24,8 @@ import type { Game } from '../src/campaign/types';
 type Row = { nat: string; name: string; est: [number, number, number][]; byBook?: boolean };
 const ROWS = (farAir as unknown as { air: { fleets: Row[] } }).air.fleets;
 const NATS = ['JAP', 'USA', 'UK'];
-/** A grand campaign on the whole world at a stop of the dial, as a new one starts there. */
-const war = (stop: number, human: string | null = 'JAP'): Game => { const g = startOpen(createGame(3, human)); if (stop !== 3) setStop(g, stop, true); return g; };
+/** A grand campaign on the whole world at a stop of the dial, as a new one starts there: Argentina's quiet seat unless told, so that the three are the staffs'. */
+const war = (stop: number, human: string | null = 'ARG'): Game => { const g = startOpen(createGame(3, human)); if (stop !== 3) setStop(g, stop, true); return g; };
 /** What the air staffs keep their groups at in the month it is, read as a month's end reads it. */
 const kept = (g: Game): number[] => NATS.map((nat) => { airUpkeep(g, nat); return g.airFleets.filter((f) => f.nat === nat).reduce((n, f) => n + f.est.ftr + f.est.bmr, 0); });
 /** The same war walked by hand to a month, the staffs reading their rows on the way as the months would have had them. */
@@ -68,6 +71,21 @@ describe('the history dial turned toward history in the middle of a war', () => 
     expect(kept(g)).toEqual(kept(at(war(1), 70)));
     orderHistory(g, 2);
     expect(kept(g)).toEqual(before);
+  }, 300000);
+
+  it('a country a person leads keeps the most the record gave it at the stops that keep the book too: no aircraft leave by the calendar', () => {
+    // (Japan led, America and Britain the staffs': Japan stands where History's shape has it, the other two at the record's figure.)
+    const loose = kept(at(war(3, 'JAP'), 70));
+    for (const stop of [1, 2]) {
+      const led = kept(at(war(stop, 'JAP'), 70)), staff = kept(at(war(stop), 70));
+      expect(led[0], `stop ${stop}`).toBe(loose[0]);
+      expect(led[0]).toBeGreaterThan(staff[0] + 100);
+      expect([led[1], led[2]]).toEqual([staff[1], staff[2]]);
+    }
+    // And month by month through the record's falls of 1944 and 1945 a led Japan's far commands never shrink.
+    const g = war(2, 'JAP');
+    let last = 0;
+    for (const t of [44, 55, 58, 59, 60, 64, 65, 66]) { g.turn = t; const now = kept(g)[0]; expect(now, `month ${t}`).toBeGreaterThanOrEqual(last); last = now; }
   }, 300000);
 
   it('turned away from the book again, the month is forgotten and the commands stand at the most the record gave them', () => {
