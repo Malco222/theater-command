@@ -10523,7 +10523,7 @@ function fleetAttackPage(s: Game, id: number, target: number): Page | null {
     note: `${card.name} against ${name}, ${where}. ${p.where === 'harbour' ? 'Ships at anchor cannot manoeuvre, and the harbour\'s guns fire on the attackers.' : 'Fought at once, on the ships, guns, air cover, training and readiness of both sides.'}`,
     top: [
       ...(command ? [{ label: 'COMMAND THE FLEET', act: `fleetcommand:${id}:${target}`, ok: true, tip: 'You steer and fire the fleet yourself, and what you win or lose counts in the war. If the enemy is not found or makes for port, there is no battle.', danger: p.win < 0.4 }] : []),
-      { label: 'SEND THEM IN', act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? (command ? 'Your staff commands, and the battle is over at once. The side that loses makes for its home port.' : 'The fleet sails at once and the battle is fought now. The side that loses makes for its home port.'), danger: !p.why && p.win < 0.4 },
+      { label: 'SEND THEM IN', act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? (command ? 'Your staff commands, and the battle is over at once. The side that loses makes for its home port.' : guns && p.where === 'harbour' && seaDesk.commands() ? 'Your staff commands an attack on a harbour, and it is over at once. To command the fleet yourself, catch him at sea.' : 'The fleet sails at once and the battle is fought now. The side that loses makes for its home port.'), danger: !p.why && p.win < 0.4 },
       { label: 'CALL IT OFF', act: `goto:fleet:${id}`, ok: true, tip: 'The fleet stays where it is, in your hand.' },
     ],
     sections: [

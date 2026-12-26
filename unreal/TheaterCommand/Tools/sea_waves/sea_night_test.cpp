@@ -222,6 +222,7 @@ namespace
 		double Gap = 3000.0;
 		std::string Navy[2] = { "USA", "JAP" };
 		std::set<int> Hidden; // (keys drawn hidden, as an enemy boat not found would be)
+		double TornAt = -1.0; // (side 1 broken in two from then on, still in sight and not yet under)
 		void Make(double T, SeaNight::Frame& F) const
 		{
 			F.T = T;
@@ -244,6 +245,7 @@ namespace
 					S.At = P3(1000.0 + I * 500.0 + 10.0 * T, 5000.0 + Side * Gap, 0.0);
 					S.Heading = 90.0;
 					S.bShown = Hidden.count(S.Key) == 0;
+					S.bPower = !(Side == 1 && TornAt >= 0.0 && T >= TornAt);
 					S.Aim = (1 - Side) * 1000 + I;
 					const double Phase = 0.37 * I + 1.3 * Side;
 					S.FiredAt = T < Phase ? -1.0 : Phase + 8.0 * std::floor((T - Phase) / 8.0);
@@ -440,6 +442,25 @@ namespace
 			bool bOnHidden = false;
 			for (const SeaNight::Beam& B : N.Beams()) bOnHidden = bOnHidden || B.Laying >= 1000 || B.Target >= 1000;
 			Check("a line the show does not draw: no beam laid on it at the end either", !bOnHidden, "none");
+		}
+		// Broken in two: her own lights are out with her dynamos, and the enemy's may stay on her as she goes down.
+		{
+			Fleet Torn;
+			Torn.Gap = 3000.0;
+			Torn.TornAt = 100.0;
+			SeaNight::Night N;
+			N.Begin(239, NightLight());
+			int Before = 0, After = 0, OnHer = 0;
+			Play(N, Torn, 0.0, 200.0, 30.0, nullptr, nullptr, [&](const SeaNight::Frame& F, const SeaNight::Night& Nn)
+				{
+					for (const SeaNight::Beam& B : Nn.Beams())
+					{
+						(F.T < Torn.TornAt ? Before : After) += B.Lighter >= 1000 ? 1 : 0;
+						OnHer += F.T >= Torn.TornAt && B.Target >= 1000 ? 1 : 0;
+					}
+				});
+			Check("ships broken in two: their searchlights go out at once, the enemy's still light them", Before > 0 && After == 0 && OnHer > 0,
+				std::to_string(Before) + " beam-frames of theirs before, " + std::to_string(After) + " after, " + std::to_string(OnHer) + " on them after");
 		}
 		// Far: 7 km, beyond the lights' reach: star shells, beyond her along the line of fire.
 		{

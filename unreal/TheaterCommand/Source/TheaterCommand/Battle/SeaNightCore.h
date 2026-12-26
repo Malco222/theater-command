@@ -108,6 +108,7 @@ namespace SeaNight
 		double Long = 180.0, Beam = 20.0;
 		bool bShown = true;    // the show draws her (SetMine: an enemy boat not found is not)
 		bool bAfloat = true;   // in her line or limping away, or not yet a third of the way under
+		bool bPower = true;    // her own lamps have current: not once she is broken in two or blown up
 		bool bSurfaced = true; // a boat up, her casing clear (a ship: always)
 		bool bStruck = false;  // hit and going down, or burning (a convoy's sweep after an attack)
 		int Aim = -1;          // the ship her guns are laid on (her key), -1 none

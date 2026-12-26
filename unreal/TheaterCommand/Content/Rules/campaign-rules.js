@@ -123076,7 +123076,7 @@
       keep: 8,
       lay: 15,
       shock: 35,
-      caught: [4, 1.5],
+      caught: [8, 3],
       best: 2e3,
       far: 0.55,
       flashes: 0.6,
@@ -158356,6 +158356,11 @@
       const x = r.extra;
       return { R: r.R, level: r.level, lines: r.lines, sunk: x.sunk, burnt: x.burnt };
     };
+    const sunkOf = (sides) => {
+      const n = { bb: 0, cv: 0, ca: 0, dd: 0 };
+      for (const s2 of sides) for (const c of SEA_CLASSES) n[c] += s2.sunk[c] ?? 0;
+      return n;
+    };
     const seaPlaceOf = (g2, zone, turn2) => {
       const { year: year2, month: month3 } = turnToDate(turn2), z = g2.seas[zone], [lat, lon] = z ? latLonOf(z.x, z.y) : [0, 0];
       const r24 = (x) => Math.round(x * 100) / 100 + 0;
@@ -158576,6 +158581,7 @@
         const g2 = h.game(), a = h.fleetAttack ? attackAhead(g2, Number(id), Number(target)) : null;
         if (!a) return null;
         return seaBegin(a.ticket, seaPlaceOf(g2, a.meeting.zone, a.meeting.turn), (r) => {
+          const was = g2.seaReports[g2.seaReports.length - 1]?.id;
           if (h.game() === g2) {
             seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
             try {
@@ -158584,7 +158590,9 @@
               seaPlayed.delete(a.key);
             }
           }
-          return { key: a.key, ...seaBooked(r) };
+          const rep = g2.seaReports[g2.seaReports.length - 1];
+          const told4 = r.extra?.toDice && rep && rep.id !== was ? { att: sunkOf(rep.att), def: sunkOf(rep.def) } : void 0;
+          return { key: a.key, ...seaBooked(r), after: seaAfter(a.ticket, r, a.ticket.att.human ? "att" : "def", { told: told4 }) };
         });
       },
       seaMaybe: () => seaMaybe(h.game()),
@@ -177813,7 +177821,7 @@ ${note5}`;
       note: `${card.name} against ${name4}, ${where3}. ${p.where === "harbour" ? "Ships at anchor cannot manoeuvre, and the harbour's guns fire on the attackers." : "Fought at once, on the ships, guns, air cover, training and readiness of both sides."}`,
       top: [
         ...command2 ? [{ label: "COMMAND THE FLEET", act: `fleetcommand:${id}:${target}`, ok: true, tip: "You steer and fire the fleet yourself, and what you win or lose counts in the war. If the enemy is not found or makes for port, there is no battle.", danger: p.win < 0.4 }] : [],
-        { label: "SEND THEM IN", act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? (command2 ? "Your staff commands, and the battle is over at once. The side that loses makes for its home port." : "The fleet sails at once and the battle is fought now. The side that loses makes for its home port."), danger: !p.why && p.win < 0.4 },
+        { label: "SEND THEM IN", act: `fleetattack:${id}:${target}`, ok: !p.why, tip: p.why ?? (command2 ? "Your staff commands, and the battle is over at once. The side that loses makes for its home port." : guns2 && p.where === "harbour" && seaDesk2.commands() ? "Your staff commands an attack on a harbour, and it is over at once. To command the fleet yourself, catch him at sea." : "The fleet sails at once and the battle is fought now. The side that loses makes for its home port."), danger: !p.why && p.win < 0.4 },
         { label: "CALL IT OFF", act: `goto:fleet:${id}`, ok: true, tip: "The fleet stays where it is, in your hand." }
       ],
       sections: [

@@ -28,6 +28,7 @@ It began with the owner's words on all graphics: "Make it look great", "Make thi
 - The glow in her smoke ends where her burning deck ends (`Bit::FilmFree`). Tied to the size of the fire alone, it made orange balls in the smoke far astern.
 
 - A hit smokes on: the hole it leaves goes on smoking, less and less, for a minute or more ("The smoke shouldn't just disappear"). The smoke gets thinner and wider as it ends; let it only get smaller and it looks as if it vanished.
+- A smoke that is thinned out (far off, or with the kit's room running out in a thick fight) comes in fewer and wider puffs, never further apart than keeps them joined (`Battle::StringOf`; checked by Tools/hull_smoke, part 5). Before 26 December they were a string of separate balls behind a ship under way.
 - That smoke comes out of real openings ("Shouldn't smoke be coming out of the windows? It's not just coming out a random side of the ship"): the portholes, doors, vents and gun ports nearest the hit, and the hole itself, on the side that was struck. The table is `Content/Data/Battle/ship-openings.json` (made from the ship models by `Tools/ship_openings`), the smoke `Content/Effects/battle-fx-hullsmoke.json`; `-TheaterSeaNoHullSmoke` leaves it out, to compare.
 - Fire, smoke and water columns grow soft where they touch a ship or the sea (`SEA_TOUCH_HLSL` in M_SeaFilm and M_SeaFire, which must be made again: `TC_REBUILD=M_SeaFilm,M_SeaFire`). Before, a flat picture was cut off along a ruled line there.
 

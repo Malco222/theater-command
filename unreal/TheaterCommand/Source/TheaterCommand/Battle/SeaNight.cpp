@@ -49,6 +49,9 @@ namespace SeaNightParts
 	/** [EST] The eye inside the beam, or near it (shares of the spread): the lamp dazzles, its halo that much larger. And the
 	 * least a lamp's halo is across, as the eye sees it (radians): far off it is still a point of light. */
 	static constexpr double DazzleFrom = 2.0, DazzleTo = 12.0, Dazzle = 14.0, LeastHalo = 0.0022;
+	/** [EST] That light is in the eye, not on her deck: it lies in front of the ship that carries the lamp (metres: half the
+	 * longest hull), and never nearer the eye than half the way, or her masts and guns stand black in the middle of it. */
+	static constexpr double BeforeHer = 140.0;
 	/** [EST] A lamp's heart and its halo (metres from the middle to the rim) with the halo's share of the heart's light, and
 	 * the pool laid on the water where a beam's axis ends on the sea (a sweep, or a target lost): the beam's own width there,
 	 * a little over. */
@@ -337,8 +340,9 @@ void FSeaNight::LayBeams(const FVector& EyeAt)
 		const double Burns = B.Light * Night;
 		// (off the axis by its sine: behind the lamp there is no beam to look into)
 		const double Into = (Way | Toward) > 0.0 ? 1.0 - Smooth(FVector::CrossProduct(Way, Toward).Size(), DazzleFrom * B.Spread, DazzleTo * B.Spread) : 0.0;
-		const double HaloWide = FMath::Max(Halo * (1.0 + Dazzle * Into) * U, LeastHalo * Away);
-		Parts[GlowSection].Disc(From, Right * HaloWide, Up * HaloWide, Ink(BeamInk, HaloShare * Burns * FMath::Lerp(LensShare, 1.0, Into)));
+		const double Nearer = Into * FMath::Min(BeforeHer * U, 0.5 * Away); // (as large to the eye as at the lamp)
+		const double HaloWide = FMath::Max(Halo * (1.0 + Dazzle * Into) * U, LeastHalo * Away) * (1.0 - Nearer / FMath::Max(Away, 1.0));
+		Parts[GlowSection].Disc(From + Toward * Nearer, Right * HaloWide, Up * HaloWide, Ink(BeamInk, HaloShare * Burns * FMath::Lerp(LensShare, 1.0, Into)));
 		Parts[GlowSection].Disc(From, Right * (Heart * U), Up * (Heart * U), Ink(HeartInk, Burns * LensShare));
 		// Where its axis ends on the sea (a sweep, or a target lost): a pool on the water, the beam's own width there.
 		if (B.Target < 0 && To.Z < 2.0 * U)

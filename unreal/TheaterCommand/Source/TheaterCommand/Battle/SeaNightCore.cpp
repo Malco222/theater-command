@@ -242,6 +242,7 @@ namespace SeaNight
 			In.Beam = S.Beam;
 			In.bShown = S.bShown;
 			In.bAfloat = S.Doing == SeaShow::Fate::Line || S.Doing == SeaShow::Fate::Limping || (S.Doing == SeaShow::Fate::Sinking && S.Down < 0.33);
+			In.bPower = !(S.Doing == SeaShow::Fate::Sinking && (S.How == "break" || S.How == "explode"));
 			In.bSurfaced = S.Class != "ss" || ((S.Dive.empty() || S.Dive == "surfaced") && S.Dived < 0.5);
 			In.bStruck = S.Doing == SeaShow::Fate::Sinking || S.Doing == SeaShow::Fate::Limping || S.bBurning;
 			In.Aim = S.Aim;
@@ -481,7 +482,7 @@ namespace SeaNight
 			}
 			Lighter& Me = Found->second;
 			const Lamp& Row = LampOf(L.Class, L.Nation);
-			if (!L.bAfloat || !L.bShown)
+			if (!L.bAfloat || !L.bShown || !L.bPower)
 			{
 				Me.bLit = false;
 				continue;

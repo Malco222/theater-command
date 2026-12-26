@@ -6241,7 +6241,7 @@ namespace TheaterFx
 				B.Col2 = Aged * D.U(0.92, 1.06);
 				B.Turn *= 0.14;
 				B.FilmDrawn = SafeNum(Drawn.Pick(D), 1.0, 5.0, 1.8);
-				B.StretchBy = 0.25 * B.Life;
+				B.StretchBy = 0.7 * B.Life; // (it billows first and is drawn out late: long before that, its billows looked combed like hair)
 				B.Drift = (Down * Lead + Cross * (0.35 * D.U(-1.0, 1.0)) + ZUp * D.U(0.0, 0.35)) * (Ball * Spreads); // (never down into the sea)
 				B.DriftFor = 1.3 * B.Life;
 				B.bDriftFirst = true; // (eased in, she stood under one round clump for her first ten seconds, seen from high above)
@@ -6560,7 +6560,8 @@ namespace TheaterFx
 		const double Since = H.Last;
 		// (after a long pause only the last second is made up)
 		H.Next = std::max(H.Next, Now - 1.0);
-		// (far off, or with the kit's room running out, fewer puffs: they are as wide, and nobody sees the gaps)
+		// (far off, or with the kit's room running out, fewer puffs, and wider ones: StringOf. They stood apart before, and a cut
+		// to her side showed them, or the thick of a battle did)
 		const double Away = (At - LastEye).Length(), Far = 1.0 + std::clamp((Away - 700.0) / 900.0, 0.0, 1.6) + std::clamp((static_cast<double>(Bits.size()) - 1500.0) / 500.0, 0.0, 2.0);
 		const double Leaves = std::max((Goes - Wind * 0.9).Length(), 0.5); // (how fast the air takes the smoke away from the hole)
 		for (; H.Next <= Now && H.Next < H.Ends; )
@@ -6568,7 +6569,9 @@ namespace TheaterFx
 			const double T = H.Next, Spent = Clamp01((T - H.Born) / (H.Ends - H.Born));
 			// (it burns down: slowly at first and then faster, and it comes in gusts, as smoke does out of a hole)
 			const double Left = std::pow(1.0 - Spent, 0.8), Gust = 0.86 + 0.14 * std::sin(1.7 * T + 0.9 * std::sin(0.61 * T + H.Id)), Strong = Left * Gust;
-			const double Wide = H.Across * (0.42 + 0.58 * Strong) * H.D.U(0.82, 1.18), About = H.D.U(-Pi, Pi), Off = 0.16 * H.Across * std::sqrt(H.D.U());
+			const double Born = H.Across * (0.42 + 0.58 * Strong) * H.D.U(0.82, 1.18), About = H.D.U(-Pi, Pi), Off = 0.16 * H.Across * std::sqrt(H.D.U());
+			double Apart = Far * std::clamp(0.42 * H.Across / Leaves, H.Every.A, std::max(H.Every.A, H.Every.B));
+			const double Wide = Born * StringOf(Apart, Apart / Far, Leaves, Born, Away);
 			const double K = Now > Since ? Clamp01((T - Since) / (Now - Since)) : 1.0;
 			const Vec Out_(std::cos(About), std::sin(About), 0.0);
 			Bit B;
@@ -6615,7 +6618,7 @@ namespace TheaterFx
 				B.CarryFades = 0.55 * H.D.U(0.7, 1.3);
 			}
 			Bits.push_back(B);
-			H.Next = T + Far * std::clamp(0.42 * H.Across / Leaves, H.Every.A, std::max(H.Every.A, H.Every.B)) * H.D.U(0.8, 1.2);
+			H.Next = T + Apart * H.D.U(0.8, 1.2);
 		}
 		H.At = At;
 		H.Last = Now;
@@ -6623,6 +6626,17 @@ namespace TheaterFx
 		{
 			Holes.erase(Found);
 		}
+	}
+
+	double Battle::StringOf(double& Apart, double Least, double Leaves, double Wide, double Away)
+	{
+		// (puffs of smoke that the air takes away Leaves metres a second, one every Apart seconds and Wide across, stay one
+		// string: they are that much wider, and where they are thinned out never further from one to the next than keeps them
+		// joined. Seen from afar they may stand at their own width. Least: as often as they come where nothing is thinned; no
+		// more pieces than that)
+		const double Joined = Away < 1500.0 ? 0.75 : 1.2, Going = std::max(Leaves, 0.5), Room = Joined * std::max(Wide, 0.01), Fat = std::clamp(Apart * Going / Room, 1.0, 1.7);
+		Apart = std::max(Least, std::min(Apart, Room * Fat / Going));
+		return Fat;
 	}
 
 	bool Battle::HullSmoke(double Now, int Id, const HullMouth& Mouth)
@@ -6704,7 +6718,7 @@ namespace TheaterFx
 		M.NextFlame = std::max(M.NextFlame, Now - 1.0);
 		const double Away = (At - LastEye).Length(), Far = 1.0 + std::clamp((Away - 500.0) / 700.0, 0.0, 2.0) + std::clamp((static_cast<double>(Bits.size()) - 1500.0) / 400.0, 0.0, 3.0);
 		// (off a ship at speed the air pulls it out into a string of balls: her side drags it along the longer, and it comes closer)
-		const double Rush = std::clamp((Goes - Vec(Wind.X, Wind.Y, 0.0) * Blown).Length() / 7.0, 1.0, 1.9);
+		const double Leaves = (Goes - Vec(Wind.X, Wind.Y, 0.0) * Blown).Length(), Rush = std::clamp(Leaves / 7.0, 1.0, 1.9);
 		// (how strongly it smokes: it comes on, comes in gusts, and burns down)
 		auto StrongAt = [&](double T)
 		{
@@ -6719,9 +6733,14 @@ namespace TheaterFx
 			// (as wide as what comes out of it rolls up to once it is outside; under a low edge only what fits there)
 			const bool bUnder = !bUp && M.Is.Over > 0.0 && M.Is.Out > 1.0;
 			double Rolls = (0.5 * Billow * std::max(LeastM, std::sqrt(Wide * High)) + 0.4 * Spread * Rise) * (0.75 + 0.25 * Strong) * M.D.U(0.85, 1.2);
+			double Apart = Far * Every * (1.35 - 0.35 * Strong) / (std::clamp(0.5 * Wide / Rolls, 1.0, 3.0) * Rush);
 			if (bUnder)
 			{
 				Rolls = std::min(Rolls, std::max(0.75 * M.Is.Over, 0.5 * Size));
+			}
+			else
+			{
+				Rolls *= StringOf(Apart, Apart / Far, Leaves, 2.0 * Rolls, Away);
 			}
 			// (when it is up past her side, and out from under what stands out over it: it goes there no faster than it is
 			// pushed, close under that edge, and climbs from there)
@@ -6817,7 +6836,7 @@ namespace TheaterFx
 				B.CarryFades = 0.9 * Rush * M.D.U(0.7, 1.3);
 			}
 			Bits.push_back(B);
-			M.Next = T + Far * Every * M.D.U(0.75, 1.25) * (1.35 - 0.35 * Strong) / (std::clamp(0.5 * Wide / Rolls, 1.0, 3.0) * Rush);
+			M.Next = T + Apart * M.D.U(0.75, 1.25);
 		}
 		// Flames that lick out of it while the fire behind it is strong, and the light of that fire in the opening.
 		for (; M.NextFlame <= Now && M.NextFlame < M.Ends;)
@@ -6842,7 +6861,7 @@ namespace TheaterFx
 			F.FilmRate = std::clamp(30.0 * std::sqrt(2.0 * FilmMetres / std::max(Tongue * F.FilmTall, 1.0)), 18.0, 44.0);
 			F.Stretch = F.FilmTall * 1.6;
 			F.FilmLean = bUp ? Vec() : Way * 0.3;
-			F.From = PlaceAt(T) + Side * (M.D.U(-0.35, 0.35) * std::max(0.0, Wide - Tongue)) + Way * (0.12 * Tongue + 0.2) + ZUp * ((bUp ? 0.0 : (High > 3.0 ? -0.5 : -0.2) * High) + 0.5 * Tongue * F.FilmTall); // (a hangar's stand on its floor)
+			F.From = PlaceAt(T) + Side * (M.D.U(-0.35, 0.35) * std::max(0.0, Wide - Tongue)) + Way * (bUp ? -0.06 * Tongue : 0.12 * Tongue + 0.2) + ZUp * ((bUp ? 0.0 : (High > 3.0 ? -0.5 : -0.2) * High) + 0.5 * Tongue * F.FilmTall); // (a hangar's stand on its floor; one that comes up out of a roof has its foot in it, or it hangs over the roof)
 			F.Nearer = 0.5 * Tongue;
 			F.Col = F.Col2 = Rgb(1.0f, 1.0f, 1.0f);
 			F.OwnBeyond = Reach;
@@ -19878,7 +19897,13 @@ namespace TheaterFx
 		const double Aside = 0.94 * Day * std::fabs(Side) / All * Cold, Over = std::max(0.94 * (Day * Above + Sky) / All * Cold, 0.86 * std::min(1.0, 1.6 * Heat));
 		const Rgb Own = Dark.Mix(Lit, static_cast<float>(Clamp01(0.12 + 0.6 * Day * (0.4 + 0.6 * Front + 0.3 * std::fabs(Side) + 0.3 * Above))));
 		const float Grey = 0.3f * Own.R + 0.59f * Own.G + 0.11f * Own.B;
-		const Rgb Col = Own.Mix(Rgb(Grey, Grey, Grey), static_cast<float>(1.0 - Clamp01(B.FilmPaint)));
+		Rgb Col = Own.Mix(Rgb(Grey, Grey, Grey), static_cast<float>(1.0 - Clamp01(B.FilmPaint)));
+		if (SmokePaint < 1.0)
+		{
+			// (by the moon's light alone a cloud of powder smoke is as grey and blue as the clouds behind it: brown, it was a hedge)
+			const float Hour = 0.3f * Eye.SmokeLight.R + 0.59f * Eye.SmokeLight.G + 0.11f * Eye.SmokeLight.B;
+			Col = Col.Mix(Eye.SmokeLight * (Grey / std::max(Hour, 1.0e-3f)), static_cast<float>(1.0 - SmokePaint));
+		}
 		// (the burning gas: white in its first instant, then yellow in its folds' light and orange down in them, a dull red as
 		// it goes out. As bright all over as the picture goes, it was one flat yellow ball on the MacBook Air, 24 December)
 		const double White = B.FilmHot > 0.0 ? B.FilmWhite * Heat * std::exp(-(Age / 0.04) * (Age / 0.04)) : 0.0;
@@ -25343,6 +25368,11 @@ namespace TheaterFx
 	{
 		const double Lum = 0.2126 * HourLight.R + 0.7152 * HourLight.G + 0.0722 * HourLight.B;
 		return Clamp01((Lum - DayFrom) / (DayFull - DayFrom));
+	}
+
+	void Battle::SetSmokePaint(double Share)
+	{
+		SmokePaint = Share >= 0.0 && Share <= 1.0 ? Share : 1.0;
 	}
 
 	void Battle::SetLampRule(const LampRule& Rule)

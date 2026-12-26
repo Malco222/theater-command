@@ -560,7 +560,7 @@ import type { AirOutcome, AirUnit } from '../../../src/battle/air/types';
 import { afterLost, type AfterCard, type FoughtAir } from '../../../src/campaign/airfought';
 import type { RaidKind } from '../../../src/campaign/airwar';
 import { airAct } from '../../../src/campaign/airpages';
-import type { BattleReport, Game } from '../../../src/campaign/types';
+import type { BattleReport, Game, SeaSide } from '../../../src/campaign/types';
 import { groundWeather, wreckLook, type FieldBill } from '../../../src/campaign/game';
 import { seaField } from '../../../src/campaign/navy';
 import { attackOutlook, endEve, endHuman, humanUp, onEve, stepAI } from '../../../src/campaign/turn';
@@ -569,7 +569,7 @@ import { sceneField, seaAfter, seaDesk, seaHead, type FieldLook, type SeaDesk } 
 import { attackAhead, foughtOf, playedHook, seaAhead, seaMaybe, type SeaAhead, type SeaPlayed } from '../../../src/battle/sea/handoff';
 import { SEA } from '../../../src/battle/sea/numbers';
 import { SeaSim, type SeaLosses } from '../../../src/battle/sea/sim';
-import type { SeaTicket, SeaUnit } from '../../../src/battle/sea/types';
+import { SEA_CLASSES, type SeaShips, type SeaTicket, type SeaUnit } from '../../../src/battle/sea/types';
 import { turnToDate } from '../../../src/core/ticket';
 import { kitLook, pressedOn } from '../../../src/campaign/pressed';
 
@@ -841,6 +841,12 @@ export function battleCalls(h: BattleHooks) {
     const x = r.extra as unknown as SeaLosses;
     return { R: r.R, level: r.level, lines: r.lines, sunk: x.sunk, burnt: x.burnt };
   };
+  /** The ships of a side that a booked action sank, by class. */
+  const sunkOf = (sides: SeaSide[]): SeaShips => {
+    const n: SeaShips = { bb: 0, cv: 0, ca: 0, dd: 0 };
+    for (const s of sides) for (const c of SEA_CLASSES) n[c] += s.sunk[c] ?? 0;
+    return n;
+  };
   /** Where and when a month's action is fought: its sea's place on the map, and its month. */
   const seaPlaceOf = (g: Game, zone: number, turn: number): FieldLook => {
     const { year, month } = turnToDate(turn), z = g.seas[zone], [lat, lon] = z ? latLonOf(z.x, z.y) : [0, 0];
@@ -1092,11 +1098,16 @@ export function battleCalls(h: BattleHooks) {
       return seaBegin(a.ticket, seaPlaceOf(g, a.meeting.zone, a.meeting.turn), (r) => {
         // The order itself is given as the battle ends, his result standing in for the dice: a war saved from the
         // result's card on has the battle in it. (Another war opened meanwhile is left alone.)
+        const was = g.seaReports[g.seaReports.length - 1]?.id;
         if (h.game() === g) {
           seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
           try { h.fleetAttack!(Number(id), Number(target)); } finally { seaPlayed.delete(a.key); }
         }
-        return { key: a.key, ...seaBooked(r) };
+        // Handed to the staff, what their settlement cost each side stands in the report already: the card tells it, as a
+        // battle of his own does (custom-bridge.ts customSeaSettle).
+        const rep = g.seaReports[g.seaReports.length - 1];
+        const told = (r.extra as { toDice?: boolean } | undefined)?.toDice && rep && rep.id !== was ? { att: sunkOf(rep.att), def: sunkOf(rep.def) } : undefined;
+        return { key: a.key, ...seaBooked(r), after: seaAfter(a.ticket, r, a.ticket.att.human ? 'att' : 'def', { told }) };
       });
     },
     seaMaybe: () => seaMaybe(h.game()),
